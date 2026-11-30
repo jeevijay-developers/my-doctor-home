@@ -48,11 +48,15 @@ describe("resolveStatValue", () => {
   it("explicit value wins over the profile for experience", () => {
     expect(resolveStatValue(stat({ id: "experience", value: "20 yrs" }), { experience_years: 3 })).toBe("20 yrs");
   });
+  it("Success Rate and Online Booking resolve to their starter values while blank", () => {
+    expect(resolveStatValue(stat({ id: "success" }))).toBe("95%");
+    expect(resolveStatValue(stat({ id: "booking", value: "  " }))).toBe("24/7");
+  });
   it("returns empty string for other blank stats", () => {
-    expect(resolveStatValue(stat({ id: "success" }))).toBe("");
+    expect(resolveStatValue(stat({ id: "other" }))).toBe("");
   });
   it("whitespace-only value on a non-experience stat resolves to empty string", () => {
-    expect(resolveStatValue(stat({ id: "success", value: "   " }))).toBe("");
+    expect(resolveStatValue(stat({ id: "other", value: "   " }))).toBe("");
   });
 });
 
@@ -64,7 +68,6 @@ describe("quickStatVisibility (mirrors what the public site shows)", () => {
   it("hides placeholder values, blanks, switched-off stats and a switched-off section", () => {
     expect(quickStatVisibility(stat({ id: "patients", value: "5,000+" }), on).shown).toBe(false);
     expect(quickStatVisibility(stat({ id: "x", value: " " }), on).shown).toBe(false);
-    expect(quickStatVisibility(stat({ id: "success", value: "" }), on).shown).toBe(false);
     expect(quickStatVisibility(stat({ id: "x", value: "10", active: false }), on).shown).toBe(false);
     expect(quickStatVisibility(stat({ id: "x", value: "10" }), { ...on, sectionOn: false }).shown).toBe(false);
   });
@@ -72,6 +75,12 @@ describe("quickStatVisibility (mirrors what the public site shows)", () => {
     expect(quickStatVisibility(stat({ id: "booking", value: "" }), on).shown).toBe(true);
     expect(quickStatVisibility(stat({ id: "booking", value: "24/7" }), on).shown).toBe(true);
     expect(quickStatVisibility(stat({ id: "booking", value: "", active: false }), on).shown).toBe(false);
+  });
+  it("Success Rate shows a starter value, with a note to replace it", () => {
+    const v = quickStatVisibility(stat({ id: "success", value: "" }), on);
+    expect(v.shown).toBe(true);
+    expect(v.reason).toMatch(/starter value/);
+    expect(quickStatVisibility(stat({ id: "success", value: "", active: false }), on).shown).toBe(false);
   });
   it("experience comes from the profile years", () => {
     expect(quickStatVisibility(stat({ id: "experience", value: "" }), on).shown).toBe(true);

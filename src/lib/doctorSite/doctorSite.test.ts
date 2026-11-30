@@ -114,8 +114,9 @@ describe("customClaims", () => {
     expect(customClaims({ quick_stats: [{ ...blank[0], active: false }] })).toEqual([]);
   });
 
-  it("does not invent a Success Rate: it appears only once the doctor types a figure", () => {
-    expect(customClaims({ quick_stats: [{ id: "success", label: "Success Rate", value: "", active: true }] })).toEqual([]);
+  it("Success Rate shows a starter 95% until the doctor types their own figure, and hides when switched off", () => {
+    expect(customClaims({ quick_stats: [{ id: "success", label: "Success Rate", value: "", active: true }] })).toEqual([{ value: "95%", label: "Success Rate" }]);
+    expect(customClaims({ quick_stats: [{ id: "success", label: "Success Rate", value: "", active: false }] })).toEqual([]);
     expect(customClaims({ quick_stats: [{ id: "success", label: "Success Rate", value: "97%", active: true }] })).toEqual([
       { value: "97%", label: "Success Rate" },
     ]);

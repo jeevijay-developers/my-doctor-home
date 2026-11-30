@@ -45,7 +45,7 @@ describe("UpgradeCheckoutDialog", () => {
   it("opens on trigger click and shows the target tier's price and features", () => {
     render(<UpgradeCheckoutDialog targetTier="premium" trigger={<button>Request Upgrade</button>} />);
     fireEvent.click(screen.getByRole("button", { name: "Request Upgrade" }));
-    expect(screen.getByText(/online consultation/i)).toBeInTheDocument();
+    expect(screen.getByText(/video consultations/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /pay .*3999.* upgrade/i })).toBeInTheDocument();
   });
 

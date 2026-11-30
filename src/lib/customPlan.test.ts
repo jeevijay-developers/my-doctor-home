@@ -42,7 +42,7 @@ describe("applyCustomPlanToBullets", () => {
   it("drops removed bullets, adds extras, and lists removed features as removed on the base tier card", () => {
     const out = applyCustomPlanToBullets(proBullets, basePlan, "pro");
     expect(out.find((b) => b.text === "AI blog writer" && b.kind === "base")).toBeUndefined();
-    expect(out).toContainEqual({ text: "Online consultation", kind: "added" });
+    expect(out).toContainEqual({ text: "Video consultations (patients see you online)", kind: "added" });
     expect(out).toContainEqual({ text: "AI blog writer", kind: "removed" });
     expect(out).toContainEqual({ text: "Billing & invoices", kind: "base" });
   });

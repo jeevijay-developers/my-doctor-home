@@ -23,7 +23,7 @@ import { toast } from "@/hooks/use-toast";
 import { Star } from "lucide-react";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
-import { ONLINE_BOOKING_DEFAULT } from "@/lib/doctorSite/doctorFacts";
+import { ONLINE_BOOKING_DEFAULT, SUCCESS_RATE_DEFAULT } from "@/lib/doctorSite/doctorFacts";
 import { DEFAULT_QUICK_STATS, AVAILABLE_STAT_ICONS, QuickStatItem, MAX_QUICK_STATS, QUICK_STAT_LABEL_MAX, QUICK_STAT_VALUE_MAX, quickStatVisibility } from "@/lib/quickStats";
 import { buildDoctorMeta } from "@/lib/seo/doctorSeo";
 import { SLOT_DURATION_OPTIONS, DEFAULT_SLOT_DURATION_MINUTES, DEFAULT_ADVANCE_BOOKING_DAYS } from "@/lib/timeSlots";
@@ -824,7 +824,7 @@ const MyWebsite = () => {
                               : stat.id === "booking"
                                 ? `Default: ${ONLINE_BOOKING_DEFAULT}`
                                 : stat.id === "success"
-                                  ? "e.g. 98%"
+                                  ? `Default: ${SUCCESS_RATE_DEFAULT}`
                                   : "e.g. 5,000+"
                           }
                           maxLength={QUICK_STAT_VALUE_MAX}

@@ -101,6 +101,13 @@ export const locality = (profile: DoctorProfileLike): string => (profile?.city ?
 export const PLATFORM_DEFAULT_CLAIMS = new Set(["5,000+ patient consultations", "5,000+", "24/7"]);
 /** What the "Online Booking" quick stat shows until the doctor types something else. */
 export const ONLINE_BOOKING_DEFAULT = "24/7";
+/** Starter figure for the "Success Rate" quick stat. The doctor is told to replace it with their own number. */
+export const SUCCESS_RATE_DEFAULT = "95%";
+/** Quick stats that show a starter value while their box is blank (id -> value, fallback label). */
+export const STARTER_STATS: Record<string, { value: string; label: string }> = {
+  booking: { value: ONLINE_BOOKING_DEFAULT, label: "Online Booking" },
+  success: { value: SUCCESS_RATE_DEFAULT, label: "Success Rate" },
+};
 const isPlatformDefault =(value: string) => PLATFORM_DEFAULT_CLAIMS.has(value.trim().toLowerCase());
 
 export type CustomClaim = { value: string; label: string; icon?: string };
@@ -142,9 +149,10 @@ export function customClaims(settings: ClaimSettingsLike): CustomClaim[] {
       const value = (stat.value ?? "").trim();
       // "Online Booking" is true of every clinic here (patients can book any time), so unlike the other
       // stock values it is shown by default, even while the doctor's box is blank.
-      if (stat.id === "booking") {
+      const starter = stat.id ? STARTER_STATS[stat.id] : undefined;
+      if (starter) {
         if (stat.active === false) continue;
-        claims.push({ value: value || ONLINE_BOOKING_DEFAULT, label: (stat.label ?? "").trim() || "Online Booking", icon: stat.icon || undefined });
+        claims.push({ value: value || starter.value, label: (stat.label ?? "").trim() || starter.label, icon: stat.icon || undefined });
         continue;
       }
       if (stat.active === false || !value || stat.id === "experience" || isPlatformDefault(value)) continue;
