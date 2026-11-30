@@ -1,5 +1,5 @@
 import "./__test__/intersectionObserverVisibleStub";
-import { continueWithTime, pickTomorrow, timeField } from "./__test__/bookingFlow";
+import { continueWithTime, pickTomorrow, timeLabel } from "./__test__/bookingFlow";
 // A clinic that lists two or more doctors but where only ONE can be booked online
 // (the other has online booking off or is outside the seats), plus refused bookings.
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -77,7 +77,7 @@ const fillDetails = () => {
 };
 const gotoDetails = async (expectedTime: string) => {
   await pickTomorrow();
-  await waitFor(() => expect(timeField()).toHaveTextContent(expectedTime));
+  await waitFor(() => expect(timeLabel()).toBe(expectedTime));
   continueWithTime();
   await screen.findByLabelText(/^Full name/);
 };
@@ -98,7 +98,7 @@ describe("BookingWidget (clinic with several doctors but one bookable)", () => {
     expect(screen.queryByRole("radiogroup", { name: "Doctor" })).not.toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Select Time Slot" })).toBeInTheDocument();
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("03:00 PM"));
+    await waitFor(() => expect(timeLabel()).toBe("03:00 PM"));
     expect(screen.getAllByText("Dr. Vikram Shah").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Change doctor" })).not.toBeInTheDocument();
     expect(h.slotArgs.some((a) => a[0] === "doc-1" && typeof a[1] === "string" && a[3] === "pb")).toBe(true);
