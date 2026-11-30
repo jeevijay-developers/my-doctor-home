@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, ChevronDown, Clock } from "lucide-react";
 import { displayPrice, serviceType } from "@/lib/doctorSite/services";
+import { isOnlineConsultationOffered, servicesWithoutOnlineWhenOff } from "@/lib/doctorSite/onlineConsultation";
 import { servicesForDoctor } from "@/lib/doctorSite/practitionerPage";
 import type { DoctorSubject } from "@/lib/doctorSite/practitionerSubject";
 import { useDoctorData } from "@/contexts/DoctorContext";
@@ -110,11 +111,15 @@ const ServicesSection = ({ subject }: { subject?: DoctorSubject }) => {
   const team = !subject && isTeamClinic === true;
   const [showAll, setShowAll] = useState(false);
   const [doctorId, setDoctorId] = useState<string | null>(null);
-  // An online-only service can only be booked when the doctor's plan offers online consultation.
-  const onlineAllowed = hasFeature?.(FEATURE_KEYS.ONLINE_CONSULTATION) === true;
+  // Online services (rows and the built-in row) follow the doctor's dashboard switch, the plan and the doctor's online booking.
+  const onlineAllowed = isOnlineConsultationOffered({
+    showOnlineConsultation: settings?.show_online_consultation,
+    featureEnabled: hasFeature?.(FEATURE_KEYS.ONLINE_CONSULTATION) === true,
+    doctorOnlineBooking: subject ? subject.onlineBooking : undefined,
+  });
   const allServices = subject
-    ? servicesForDoctor((services ?? []) as Service[], servicePractitioners, subject.doctorId, onlineAllowed && subject.onlineBooking)
-    : ((services ?? []) as Service[]).filter((service) => service.type !== "online" || onlineAllowed);
+    ? servicesForDoctor((services ?? []) as Service[], servicePractitioners, subject.doctorId, onlineAllowed)
+    : servicesWithoutOnlineWhenOff((services ?? []) as Service[], onlineAllowed);
   // Team clinics: a service with no mapping rows is offered by every doctor; otherwise only by those mapped.
   const offeredBy = (serviceId: string, doctor: string) => {
     const rows = (servicePractitioners ?? []).filter((m) => m.service_id === serviceId);
@@ -125,7 +130,7 @@ const ServicesSection = ({ subject }: { subject?: DoctorSubject }) => {
   const list = showDoctorFilter && doctorId ? allServices.filter((service) => offeredBy(service.id, doctorId)) : allServices;
   const visible = showAll ? list : list.slice(0, INITIAL_VISIBLE);
 
-  const online = Boolean(settings?.show_online_consultation) && hasFeature?.(FEATURE_KEYS.ONLINE_CONSULTATION) && (!subject || subject.onlineBooking);
+  const online = onlineAllowed;
   const onlineFee = Number(settings?.online_fee) > 0 ? Number(settings.online_fee) : null;
 
   // Multi-doctor clinics only: a service limited to some doctors says which (unmapped = every doctor).
@@ -189,7 +194,7 @@ const ServicesSection = ({ subject }: { subject?: DoctorSubject }) => {
               index={index}
               name={service.name?.trim() || "Consultation"}
               description={service.description}
-              type={service.type}
+              type={!online && service.type === "both" ? "clinic" : service.type}
               duration={service.duration}
               price={displayPrice(service, profile?.consultation_fee)}
               offeredBy={offeredByNames(service.id)}

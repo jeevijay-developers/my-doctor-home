@@ -9,7 +9,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import RichTextEditor from "./RichTextEditor";
@@ -17,6 +16,7 @@ import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
 import { markdownToHtml } from "@/lib/markdown";
 import { nextPublishedAt } from "@/lib/blogPublish";
+import { blogStats, blogGuidanceText } from "@/lib/blogStats";
 import LockedFeatureCard from "./LockedFeatureCard";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 
@@ -57,7 +57,7 @@ const BlogPage = () => {
   const [imageUploading, setImageUploading] = useState(false);
   const [deleting, setDeleting] = useState<BlogPost | null>(null);
   const [form, setForm] = useState({
-    title: "", excerpt: "", content: "", category: "", is_published: false,
+    title: "", excerpt: "", content: "", category: "",
     featured_image_url: "" as string | null,
     ai_assisted: false,
     // Author: a practitioner id, or "" for the clinic. Only used by multi-doctor clinics.
@@ -79,7 +79,7 @@ const BlogPage = () => {
   const openNew = () => {
     setEditing(null);
     const mine = myPractitionerId && activeDoctors.some((d) => d.id === myPractitionerId) ? myPractitionerId : "";
-    setForm({ title: "", excerpt: "", content: "", category: "", is_published: false, featured_image_url: "", ai_assisted: false, practitioner_id: isMulti ? mine : "" });
+    setForm({ title: "", excerpt: "", content: "", category: "", featured_image_url: "", ai_assisted: false, practitioner_id: isMulti ? mine : "" });
     setShowEditor(true);
   };
 
@@ -90,7 +90,6 @@ const BlogPage = () => {
       excerpt: post.excerpt || "",
       content: post.content || "",
       category: post.category || "",
-      is_published: post.is_published,
       featured_image_url: post.featured_image_url || "",
       ai_assisted: Boolean((post as { ai_assisted?: boolean }).ai_assisted),
       practitioner_id: post.practitioner_id ?? "",
@@ -128,7 +127,7 @@ const BlogPage = () => {
 
   const removeFeaturedImage = () => setForm((f) => ({ ...f, featured_image_url: "" }));
 
-  const save = async () => {
+  const save = async (publish: boolean) => {
     if (!profile || !form.title.trim()) {
       toast({ title: "Title is required", variant: "destructive" });
       return;
@@ -140,8 +139,8 @@ const BlogPage = () => {
       content: form.content || null,
       category: form.category || null,
       featured_image_url: form.featured_image_url || null,
-      is_published: form.is_published,
-      published_at: nextPublishedAt(editing, form.is_published),
+      is_published: publish,
+      published_at: nextPublishedAt(editing, publish),
       // Set when the AI Blog Writer drafted the post; the article then discloses it.
       ai_assisted: form.ai_assisted,
       // Multi-doctor clinics only; a single-doctor payload never carries the key.
@@ -155,7 +154,7 @@ const BlogPage = () => {
       toast({ title: "Could not save post", description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: editing ? "Post updated" : "Post created" });
+    toast({ title: publish ? (editing?.is_published ? "Post updated" : "Post published") : "Saved as draft" });
     setShowEditor(false);
     load();
   };
@@ -262,6 +261,8 @@ const BlogPage = () => {
       setAiLoading(false);
     }
   };
+
+  const stats = blogStats(form.content);
 
   const filtered = posts.filter((p) =>
     p.title.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
@@ -441,10 +442,10 @@ const BlogPage = () => {
                 <label className={`flex flex-col items-center justify-center gap-2 w-full max-w-xs aspect-video rounded-xl border-2 border-dashed border-border text-muted-foreground hover:border-royal/50 hover:text-royal transition-colors ${imageUploading ? "pointer-events-none opacity-60" : "cursor-pointer"}`}>
                   <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className="hidden" onChange={uploadFeaturedImage} disabled={imageUploading} />
                   {imageUploading ? <Loader2 className="h-6 w-6 animate-spin" /> : <ImageIcon className="h-6 w-6" />}
-                  <span className="text-xs font-medium">{imageUploading ? "Uploading..." : "Click to upload cover image"}</span>
+                  <span className="text-xs font-medium">{imageUploading ? "Uploading..." : "No banner yet. Click to upload a cover image"}</span>
                 </label>
               )}
-              <p className="text-[11px] text-muted-foreground">JPG, PNG or WebP · up to {MAX_IMAGE_MB}MB · shown on your Health Articles section</p>
+              <p className="text-[11px] text-muted-foreground">JPG, PNG or WebP · up to {MAX_IMAGE_MB}MB · shown on your Health Articles section. Without one, a default cover is shown. Banners are not generated automatically.</p>
             </div>
 
             <div className="space-y-1.5">
@@ -467,17 +468,28 @@ const BlogPage = () => {
                 onChange={(html) => setForm({ ...form, content: html })}
                 placeholder="Write your article content here..."
               />
+              <p data-testid="blog-stats" aria-live="polite" className="text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">{stats.words} words</span> · {stats.characters} characters
+                {stats.words > 0 && ` · ${stats.readingMinutes} min read`} · {blogGuidanceText(stats.guidance)}
+              </p>
             </div>
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Switch checked={form.is_published} onCheckedChange={(v) => setForm({ ...form, is_published: v })} />
-                <Label className="text-sm">{form.is_published ? "Publish immediately" : "Save as draft"}</Label>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                {editing?.is_published ? "This post is live." : "Nothing goes live until you press Publish."}
+              </p>
               <div className="flex gap-2">
                 <Button variant="outline" onClick={() => setShowEditor(false)}>Cancel</Button>
-                <Button onClick={save} className="bg-royal hover:bg-royal/90">
-                  {editing ? "Update" : "Create"} Post
-                </Button>
+                {editing?.is_published ? (
+                  <>
+                    <Button variant="outline" onClick={() => save(false)}>Move to drafts</Button>
+                    <Button onClick={() => save(true)} className="bg-royal hover:bg-royal/90">Save changes</Button>
+                  </>
+                ) : (
+                  <>
+                    <Button variant="outline" onClick={() => save(false)}>Save draft</Button>
+                    <Button onClick={() => save(true)} className="bg-royal hover:bg-royal/90">Publish</Button>
+                  </>
+                )}
               </div>
             </div>
           </div>

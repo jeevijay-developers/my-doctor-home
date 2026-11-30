@@ -28,7 +28,7 @@ const futureDate = (iso: unknown): string | null => {
 const WAITING = "Your request is waiting for review. We will notify you when it is decided.";
 
 const REFUSALS: Record<string, string> = {
-  NOT_ELIGIBLE: "Importing patients is available on the Pro and Premium plans.",
+  NOT_ELIGIBLE: "Importing patients is available during your free trial and on the Pro and Premium plans.",
   BAD_NOTE: "Please keep the reason under 1,000 characters.",
 };
 

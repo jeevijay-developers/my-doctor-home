@@ -66,6 +66,7 @@ describe("ProfilePage bio", () => {
     // Let the services query resolve.
     await new Promise((r) => setTimeout(r, 0));
     fireEvent.click(screen.getByRole("button", { name: /fill from my details/i }));
+    fireEvent.click(screen.getByRole("button", { name: /insert into my bio/i }));
     expect(box().value).toContain("Dr. Meera Shah is a Dermatologist in Talwandi, Kota with 12+ years of experience (MBBS, MD).");
     expect(box().value).toContain("Shah Skin Clinic");
     expect(box().value).toContain("Acne treatment and Hair fall consultation");

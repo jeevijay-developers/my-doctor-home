@@ -22,40 +22,14 @@ import { Slider } from "@/components/ui/slider";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { usePlanPrices } from "@/hooks/usePlanPrices";
 import { usePlatformSettings } from "@/hooks/usePlatformSettings";
-import { DEFAULT_APPOINTMENT_CAP, getTierFeatures } from "@/lib/planFeatures";
+import { DEFAULT_APPOINTMENT_CAP, getPlanComparison, getTierFeatures } from "@/lib/planFeatures";
 import { CUSTOM_PLAN_COPY, CUSTOM_PLAN_FEATURES } from "@/lib/customPlanMarketing";
 
 const ANNUAL_DISCOUNT = 0.2;
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
 type Cell = boolean | string;
-const COMPARE: { group: string; rows: { label: string; pro: Cell; premium: Cell; custom: Cell }[] }[] = [
-  {
-    group: "Website & Appointments",
-    rows: [
-      { label: "Your branded website", pro: true, premium: true, custom: true },
-      { label: "Online appointment booking", pro: true, premium: true, custom: true },
-      { label: "Monthly appointments", pro: `Up to ${DEFAULT_APPOINTMENT_CAP}`, premium: "Unlimited", custom: "Set per plan" },
-      { label: "Basic analytics", pro: true, premium: true, custom: true },
-    ],
-  },
-  {
-    group: "Clinical Workflow",
-    rows: [
-      { label: "AI blog writer", pro: true, premium: true, custom: true },
-      { label: "Online consultation", pro: false, premium: true, custom: "Per plan" },
-      { label: "Patient records", pro: false, premium: true, custom: "Per plan" },
-      { label: "Regular checkup alert", pro: false, premium: true, custom: "Per plan" },
-    ],
-  },
-  {
-    group: "Billing & Team",
-    rows: [
-      { label: "Billing & invoices", pro: true, premium: true, custom: true },
-      { label: "Staff roles & access", pro: false, premium: true, custom: "Per plan" },
-    ],
-  },
-];
+const COMPARE = getPlanComparison(DEFAULT_APPOINTMENT_CAP);
 
 const FAQS: { q: string; a: (commission: number | null) => React.ReactNode }[] = [
   {

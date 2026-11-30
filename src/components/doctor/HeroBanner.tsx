@@ -10,7 +10,7 @@ import { getClinicStatus } from "@/lib/doctorSite/clinicStatus";
 import { clinicSiteOptions } from "@/lib/doctorSite/clinicSiteOptions";
 import { clinicPhone, customClaims, doctorName, isDefaultDescription, isDefaultHeadline, siteLabels, telHref, trustFacts } from "@/lib/doctorSite/doctorFacts";
 import { getStatIconComponent } from "@/lib/quickStats";
-import { heroPhotoBadge } from "@/lib/doctorSite/heroSettings";
+import { automaticHeroDescription, heroPhotoBadge } from "@/lib/doctorSite/heroSettings";
 import { todaysHours } from "@/lib/doctorSite/clinicStatus";
 import { dsCn as cn } from "./ui/dsCn";
 import QuickBookCard from "./hero/QuickBookCard";
@@ -19,6 +19,8 @@ import DsButton from "./ui/DsButton";
 import { dsScrollTo } from "./motion/scroll";
 import { useNow } from "./ui/useNow";
 import { useNextAvailable } from "./hero/useNextAvailable";
+import VerifiedBadge from "@/components/shared/VerifiedBadge";
+import { usePublicVerification } from "@/hooks/usePublicVerification";
 import { useDoctorNextSlot } from "./hero/useDoctorNextSlot";
 import type { DoctorSubject } from "@/lib/doctorSite/practitionerSubject";
 import { useSplitReveal } from "./motion/useSplitReveal";
@@ -50,6 +52,7 @@ const SoloHero = ({ subject, backLink }: { subject?: DoctorSubject; backLink?: B
   const place = (profile?.locality || profile?.city || "").trim();
   const now = useNow();
   const status = getClinicStatus(workingHours, now);
+  const verification = usePublicVerification(subject ? undefined : profile?.id);
   const facts = subject ? subject.facts : trustFacts(profile, reviews);
   const claims = customClaims(settings);
   const labels = siteLabels(settings);
@@ -72,10 +75,7 @@ const SoloHero = ({ subject, backLink }: { subject?: DoctorSubject; backLink?: B
   const line2 = customHeadline ? rawLine2 : "";
   const hasHeadline = Boolean(line1 || line2);
   const ownDescription = (settings?.hero_description ?? "").trim();
-  const factualLead = [
-    specialty ? `${specialty}${place ? ` in ${place}` : ""}.` : "",
-    "Book a clinic visit online in under a minute, no phone call needed.",
-  ].filter(Boolean).join(" ");
+  const factualLead = automaticHeroDescription(profile);
   const description = ownDescription && !isDefaultDescription(ownDescription) ? ownDescription : factualLead;
   const clinicName = (profile?.clinic_name ?? "").trim();
   const clinicAddress = [profile?.address, profile?.locality, profile?.city].map((v) => (v ?? "").trim()).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ");
@@ -120,6 +120,7 @@ const SoloHero = ({ subject, backLink }: { subject?: DoctorSubject; backLink?: B
                 {place}
               </p>
             )}
+            <VerifiedBadge status={verification} variant="site" />
             {status.state !== "unknown" && (
               <p
                 className={cn(

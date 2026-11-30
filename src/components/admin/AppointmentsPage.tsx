@@ -39,6 +39,7 @@ import { appointmentSerialNumber } from "@/lib/appointmentList";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import PractitionerSelect, { ALL_DOCTORS } from "./PractitionerSelect";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
+import { useSlotAvailability } from "@/hooks/useSlotAvailability";
 import { staffSlotsFor } from "@/lib/practitioners/staffSlots";
 import type { HoursRow } from "@/lib/practitioners/hours";
 
@@ -614,15 +615,21 @@ const AppointmentsPage = () => {
     WALK_IN_TIME,
   ];
 
+  // Slots that already hold a booking for this doctor and day are shown but cannot be picked.
+  const slotDoctorId = showNew && clinicId ? clinicId : null;
+  const { isFull } = useSlotAvailability(slotDoctorId, newAppt.date, "clinic", isMulti ? newPractitionerId : null);
+  const isTaken = (t: string) => t !== WALK_IN_TIME && isFull(t);
+  const firstFreeSlot = timeSlots.find((t) => !isTaken(t)) ?? WALK_IN_TIME;
+
   // Keep the chosen time valid: when the slot list changes (doctor, date, hours) a time that is
-  // no longer offered falls back to the first available one.
+  // no longer offered, or has just been taken, falls back to the first free one.
   useEffect(() => {
     if (!showNew) return;
-    if (!timeSlots.includes(newAppt.time_slot)) {
-      setNewAppt((prev) => ({ ...prev, time_slot: timeSlots[0] }));
+    if (!timeSlots.includes(newAppt.time_slot) || isTaken(newAppt.time_slot)) {
+      setNewAppt((prev) => ({ ...prev, time_slot: firstFreeSlot }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showNew, newAppt.date, timeSlots.join(",")]);
+  }, [showNew, newAppt.date, timeSlots.join(","), firstFreeSlot]);
 
   return (
     <div
@@ -711,7 +718,11 @@ const AppointmentsPage = () => {
                   <Select value={newAppt.time_slot} onValueChange={(v) => setNewAppt({ ...newAppt, time_slot: v })}>
                     <SelectTrigger className="h-10" aria-label="Time slot"><SelectValue /></SelectTrigger>
                     <SelectContent className="max-h-[200px]">
-                      {timeSlots.map(t => <SelectItem key={t} value={t}>{t === WALK_IN_TIME ? "Walk-in" : t}</SelectItem>)}
+                      {timeSlots.map(t => (
+                        <SelectItem key={t} value={t} disabled={isTaken(t)}>
+                          {t === WALK_IN_TIME ? "Walk-in" : isTaken(t) ? `${t} (booked)` : t}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                   {slotPlan.mode === "closed" && (

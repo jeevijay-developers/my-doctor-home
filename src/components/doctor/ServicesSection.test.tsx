@@ -100,8 +100,21 @@ describe("ServicesSection", () => {
     expect(screen.queryByRole("heading", { name: "Video follow-up" })).not.toBeInTheDocument();
   });
 
+  it("hides online services and the online row when the doctor switched it off, even on the plan", () => {
+    mockData({
+      settings: { show_online_consultation: false },
+      services: [service(), service({ id: "s2", name: "Video follow-up", type: "online" }), service({ id: "s3", name: "Mixed", type: "both" })],
+      hasFeature: () => true,
+    });
+    renderSection();
+    expect(screen.queryByText("Video follow-up")).not.toBeInTheDocument();
+    expect(screen.queryByText("Online consultation")).not.toBeInTheDocument();
+    const mixed = screen.getByRole("heading", { name: "Mixed" }).closest("li")!;
+    expect(within(mixed).queryByText("Clinic & online")).not.toBeInTheDocument();
+  });
+
   it("lists it when online consultation is on the plan", () => {
-    mockData({ services: [service({ id: "s2", name: "Video follow-up", type: "online" })], hasFeature: () => true });
+    mockData({ settings: { show_online_consultation: true }, services: [service({ id: "s2", name: "Video follow-up", type: "online" })], hasFeature: () => true });
     renderSection();
     expect(screen.getByRole("heading", { name: "Video follow-up" })).toBeInTheDocument();
   });

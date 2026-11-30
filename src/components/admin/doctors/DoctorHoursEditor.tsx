@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import QuickHoursTools from "@/components/admin/QuickHoursTools";
+import { hoursRowError } from "@/lib/workingHoursTools";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -68,12 +70,9 @@ const DoctorHoursEditor = ({ open, onOpenChange, practitioner, clinicId }: Props
     if (!practitionerId || loadError || loading) return;
     for (const r of days) {
       if (!r.is_open) continue;
-      if (!r.start_time || !r.end_time || r.end_time <= r.start_time) {
-        toast.error(`${DAY_NAMES[r.day_of_week]}: set a morning start and an end time after it.`);
-        return;
-      }
-      if ((r.start_time_2 || r.end_time_2) && (!r.start_time_2 || !r.end_time_2 || r.end_time_2 <= r.start_time_2)) {
-        toast.error(`${DAY_NAMES[r.day_of_week]}: set both evening times, with the end after the start.`);
+      const problem = hoursRowError(r);
+      if (problem) {
+        toast.error(`${DAY_NAMES[r.day_of_week]}: ${problem}`);
         return;
       }
     }
@@ -117,6 +116,7 @@ const DoctorHoursEditor = ({ open, onOpenChange, practitioner, clinicId }: Props
           </div>
         ) : (
           <div className="space-y-3">
+            <QuickHoursTools rows={days} onChange={setDays} onReset={() => setReloadKey((k) => k + 1)} />
             {days.map((wh) => {
               const day = DAY_NAMES[wh.day_of_week];
               return (

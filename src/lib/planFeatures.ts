@@ -1,5 +1,6 @@
 import { DEFAULT_PLAN_PRICES } from "@/lib/planPrices";
-import { isCustomPlanActive, type CustomPlan } from "@/lib/customPlan";
+import { isCustomPlanActive, FEATURE_BULLETS, type CustomPlan } from "@/lib/customPlan";
+import { FEATURE_KEYS } from "@/lib/features";
 
 export const TIER_LABELS: Record<string, string> = {
   free: "Pro",
@@ -45,24 +46,76 @@ export function hasNoActivePlan(planStatus: string): boolean {
   return planStatus === "expired" || planStatus === "cancelled";
 }
 
+// The gated features each tier adds, by the keys of the `features` table. A feature's tier is its
+// default_min_tier there (a test pins this list to the migrations). The label of each line is the
+// one in FEATURE_BULLETS, so a custom plan that removes a feature removes exactly that line.
+export const TIER_FEATURE_KEYS: Record<"pro" | "premium", string[]> = {
+  pro: [FEATURE_KEYS.AI_BLOG_WRITER, FEATURE_KEYS.BILLING_INVOICES],
+  premium: [FEATURE_KEYS.ONLINE_CONSULTATION, FEATURE_KEYS.PATIENT_RECORDS, FEATURE_KEYS.STAFF_MANAGEMENT],
+};
+
+// Not gated by plan: every doctor on Pro, Premium or the trial has these.
+export const COMMON_FEATURES = {
+  website: "Your branded website",
+  booking: "Online appointment booking",
+  queue: "Dashboard, live queue & prescriptions",
+  patientImport: "Patient list with CSV import",
+} as const;
+
+const bullet = (key: string) => FEATURE_BULLETS[key] ?? key;
+
 export function getTierFeatures(tier: "pro" | "premium", cap: number): string[] {
   if (tier === "premium") {
     return [
       `All features included in ${TIER_LABELS.pro} plan`,
       "Unlimited appointments",
-      "Online consultation",
-      "Patient records",
-      "Regular checkup alert",
-      "Staff roles & access",
+      ...TIER_FEATURE_KEYS.premium.map(bullet),
     ];
   }
   return [
-    "Your branded website",
-    "Online appointment booking",
+    COMMON_FEATURES.website,
+    COMMON_FEATURES.booking,
     `Up to ${cap} appointments/month`,
-    "Basic analytics",
-    "AI blog writer",
-    "Billing & invoices",
+    COMMON_FEATURES.queue,
+    COMMON_FEATURES.patientImport,
+    ...TIER_FEATURE_KEYS.pro.map(bullet),
+  ];
+}
+
+export type ComparisonRow = { label: string; pro: boolean | string; premium: boolean | string; custom: boolean | string };
+
+// The /pricing comparison table, built from the same facts as the cards above.
+export function getPlanComparison(cap: number): { group: string; rows: ComparisonRow[] }[] {
+  const both = (label: string): ComparisonRow => ({ label, pro: true, premium: true, custom: true });
+  const gated = (key: string, tier: "pro" | "premium"): ComparisonRow => ({
+    label: bullet(key),
+    pro: tier === "pro",
+    premium: true,
+    custom: tier === "pro" ? true : "Per plan",
+  });
+  return [
+    {
+      group: "Website & Appointments",
+      rows: [
+        both(COMMON_FEATURES.website),
+        both(COMMON_FEATURES.booking),
+        { label: "Monthly appointments", pro: `Up to ${cap}`, premium: "Unlimited", custom: "Set per plan" },
+        both(COMMON_FEATURES.queue),
+      ],
+    },
+    {
+      group: "Clinical Workflow",
+      rows: [
+        both(COMMON_FEATURES.patientImport),
+        gated(FEATURE_KEYS.AI_BLOG_WRITER, "pro"),
+        gated(FEATURE_KEYS.ONLINE_CONSULTATION, "premium"),
+        gated(FEATURE_KEYS.PATIENT_RECORDS, "premium"),
+      ],
+    },
+    {
+      group: "Billing & Team",
+      rows: [gated(FEATURE_KEYS.BILLING_INVOICES, "pro"), gated(FEATURE_KEYS.STAFF_MANAGEMENT, "premium")],
+    },
   ];
 }
 

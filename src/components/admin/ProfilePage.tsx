@@ -21,14 +21,11 @@ import { getCitiesForState } from "@/lib/indiaStatesCities";
 import { isGoogleMapsUrl } from "@/lib/googleMapsUrl";
 import { sanitizeBio } from "@/lib/doctorBio";
 import BioAssistant from "./BioAssistant";
+import SpecializationSelect from "@/components/shared/SpecializationSelect";
+import QualificationInput from "@/components/shared/QualificationInput";
+import { lookupPincode, isValidPincode } from "@/lib/pincode";
 
 
-const specializations = [
-  "General Physician", "Cardiologist", "Dermatologist", "Orthopedic", "Pediatrician",
-  "Gynecologist", "ENT Specialist", "Neurologist", "Psychiatrist", "Ophthalmologist",
-  "Dentist", "Urologist", "Pulmonologist", "Gastroenterologist", "Oncologist",
-  "Endocrinologist", "Nephrologist", "Rheumatologist", "Surgeon", "Other",
-];
 
 interface ProfilePageProps {
   /**
@@ -92,6 +89,16 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
     return () => { cancelled = true; };
   }, [profileId]);
 
+
+  const updatePincode = (raw: string) => {
+    const pincode = raw.replace(/\D/g, "").slice(0, 6);
+    const found = isValidPincode(pincode) ? lookupPincode(pincode) : null;
+    setForm((f) => ({
+      ...f,
+      pincode,
+      ...(found ? { state: found.state, city: found.city ?? (f.state === found.state ? f.city : "") } : {}),
+    }));
+  };
 
   // Keep a legacy free-text city selectable so existing profiles don't silently lose it.
   const cityOptions = useMemo(() => {
@@ -251,14 +258,11 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
           </div>
           <div className="space-y-1.5">
             <Label>Specialization</Label>
-            <Select value={form.specialization} onValueChange={(v) => setForm({ ...form, specialization: v })}>
-              <SelectTrigger className="h-10"><SelectValue placeholder="Select" /></SelectTrigger>
-              <SelectContent>{specializations.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-            </Select>
+            <SpecializationSelect value={form.specialization} onValueChange={(v) => setForm({ ...form, specialization: v })} placeholder="Select" className="h-10" />
           </div>
           <div className="space-y-1.5">
             <Label>Qualifications</Label>
-            <Input value={form.qualifications} onChange={(e) => setForm({ ...form, qualifications: e.target.value })} placeholder="MBBS, MD..." className="h-10" />
+            <QualificationInput value={form.qualifications} onChange={(v) => setForm({ ...form, qualifications: v })} placeholder="MBBS, MD..." className="h-10" />
           </div>
           <div className="space-y-1.5">
             <Label>Years of Experience</Label>
@@ -285,7 +289,6 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
           value={form.bio}
           onChange={(bio) => setForm((f) => ({ ...f, bio }))}
           disabled={!can("profile.edit")}
-          helpText="Plain text only."
           context={{
             name: form.full_name, specialization: form.specialization, qualifications: form.qualifications,
             experience: form.experience_years, clinicName: form.clinic_name, locality: form.locality, city: form.city,
@@ -337,6 +340,13 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
               <Input value={form.clinic_name} onChange={(e) => setForm({ ...form, clinic_name: e.target.value })} className="h-10" />
             </div>
             <div className="space-y-1.5">
+              <Label>Pincode</Label>
+              <Input value={form.pincode} onChange={(e) => updatePincode(e.target.value)} inputMode="numeric" placeholder="6-digit pincode" className="h-10" />
+              <p className="text-[11px] text-muted-foreground">Fills in your state and city. You can change them.</p>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
               <Label>State</Label>
               <Select
                 value={form.state}
@@ -350,8 +360,6 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
                 </SelectContent>
               </Select>
             </div>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label>City</Label>
               {/* A dropdown (not free text) so "Kota", "kota " and "Kota, Rajasthan" can't split the doctor directory into separate city pages. */}
@@ -362,15 +370,11 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
-              <Label>Area / Locality</Label>
-              <Input value={form.locality} onChange={(e) => setForm({ ...form, locality: e.target.value })} placeholder="e.g. Talwandi" className="h-10" maxLength={80} />
-            </div>
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label>Pincode</Label>
-              <Input value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })} inputMode="numeric" placeholder="6-digit pincode" className="h-10" />
+              <Label>Area / Locality</Label>
+              <Input value={form.locality} onChange={(e) => setForm({ ...form, locality: e.target.value })} placeholder="e.g. Talwandi" className="h-10" maxLength={80} />
             </div>
           </div>
           <div className="flex items-start justify-between gap-4 rounded-lg border p-3">

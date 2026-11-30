@@ -128,10 +128,8 @@ describe("BookingWidget (multi-doctor clinic, pay at clinic)", () => {
     await chooseDoctor(/Vikram Shah/);
     await pickTomorrow();
     await waitFor(() => expect(timeField()).toHaveTextContent("03:00 PM"));
-    fireEvent.click(timeField());
-    const options = (name: string) => within(screen.getByRole("radiogroup", { name })).getAllByRole("radio").map((r) => r.textContent);
-    expect(options("Hour")).toEqual(["03", "04"]);
-    expect(options("Minute")).toEqual(["00"]);
+    const chips = within(screen.getByRole("radiogroup", { name: "Time slot" })).getAllByRole("radio").map((r) => r.textContent);
+    expect(chips).toEqual(["03:00 PM", "04:00 PM"]);
     expect(h.slotArgs.some((a) => a[0] === "doc-1" && typeof a[1] === "string" && a[3] === "pb")).toBe(true);
   });
 

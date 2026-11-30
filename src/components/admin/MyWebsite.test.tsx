@@ -176,3 +176,19 @@ describe("MyWebsite - Working Hours and practitioners", () => {
     expect(calls.some((c) => c.table === "working_hours" && c.method === "update")).toBe(false);
   });
 });
+
+describe("MyWebsite - small screens", () => {
+  it("switches between the editor and the preview with the Edit / Preview tabs", async () => {
+    vi.mocked(useFeatureAccess).mockReturnValue({ hasFeature: () => true, loading: false } as any);
+    const { container } = renderMyWebsite();
+    const preview = await screen.findByRole("tab", { name: "Preview" });
+    const previewPane = container.querySelector("iframe")!.parentElement!.parentElement!;
+    const editor = previewPane.previousElementSibling!;
+    expect(screen.getByRole("tab", { name: "Edit" })).toHaveAttribute("aria-selected", "true");
+    expect(previewPane.className).toContain("hidden");
+    fireEvent.click(preview);
+    expect(preview).toHaveAttribute("aria-selected", "true");
+    expect(editor.className).toContain("hidden");
+    expect(previewPane.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+  });
+});

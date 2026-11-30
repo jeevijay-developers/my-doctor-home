@@ -12,7 +12,7 @@ import { isValidIndianPhone, phoneErrorMessage } from "@/lib/phone";
 import { demoDays, demoSlotsFor, formatDemoTime } from "@/lib/demoSlots";
 // The same calendar and hour / minute / AM-PM picker patients use to book a doctor.
 import DatePicker from "@/components/doctor/booking/DatePicker";
-import TimePicker from "@/components/doctor/booking/TimePicker";
+import TimePicker from "@/components/doctor/booking/MinuteTimePicker";
 import "@/styles/doctor-site.css";
 
 const demoSchema = z.object({

@@ -90,7 +90,7 @@ describe("BlogPage - author (multi-doctor)", () => {
     await open();
     await pickOption(screen.getByLabelText(/author/i), "Dr. Ravi");
     fireEvent.change(screen.getByPlaceholderText(/your article title/i), { target: { value: "Hi" } });
-    fireEvent.click(screen.getByRole("button", { name: /create post/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
     await waitFor(() => expect(insert).toHaveBeenCalled());
     expect(insert.mock.calls[0][0]).toMatchObject({ practitioner_id: "p-2", doctor_id: "clinic-1" });
   });
@@ -99,7 +99,7 @@ describe("BlogPage - author (multi-doctor)", () => {
     await open();
     await pickOption(screen.getByLabelText(/author/i), "Clinic");
     fireEvent.change(screen.getByPlaceholderText(/your article title/i), { target: { value: "Hi" } });
-    fireEvent.click(screen.getByRole("button", { name: /create post/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
     await waitFor(() => expect(insert).toHaveBeenCalled());
     expect(insert.mock.calls[0][0].practitioner_id).toBeNull();
   });
@@ -133,7 +133,7 @@ describe("BlogPage - author (multi-doctor)", () => {
     render(<MemoryRouter><BlogPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: /edit/i }));
     expect(screen.getByLabelText(/author/i)).toHaveTextContent("Dr. Ravi");
-    fireEvent.click(screen.getByRole("button", { name: /update post/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^save draft$/i }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0][0]).toMatchObject({ practitioner_id: "p-2" });
   });
@@ -145,7 +145,7 @@ describe("BlogPage - single-doctor clinic is unchanged", () => {
     await open();
     expect(screen.queryByLabelText(/author/i)).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText(/your article title/i), { target: { value: "Hi" } });
-    fireEvent.click(screen.getByRole("button", { name: /create post/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
     await waitFor(() => expect(insert).toHaveBeenCalled());
     expect("practitioner_id" in insert.mock.calls[0][0]).toBe(false);
   });

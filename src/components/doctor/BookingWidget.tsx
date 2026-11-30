@@ -14,6 +14,7 @@ import { generateBookingToken } from "@/lib/bookingToken";
 import { downloadPdfFromNode } from "@/lib/downloadPdfFromNode";
 import { pdfFileName } from "@/lib/pdfFileName";
 import { FEATURE_KEYS } from "@/lib/features";
+import { isOnlineConsultationOffered } from "@/lib/doctorSite/onlineConsultation";
 import { usePaymentMode } from "@/hooks/usePaymentMode";
 import TestModeBadge from "@/components/shared/TestModeBadge";
 import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
@@ -126,6 +127,16 @@ const BookingWidget = () => {
     [sel, allWorkingHours, workingHours],
   );
   const [type, setType] = useState<"clinic" | "online">("clinic");
+  const onlineOffered = isOnlineConsultationOffered({
+    showOnlineConsultation: settings?.show_online_consultation,
+    featureEnabled: hasFeature(FEATURE_KEYS.ONLINE_CONSULTATION),
+    doctorOnlineBooking: sel?.online_booking,
+  });
+  const onlineOfferedRef = useRef(onlineOffered);
+  onlineOfferedRef.current = onlineOffered;
+  useEffect(() => {
+    if (!onlineOffered && type === "online") setType("clinic");
+  }, [onlineOffered, type]);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   // Set when a service picked on the page is not offered by the chosen doctor; clears on doctor change.
   const [serviceHint, setServiceHint] = useState<{ name: string; doctorId: string | null } | null>(null);
@@ -191,7 +202,7 @@ const BookingWidget = () => {
 
   const consultationTypes = [
     { k: "clinic" as const, label: "Clinic Visit", Icon: Building2 },
-    ...(hasFeature(FEATURE_KEYS.ONLINE_CONSULTATION) ? [{ k: "online" as const, label: "Online", Icon: Video }] : []),
+    ...(onlineOffered ? [{ k: "online" as const, label: "Online", Icon: Video }] : []),
   ];
 
   // Listen for service selections dispatched from ServicesSection
@@ -210,7 +221,7 @@ const BookingWidget = () => {
       // match what the patient saw); after a confirmation, start a fresh booking instead.
       if (live.current.submitting || live.current.paymentFailed) return;
       if (live.current.confirmed) live.current.reset();
-      if (svc.type === "online" && hasFeature(FEATURE_KEYS.ONLINE_CONSULTATION)) {
+      if (svc.type === "online" && onlineOfferedRef.current) {
         setType("online");
       } else if (svc.type === "clinic") {
         setType("clinic");
@@ -367,6 +378,10 @@ const BookingWidget = () => {
   const { counts, isFull, refresh } = useSlotAvailability(profile?.id, dateStr, type, sel?.id);
   // Free slots only: already-booked times (live counts) and past times are not offered at all.
   const availableTimeSlots = timeSlots.filter((time) => (counts[time] || 0) < 1).sort();
+  const nextOpenDay = selectedDate
+    ? days.find((day) => day.getTime() > selectedDate.getTime() && !isSameDay(day, selectedDate) && Boolean(bookingHours.find((h) => h.day_of_week === day.getDay())?.is_open)) ?? null
+    : null;
+  const takenTimeSlots = timeSlots.filter((time) => (counts[time] || 0) >= 1).sort();
   const availableKey = availableTimeSlots.join(",");
 
   // Keep the time field on a real free slot: the committed time when coming back, else what the
@@ -644,7 +659,7 @@ const BookingWidget = () => {
       if (live.current.submitting || live.current.paymentFailed) return;
       if (live.current.confirmed) live.current.reset();
       const [y, m, d] = detail.dateKey.split("-").map(Number);
-      setType(detail.type === "online" && hasFeature(FEATURE_KEYS.ONLINE_CONSULTATION) ? "online" : "clinic");
+      setType(detail.type === "online" && onlineOfferedRef.current ? "online" : "clinic");
       setSelectedServiceId(null);
       setCachedOrder(null);
       setSelectedDate(new Date(y, m - 1, d));
@@ -1337,7 +1352,7 @@ const BookingWidget = () => {
         </div>
       )}
 
-      {!noOpenDays && <div className="grid gap-6 sm:grid-cols-2">
+      {!noOpenDays && <div className="grid gap-6">
         <div>
           <div className="mb-2 flex h-6 items-center">
             <h3 className="text-ds-label font-semibold uppercase tracking-[0.08em] text-ds-ink-2">Select Date</h3>
@@ -1365,9 +1380,10 @@ const BookingWidget = () => {
           <TimePicker
             id="bk-time"
             slots={availableTimeSlots}
+            unavailable={takenTimeSlots}
             value={pickedTime}
             disabled={checkingSlot || !selectedDate}
-            emptyLabel={selectedDate ? "No times available" : "Choose a date first"}
+            emptyLabel={selectedDate ? "No times available on this day" : "Pick a date first to see the times"}
             onChange={pickTime}
           />
         </div>
@@ -1378,9 +1394,16 @@ const BookingWidget = () => {
           No dates are open for booking right now. Please contact the clinic.
         </p>
       ) : availableTimeSlots.length === 0 ? (
-        <p className="rounded-ds-md border border-dashed border-ds-line px-4 py-6 text-center text-ds-small text-ds-ink-2">
-          No time slots are available for this date. Please select another date.
-        </p>
+        <div className="space-y-3 rounded-ds-md border border-dashed border-ds-line px-4 py-6 text-center">
+          <p role="status" className="text-ds-small text-ds-ink-2">
+            {takenTimeSlots.length > 0 ? "Every time on this day is booked." : "No times are left on this day."}
+          </p>
+          {nextOpenDay && (
+            <DsButton variant="secondary" onClick={() => { setSelectedDate(nextOpenDay); setSelectedTime(""); setStep(3); }}>
+              Try {format(nextOpenDay, "EEE, d MMM")}
+            </DsButton>
+          )}
+        </div>
       ) : null}
     </div>
   );
@@ -1400,7 +1423,7 @@ const BookingWidget = () => {
               {checkingSlot ? "Checking…" : <>Continue · {slotLabel(pickedTime)}</>}
             </DsButton>
           </div>
-          <p className="mt-3 text-ds-label text-ds-ink-3">Only free times are listed, and the list updates live.</p>
+          <p className="mt-3 text-ds-label text-ds-ink-3">Times are in Indian Standard Time (IST) and update live.</p>
       </div>
     ) : null;
 

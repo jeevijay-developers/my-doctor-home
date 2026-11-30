@@ -103,7 +103,7 @@ export const FEATURE_BULLETS: Record<string, string> = {
   [FEATURE_KEYS.AI_BLOG_WRITER]: "AI blog writer",
   [FEATURE_KEYS.BILLING_INVOICES]: "Billing & invoices",
   [FEATURE_KEYS.ONLINE_CONSULTATION]: "Online consultation",
-  [FEATURE_KEYS.PATIENT_RECORDS]: "Patient records",
+  [FEATURE_KEYS.PATIENT_RECORDS]: "Patient medical records & checkup reminders",
   [FEATURE_KEYS.STAFF_MANAGEMENT]: "Staff roles & access",
 };
 

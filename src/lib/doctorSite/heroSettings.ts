@@ -1,7 +1,10 @@
 // The hero fields of My Website -> Hero Banner, and how the public site reads them.
 // Shared by the admin editor and the site so both agree on what is "the doctor's own".
 
-import { isDefaultDescription, isDefaultHeadline, PLATFORM_DEFAULT_CLAIMS } from "./doctorFacts";
+import {
+  doctorName, isDefaultDescription, isDefaultHeadline, PLATFORM_DEFAULT_CLAIMS, siteLabels, trustFacts,
+  type DoctorProfileLike, type ReviewLike,
+} from "./doctorFacts";
 
 // Wording the platform pre-fills in every new clinic's settings (column defaults). The site
 // never shows it (it is not the doctor's own), so the editor shows these fields as empty.
@@ -34,6 +37,78 @@ export function withoutPlatformDefaults<T extends HeroSettingsLike>(settings: T)
   if (PLATFORM_DEFAULT_CLAIMS.has(String(next.hero_stat_text ?? "").trim().toLowerCase())) next.hero_stat_text = "";
   for (const [key, value] of Object.entries(DEFAULT_LABELS)) {
     if (String(next[key] ?? "").trim().toLowerCase() === value) next[key] = "";
+  }
+  return next as T;
+}
+
+type HeroProfileLike = NonNullable<DoctorProfileLike> & { specialization?: string | null; locality?: string | null };
+
+/** The hero description the site shows while the doctor has not written their own. */
+export function automaticHeroDescription(profile: HeroProfileLike | null | undefined): string {
+  const specialty = (profile?.specialization ?? "").trim();
+  const place = (profile?.locality || profile?.city || "").trim();
+  return [
+    specialty ? `${specialty}${place ? ` in ${place}` : ""}.` : "",
+    "Book a clinic visit online in under a minute, no phone call needed.",
+  ].filter(Boolean).join(" ");
+}
+
+/** Every hero text the site falls back to, so the editor can show it in the boxes. */
+export type AutomaticHeroText = {
+  hero_headline_line1: string;
+  hero_headline_line2: string;
+  hero_description: string;
+  hero_location_label: string;
+  hero_hours_label: string;
+  hero_primary_button_label: string;
+  hero_secondary_button_label: string;
+  hero_directions_label: string;
+  hero_stat_text: string;
+};
+
+export function automaticHeroText(profile: HeroProfileLike | null | undefined, reviews: ReviewLike[] | null | undefined): AutomaticHeroText {
+  const labels = siteLabels(null);
+  return {
+    hero_headline_line1: doctorName(profile),
+    hero_headline_line2: "",
+    hero_description: automaticHeroDescription(profile),
+    hero_location_label: labels.location,
+    hero_hours_label: labels.hours,
+    hero_primary_button_label: labels.book,
+    hero_secondary_button_label: "Call",
+    hero_directions_label: labels.directions,
+    hero_stat_text: heroPhotoBadge({}, trustFacts(profile, reviews))?.value ?? "",
+  };
+}
+
+const AUTO_KEYS: (keyof AutomaticHeroText)[] = [
+  "hero_headline_line1", "hero_headline_line2", "hero_description", "hero_location_label", "hero_hours_label",
+  "hero_primary_button_label", "hero_secondary_button_label", "hero_directions_label", "hero_stat_text",
+];
+
+const same = (a: unknown, b: string) => String(a ?? "").trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Fills blank hero fields with the text the site shows now (only fields the settings carry). */
+export function prefillHeroText<T extends Record<string, unknown>>(settings: T, auto: AutomaticHeroText): T {
+  const next: Record<string, unknown> = { ...settings };
+  const blank = (k: string) => k in next && !String(next[k] ?? "").trim();
+  if (blank("hero_headline_line1") && blank("hero_headline_line2")) next.hero_headline_line1 = auto.hero_headline_line1;
+  for (const k of AUTO_KEYS) {
+    if (k === "hero_headline_line1" || k === "hero_headline_line2") continue;
+    if (blank(k)) next[k] = auto[k];
+  }
+  return next as T;
+}
+
+/** Turns text that equals the automatic wording back into "blank = automatic", so nothing generated is stored. */
+export function stripAutomaticHeroText<T extends Record<string, unknown>>(settings: T, auto: AutomaticHeroText): T {
+  const next: Record<string, unknown> = { ...settings };
+  if (auto.hero_headline_line1 && same(next.hero_headline_line1, auto.hero_headline_line1) && !String(next.hero_headline_line2 ?? "").trim()) {
+    next.hero_headline_line1 = "";
+  }
+  for (const k of AUTO_KEYS) {
+    if (k === "hero_headline_line1" || k === "hero_headline_line2") continue;
+    if (k in next && auto[k] && same(next[k], auto[k])) next[k] = "";
   }
   return next as T;
 }

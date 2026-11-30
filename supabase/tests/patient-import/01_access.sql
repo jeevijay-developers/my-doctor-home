@@ -35,7 +35,14 @@ BEGIN
   IF NOT public.patient_import_eligible(d_pro) THEN RAISE EXCEPTION 'pro/active should be eligible'; END IF;
   IF NOT public.patient_import_eligible(d_prem) THEN RAISE EXCEPTION 'premium/active should be eligible'; END IF;
   IF public.patient_import_eligible(d_free) THEN RAISE EXCEPTION 'free must not be eligible'; END IF;
-  IF public.patient_import_eligible(d_trial) THEN RAISE EXCEPTION 'trial must not be eligible'; END IF;
+  EXECUTE format('UPDATE public.profiles SET trial_end=%L WHERE id=%L', now() + interval '3 days', d_trial);
+  IF NOT public.patient_import_eligible(d_trial) THEN RAISE EXCEPTION 'a running trial should be eligible'; END IF;
+  IF public.patient_import_cap(d_trial) <> public.platform_int_setting('patient_import_cap_pro', 2000) THEN RAISE EXCEPTION 'a trial gets the Pro cap'; END IF;
+  EXECUTE format('UPDATE public.profiles SET trial_end=%L WHERE id=%L', now() - interval '1 day', d_trial);
+  IF public.patient_import_eligible(d_trial) THEN RAISE EXCEPTION 'an ended trial must not be eligible'; END IF;
+  EXECUTE format('UPDATE public.profiles SET plan_status=%L WHERE id=%L', 'expired', d_trial);
+  IF public.patient_import_eligible(d_trial) THEN RAISE EXCEPTION 'an expired trial must not be eligible'; END IF;
+  EXECUTE format('UPDATE public.profiles SET plan_status=%L WHERE id=%L', 'trial', d_trial);
   IF public.patient_import_eligible(nobody) THEN RAISE EXCEPTION 'unknown doctor must not be eligible'; END IF;
   IF public.patient_import_eligible(NULL) IS NOT FALSE THEN RAISE EXCEPTION 'NULL doctor must be false, not null'; END IF;
   EXECUTE format('UPDATE public.profiles SET plan_status=%L WHERE id=%L', 'expired', d_pro);
@@ -101,7 +108,7 @@ BEGIN
   a := public.get_patient_import_access();
   EXECUTE 'RESET ROLE';
   IF (a->>'eligible')::boolean IS NOT FALSE OR a->>'reason' <> 'plan' THEN
-    RAISE EXCEPTION 'trial should be reason=plan, got %', a;
+    RAISE EXCEPTION 'an ended trial should be reason=plan, got %', a;
   END IF;
 
   -- blocked premium: reason=blocked; a recent decline shows a cooldown

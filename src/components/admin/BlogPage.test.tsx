@@ -166,7 +166,7 @@ describe("BlogPage - ai_assisted is recorded on save", () => {
     fireEvent.click(screen.getByRole("button", { name: /generate/i }));
     await waitFor(() => expect(screen.getByLabelText("Content")).toHaveValue("<h2>Heading</h2>\n"));
 
-    fireEvent.click(screen.getByRole("button", { name: /create post/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
     await waitFor(() => expect(insert).toHaveBeenCalled());
     expect(insert.mock.calls[0][0]).toMatchObject({ ai_assisted: true, doctor_id: "doctor-1" });
   });
@@ -174,8 +174,73 @@ describe("BlogPage - ai_assisted is recorded on save", () => {
   it("saves ai_assisted: false for a post written by hand", async () => {
     await openEditor();
     fireEvent.change(screen.getByPlaceholderText(/your article title/i), { target: { value: "Hand written" } });
-    fireEvent.click(screen.getByRole("button", { name: /create post/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
     await waitFor(() => expect(insert).toHaveBeenCalled());
     expect(insert.mock.calls[0][0]).toMatchObject({ ai_assisted: false });
+  });
+});
+
+describe("BlogPage - draft vs publish intent", () => {
+  const insert = vi.fn();
+  const update = vi.fn();
+  const eqUpdate = vi.fn();
+  const publishedPost = {
+    id: "p1", title: "Live", excerpt: null, content: "<p>hello there</p>", category: null, featured_image_url: null,
+    is_published: true, published_at: "2026-01-05T00:00:00.000Z", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+  };
+
+  const setup = (posts: unknown[]) => {
+    vi.clearAllMocks();
+    insert.mockResolvedValue({ error: null });
+    eqUpdate.mockResolvedValue({ error: null });
+    update.mockReturnValue({ eq: eqUpdate });
+    vi.mocked(useFeatureAccess).mockReturnValue({ hasFeature: () => true, sourceOf: () => undefined, loading: false, rows: [], refetch: vi.fn() });
+    vi.mocked(supabase.from).mockReturnValue({
+      select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ order: vi.fn().mockResolvedValue({ data: posts }) }) }),
+      insert,
+      update,
+    } as never);
+    render(<MemoryRouter><BlogPage /></MemoryRouter>);
+  };
+
+  it("a new post offers Save draft and Publish, and each does what it says", async () => {
+    setup([]);
+    fireEvent.click(await screen.findByRole("button", { name: /new blog post|new post/i }));
+    fireEvent.change(screen.getByPlaceholderText(/your article title/i), { target: { value: "A" } });
+    fireEvent.click(screen.getByRole("button", { name: /^save draft$/i }));
+    await waitFor(() => expect(insert).toHaveBeenCalledTimes(1));
+    expect(insert.mock.calls[0][0]).toMatchObject({ is_published: false, published_at: null });
+  });
+
+  it("Publish publishes a new post and stamps published_at", async () => {
+    setup([]);
+    fireEvent.click(await screen.findByRole("button", { name: /new blog post|new post/i }));
+    fireEvent.change(screen.getByPlaceholderText(/your article title/i), { target: { value: "A" } });
+    fireEvent.click(screen.getByRole("button", { name: /^publish$/i }));
+    await waitFor(() => expect(insert).toHaveBeenCalledTimes(1));
+    expect(insert.mock.calls[0][0].is_published).toBe(true);
+    expect(insert.mock.calls[0][0].published_at).toEqual(expect.any(String));
+  });
+
+  it("editing a published post keeps it published with its original date", async () => {
+    setup([publishedPost]);
+    fireEvent.click(await screen.findByRole("button", { name: /edit/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][0]).toMatchObject({ is_published: true, published_at: "2026-01-05T00:00:00.000Z" });
+  });
+
+  it("unpublishing is a separate, explicit action", async () => {
+    setup([publishedPost]);
+    fireEvent.click(await screen.findByRole("button", { name: /edit/i }));
+    fireEvent.click(screen.getByRole("button", { name: /move to drafts/i }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][0]).toMatchObject({ is_published: false, published_at: null });
+  });
+
+  it("shows live word and character counts for the body", async () => {
+    setup([publishedPost]);
+    fireEvent.click(await screen.findByRole("button", { name: /edit/i }));
+    expect(screen.getByTestId("blog-stats")).toHaveTextContent(/2 words · 11 characters/);
   });
 });

@@ -28,6 +28,15 @@ vi.mock("@/components/ui/select", () => ({
   SelectItem: ({ value, children }: any) => <option value={value}>{children}</option>,
 }));
 
+vi.mock("@/components/shared/SpecializationSelect", () => ({
+  default: ({ value, onValueChange }: any) => (
+    <select value={value} onChange={(e) => onValueChange(e.target.value)}>
+      <option value="" />
+      <option value="Cardiologist">Cardiologist</option>
+    </select>
+  ),
+}));
+
 const renderPage = () =>
   render(
     <MemoryRouter initialEntries={["/onboarding"]}>
@@ -154,6 +163,32 @@ describe("Onboarding", () => {
     type("98765 43210", "9876543210");
     next();
     expect(toast.error).toHaveBeenLastCalledWith("Please enter your full address");
+  });
+
+  it("a valid pincode fills state and city, which stay editable", async () => {
+    renderPage();
+    await screen.findByText("Tell Us About You");
+    fillStep1();
+    next();
+    await screen.findByPlaceholderText("Sharma Heart Care");
+    type("6-digit pincode", "560001");
+    const [state, city] = [0, 1].map((i) => document.querySelectorAll("select")[i] as HTMLSelectElement);
+    expect(state.value).toBe("Karnataka");
+    expect(city.value).toBe("Bengaluru");
+    fireEvent.change(city, { target: { value: "Mysuru" } });
+    expect(city.value).toBe("Mysuru");
+    type("6-digit pincode", "56000");
+    expect(state.value).toBe("Karnataka");
+  });
+
+  it("shows the phone without a typed-in 91 when the auth phone has no plus", async () => {
+    mock.current.client.auth.getUser.mockResolvedValue({ data: { user: { id: "u1", phone: "919876543210", user_metadata: {} } } });
+    renderPage();
+    await screen.findByText("Tell Us About You");
+    fillStep1();
+    next();
+    await screen.findByPlaceholderText("Sharma Heart Care");
+    expect(ph("98765 43210")).toHaveValue("9876543210");
   });
 
   it("changing state clears the chosen city", async () => {

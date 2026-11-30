@@ -38,6 +38,7 @@ const overrideText = (o: NonNullable<Access["override"]>) =>
 
 const planNotEligibleText = (a: Access) => {
   const tier = (a.plan_tier ?? "").toLowerCase();
+  if (a.plan_status === "trial") return "Free trial has ended";
   if (tier !== "pro" && tier !== "premium") {
     return `Not on a paid plan (current plan: ${a.plan_tier || "unknown"}, status ${a.plan_status || "unknown"})`;
   }
@@ -160,7 +161,9 @@ const SAImportAccessCard = ({ doctorId, canManage }: Props) => {
   let why: string;
   switch (access.reason) {
     case "ok_plan":
-      why = `Included in the ${access.plan_tier ? cap1(access.plan_tier) : "Pro/Premium"} plan`;
+      why = access.plan_status === "trial"
+        ? "Included in the free trial"
+        : `Included in the ${access.plan_tier ? cap1(access.plan_tier) : "Pro/Premium"} plan`;
       break;
     case "ok_override":
     case "blocked_override":

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
-import { Users, Plus, Search, Mail, Calendar as CalendarIcon, Activity, Download, Upload, Trash2, FileHeart, Loader2 } from "lucide-react";
+import { ChevronDown, Users, Plus, Search, Mail, Calendar as CalendarIcon, Activity, Download, Upload, Trash2, FileHeart, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -28,7 +28,12 @@ import { CLICKABLE_ROW_CLASSES, clickableRowProps, stopRowClick } from "@/lib/cl
 import { usePractitioners } from "@/hooks/usePractitioners";
 import PractitionerSelect, { ALL_DOCTORS } from "./PractitionerSelect";
 import PatientDoctorChips from "./PatientDoctorChips";
-import { emailError, nameError, parseWeight, vitalsErrors } from "@/lib/patientIntake";
+import {
+  addressError, BLOOD_GROUPS, emailError, emergencyNameError, listItemsError, nameError, parseListItems, parseWeight, vitalsErrors,
+} from "@/lib/patientIntake";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const sanitizeSearchTerm = (term: string) => term.replace(/[,()%_]/g, " ").trim();
 
@@ -41,7 +46,10 @@ type Patient = {
   practitioner_ids?: string[] | null; last_practitioner_id?: string | null;
 };
 
-const blankNewPatient = () => ({ name: "", phone: "", email: "", age: "", gender: "", weight: "" });
+const blankNewPatient = () => ({
+  name: "", phone: "", email: "", age: "", gender: "", weight: "",
+  bloodGroup: "", address: "", emergencyName: "", emergencyPhone: "", allergies: "", conditions: "", notes: "",
+});
 
 const PatientsPage = () => {
   const { profile, isStaff, can, role, myPractitionerId } = useProfile();
@@ -69,6 +77,7 @@ const PatientsPage = () => {
   const [newPatient, setNewPatient] = useState(blankNewPatient);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [deleting, setDeleting] = useState<Patient | null>(null);
 
   // Bulk selection state — checkboxes are always visible on rows.
@@ -218,11 +227,28 @@ const PatientsPage = () => {
     if (vitalsProblem) { toast.error(vitalsProblem); return; }
     const emailProblem = emailError(newPatient.email);
     if (emailProblem) { toast.error(emailProblem); return; }
+    const extraProblem = addressError(newPatient.address) || emergencyNameError(newPatient.emergencyName)
+      || (newPatient.emergencyPhone.trim() && !isValidIndianPhone(newPatient.emergencyPhone) ? `Emergency contact: ${phoneErrorMessage}` : null)
+      || listItemsError(newPatient.allergies, "allergies") || listItemsError(newPatient.conditions, "conditions")
+      || (newPatient.notes.trim().length > 2000 ? "Notes are too long (2000 characters at most)" : null);
+    if (extraProblem) { setMoreOpen(true); toast.error(extraProblem); return; }
+    const allergies = parseListItems(newPatient.allergies);
+    const conditions = parseListItems(newPatient.conditions);
+    const patientId = crypto.randomUUID();
+    // Optional details are only sent when filled in, so a plain add behaves exactly as before.
+    const optional: Record<string, string> = {};
+    if (newPatient.bloodGroup) optional.blood_group = newPatient.bloodGroup;
+    if (newPatient.address.trim()) optional.address = newPatient.address.trim();
+    if (newPatient.emergencyName.trim()) optional.emergency_contact_name = newPatient.emergencyName.trim();
+    if (newPatient.emergencyPhone.trim()) optional.emergency_contact_phone = normalizeIndianPhone(newPatient.emergencyPhone);
+    if (newPatient.notes.trim()) optional.notes = newPatient.notes.trim();
     const { error } = await supabase.from("patients").insert({
+      ...(allergies.length || conditions.length ? { id: patientId } : {}),
       doctor_id: profile.id, name, phone: normalizeIndianPhone(newPatient.phone),
       email: newPatient.email.trim() || null, age: Number(newPatient.age),
       gender: newPatient.gender, weight: parseWeight(newPatient.weight),
-    });
+      ...optional,
+    } as never);
     if (error) {
       // The database throttles direct adds (100 per clinic per hour); a long list belongs in Import.
       toast.error(
@@ -232,11 +258,26 @@ const PatientsPage = () => {
       );
       return;
     }
+    let historyFailed = false;
+    if (allergies.length) {
+      const { error: e } = await supabase.from("patient_allergies").insert(
+        allergies.map((allergy_name) => ({ patient_id: patientId, doctor_id: profile.id, allergy_name })),
+      );
+      if (e) historyFailed = true;
+    }
+    if (conditions.length) {
+      const { error: e } = await supabase.from("patient_conditions").insert(
+        conditions.map((condition_name) => ({ patient_id: patientId, doctor_id: profile.id, condition_name })),
+      );
+      if (e) historyFailed = true;
+    }
     setShowNew(false);
     setNewPatient(blankNewPatient());
     setSubmitAttempted(false);
+    setMoreOpen(false);
     load();
     toast.success("Patient added");
+    if (historyFailed) toast.warning("Allergies or conditions could not be saved. Add them from the patient's medical record.");
   };
 
   const viewPatient = (p: Patient) => {
@@ -363,6 +404,49 @@ const PatientsPage = () => {
                   <p className="text-[11px] text-destructive">{emailError(newPatient.email)}</p>
                 )}
               </div>
+              <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="ghost" className="w-full justify-between h-10 px-2 text-sm font-medium">
+                    More details (optional)
+                    <ChevronDown className={`h-4 w-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} />
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="space-y-4 pt-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-patient-blood">Blood group</Label>
+                      <Select value={newPatient.bloodGroup} onValueChange={(v) => setNewPatient({ ...newPatient, bloodGroup: v })}>
+                        <SelectTrigger id="new-patient-blood" aria-label="Blood group" className="h-10"><SelectValue placeholder="Select" /></SelectTrigger>
+                        <SelectContent>{BLOOD_GROUPS.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-patient-address">Address / city</Label>
+                      <Input id="new-patient-address" maxLength={200} value={newPatient.address} onChange={(e) => setNewPatient({ ...newPatient, address: e.target.value })} className="h-10" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-patient-emergency-name">Emergency contact name</Label>
+                      <Input id="new-patient-emergency-name" maxLength={100} value={newPatient.emergencyName} onChange={(e) => setNewPatient({ ...newPatient, emergencyName: e.target.value })} className="h-10" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="new-patient-emergency-phone">Emergency contact phone</Label>
+                      <PhoneInput id="new-patient-emergency-phone" value={newPatient.emergencyPhone} onChange={(e) => setNewPatient({ ...newPatient, emergencyPhone: e.target.value })} placeholder="10-digit mobile" className="h-10" />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-patient-allergies">Known allergies</Label>
+                    <Input id="new-patient-allergies" value={newPatient.allergies} onChange={(e) => setNewPatient({ ...newPatient, allergies: e.target.value })} placeholder="Separate with commas, e.g. Penicillin, Peanuts" className="h-10" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-patient-conditions">Existing conditions</Label>
+                    <Input id="new-patient-conditions" value={newPatient.conditions} onChange={(e) => setNewPatient({ ...newPatient, conditions: e.target.value })} placeholder="Separate with commas, e.g. Diabetes, Hypertension" className="h-10" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-patient-notes">Notes</Label>
+                    <Textarea id="new-patient-notes" maxLength={2000} rows={3} value={newPatient.notes} onChange={(e) => setNewPatient({ ...newPatient, notes: e.target.value })} />
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
               <Button onClick={addPatient} disabled={writeDisabled} className="w-full h-10 bg-royal hover:bg-royal/90">Add Patient</Button>
             </div>
           </DialogContent>

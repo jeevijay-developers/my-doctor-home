@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageError, emailError, genderError, nameError, parseWeight, vitalsErrors, weightError } from "./patientIntake";
+import { addressError, ageError, emailError, genderError, listItemsError, nameError, parseListItems, parseWeight, vitalsErrors, weightError } from "./patientIntake";
 
 describe("patient intake validation", () => {
   it("requires a real name", () => {
@@ -47,5 +47,23 @@ describe("patient intake validation", () => {
       weight: "Enter the weight in kg, e.g. 62 or 62.5",
     });
     expect(vitalsErrors({ age: "30", gender: "male", weight: "" })).toEqual({});
+  });
+});
+
+describe("optional patient details", () => {
+  it("splits allergy and condition lists, dropping blanks and repeats", () => {
+    expect(parseListItems(" Penicillin, peanuts;\nPenicillin ,, ")).toEqual(["Penicillin", "peanuts"]);
+    expect(parseListItems("")).toEqual([]);
+  });
+
+  it("limits list length and item length", () => {
+    expect(listItemsError("a, b", "allergies")).toBeNull();
+    expect(listItemsError(Array.from({ length: 11 }, (_, i) => `x${i}`).join(","), "allergies")).toMatch(/at most 10/);
+    expect(listItemsError("y".repeat(101), "conditions")).toMatch(/100 characters/);
+  });
+
+  it("limits address length", () => {
+    expect(addressError("Pune")).toBeNull();
+    expect(addressError("z".repeat(201))).toMatch(/too long/);
   });
 });

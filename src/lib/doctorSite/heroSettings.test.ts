@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroPhotoBadge, withoutPlatformDefaults } from "./heroSettings";
+import { automaticHeroDescription, automaticHeroText, heroPhotoBadge, prefillHeroText, stripAutomaticHeroText, withoutPlatformDefaults } from "./heroSettings";
 
 describe("withoutPlatformDefaults", () => {
   it("blanks the platform's pre-filled hero text so the editor matches the site", () => {
@@ -74,5 +74,75 @@ describe("readPreviewMessage (live preview inside My Website)", () => {
       expect(readPreviewMessage(msg({ ...good, type: "x" }, parent), "asha")).toBeNull();
     });
     expect(readPreviewMessage(msg(good, window), "asha")).toBeNull(); // not inside a frame
+  });
+});
+
+describe("automatic hero text (shown in the editor boxes)", () => {
+  const profile = { full_name: "Anita Sharma", specialization: "Dermatologist", city: "Pune", experience_years: 9 };
+  const auto = automaticHeroText(profile, [{ rating: 5 }, { rating: 4 }]);
+
+  it("is exactly what the public site renders when nothing is stored", () => {
+    expect(auto).toMatchObject({
+      hero_headline_line1: "Dr. Anita Sharma", hero_headline_line2: "",
+      hero_description: "Dermatologist in Pune. Book a clinic visit online in under a minute, no phone call needed.",
+      hero_location_label: "The clinic", hero_hours_label: "Today", hero_primary_button_label: "Book appointment",
+      hero_secondary_button_label: "Call", hero_directions_label: "Get directions", hero_stat_text: "4.5 / 5",
+    });
+    expect(auto.hero_description).toBe(automaticHeroDescription(profile));
+  });
+
+  it("prefills blank boxes and leaves the doctor's own text alone", () => {
+    const filled = prefillHeroText({ hero_headline_line1: "", hero_headline_line2: "", hero_description: "Mine.", hero_primary_button_label: "" }, auto);
+    expect(filled).toMatchObject({ hero_headline_line1: "Dr. Anita Sharma", hero_description: "Mine.", hero_primary_button_label: "Book appointment" });
+    expect(filled).not.toHaveProperty("hero_hours_label");
+  });
+
+  it("does not replace a headline whose line 2 the doctor wrote", () => {
+    expect(prefillHeroText({ hero_headline_line1: "", hero_headline_line2: "for families" }, auto).hero_headline_line1).toBe("");
+  });
+
+  it("saves automatic text back as blank, so nothing generated is stored", () => {
+    const filled = prefillHeroText({ hero_headline_line1: "", hero_headline_line2: "", hero_description: "", hero_secondary_button_label: "", hero_stat_text: "" }, auto);
+    expect(stripAutomaticHeroText(filled, auto)).toEqual({ hero_headline_line1: "", hero_headline_line2: "", hero_description: "", hero_secondary_button_label: "", hero_stat_text: "" });
+  });
+
+  it("keeps edited text, including a changed headline with line 2", () => {
+    const own = { hero_headline_line1: "Dr. Anita Sharma", hero_headline_line2: "skin, hair and nails", hero_primary_button_label: "Book a visit", hero_description: "Hello" };
+    expect(stripAutomaticHeroText(own, auto)).toEqual(own);
+  });
+});
+
+describe("automatic hero text (shown in the editor boxes)", () => {
+  const profile = { full_name: "Anita Sharma", specialization: "Dermatologist", city: "Pune", experience_years: 9 };
+  const auto = automaticHeroText(profile, [{ rating: 5 }, { rating: 4 }]);
+
+  it("is exactly what the public site renders when nothing is stored", () => {
+    expect(auto).toMatchObject({
+      hero_headline_line1: "Dr. Anita Sharma", hero_headline_line2: "",
+      hero_description: "Dermatologist in Pune. Book a clinic visit online in under a minute, no phone call needed.",
+      hero_location_label: "The clinic", hero_hours_label: "Today", hero_primary_button_label: "Book appointment",
+      hero_secondary_button_label: "Call", hero_directions_label: "Get directions", hero_stat_text: "4.5 / 5",
+    });
+    expect(auto.hero_description).toBe(automaticHeroDescription(profile));
+  });
+
+  it("prefills blank boxes and leaves the doctors own text alone", () => {
+    const filled = prefillHeroText({ hero_headline_line1: "", hero_headline_line2: "", hero_description: "Mine.", hero_primary_button_label: "" }, auto);
+    expect(filled).toMatchObject({ hero_headline_line1: "Dr. Anita Sharma", hero_description: "Mine.", hero_primary_button_label: "Book appointment" });
+    expect(filled).not.toHaveProperty("hero_hours_label");
+  });
+
+  it("does not replace a headline whose line 2 the doctor wrote", () => {
+    expect(prefillHeroText({ hero_headline_line1: "", hero_headline_line2: "for families" }, auto).hero_headline_line1).toBe("");
+  });
+
+  it("saves automatic text back as blank, so nothing generated is stored", () => {
+    const filled = prefillHeroText({ hero_headline_line1: "", hero_headline_line2: "", hero_description: "", hero_secondary_button_label: "", hero_stat_text: "" }, auto);
+    expect(stripAutomaticHeroText(filled, auto)).toEqual({ hero_headline_line1: "", hero_headline_line2: "", hero_description: "", hero_secondary_button_label: "", hero_stat_text: "" });
+  });
+
+  it("keeps edited text, including a changed headline with line 2", () => {
+    const own = { hero_headline_line1: "Dr. Anita Sharma", hero_headline_line2: "skin, hair and nails", hero_primary_button_label: "Book a visit", hero_description: "Hello" };
+    expect(stripAutomaticHeroText(own, auto)).toEqual(own);
   });
 });

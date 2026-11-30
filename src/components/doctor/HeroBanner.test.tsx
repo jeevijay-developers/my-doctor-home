@@ -162,7 +162,8 @@ describe("HeroBanner", () => {
 
   it("falls back to the older two-argument slot RPC when the new one is missing", async () => {
     mockData();
-    rpc.mockResolvedValueOnce({ data: null, error: { code: "PGRST202" } }).mockResolvedValue({ data: [], error: null });
+    rpc.mockImplementation(async (name: string, args: Record<string, unknown>) =>
+      name === "get_slot_counts" && "_appointment_type" in args ? { data: null, error: { code: "PGRST202" } } : { data: [], error: null });
     renderHero();
     await screen.findByRole("button", { name: /book this slot/i }, { timeout: 3000 });
     await waitFor(() => expect(rpc).toHaveBeenCalledWith("get_slot_counts", expect.not.objectContaining({ _appointment_type: expect.anything() })));

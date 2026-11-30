@@ -16,6 +16,7 @@ import { Link } from "react-router-dom";
 import { Ban, ExternalLink, KeyRound, Loader2, MessageSquarePlus, Radio, Trash2 } from "lucide-react";
 import { differenceInCalendarDays } from "date-fns";
 import BulkDeleteDoctorsDialog from "./BulkDeleteDoctorsDialog";
+import SADoctorVerification from "./SADoctorVerification";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -264,6 +265,7 @@ const SADoctors = () => {
 
   return (
     <div className="space-y-4">
+      {can("doctors.view") && <SADoctorVerification canManage={can("doctors.edit")} />}
       <div className="flex flex-col md:flex-row md:flex-wrap gap-3">
         <Input placeholder="Search name, clinic, city…" value={q} onChange={(e) => setQ(e.target.value)} className="md:max-w-sm" />
         <Select value={statusFilter} onValueChange={setStatusFilter}>

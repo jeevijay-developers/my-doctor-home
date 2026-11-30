@@ -141,6 +141,7 @@ describe("MyDoctorDetailsCard", () => {
     it("Fill from my details uses the doctor's own record, asks before replacing, and saves through the self-edit RPC", async () => {
       render(<MyDoctorDetailsCard />);
       fireEvent.click(screen.getByRole("button", { name: /fill from my details/i }));
+      fireEvent.click(screen.getByRole("button", { name: /insert into my bio/i }));
       // The existing bio ("old bio") is not empty: confirm first.
       fireEvent.click(screen.getByRole("button", { name: /replace my bio/i }));
       const box = screen.getByLabelText(/^bio/i) as HTMLTextAreaElement;
@@ -154,7 +155,7 @@ describe("MyDoctorDetailsCard", () => {
 
     it("keeps the 60-character guidance and shows the search checklist", () => {
       render(<MyDoctorDetailsCard />);
-      expect(screen.getByRole("region", { name: /search checklist/i })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: /search visibility tips/i })).toBeInTheDocument();
       expect(screen.getByText(/at least 60 characters/i, { selector: "li" })).toBeInTheDocument();
     });
   });

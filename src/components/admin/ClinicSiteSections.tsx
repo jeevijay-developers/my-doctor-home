@@ -1,6 +1,6 @@
 import type { ChangeEvent } from "react";
 import { Link } from "react-router-dom";
-import { Building2, Info, UserCircle } from "lucide-react";
+import { Building2, Info, Loader2, UserCircle } from "lucide-react";
 import { AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,35 +60,58 @@ const HeaderSwitch = ({ label, checked, onChange, disabled }: { label: string; c
   <Switch aria-label={label} checked={checked} onCheckedChange={onChange} onClick={(e) => e.stopPropagation()} disabled={disabled} />
 );
 
-const PhotoField = ({
-  label, kind, url, alt, canEdit, onUpload, onRemove, note, accept = "image/*",
+export type UploadState = { status: "idle" | "uploading" | "done" | "error"; message?: string };
+
+export const PhotoField = ({
+  label, kind, url, alt, canEdit, onUpload, onRemove, note, accept = "image/*", upload, onRetry, fit = "contain",
 }: {
   label: string; kind: string; url?: string | null; alt: string; canEdit: boolean;
   onUpload: (e: ChangeEvent<HTMLInputElement>) => void; onRemove: () => void; note?: string; accept?: string;
-}) => (
-  <div>
+  upload?: UploadState; onRetry?: () => void; fit?: "contain" | "cover";
+}) => {
+  const uploading = upload?.status === "uploading";
+  return (
+  <div aria-busy={uploading}>
     <Label className="text-xs">{label}</Label>
     <div className="mt-1 flex items-center gap-3">
-      <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/50 bg-secondary">
-        {url ? <img src={url} alt={alt} className="h-full w-full object-contain" /> : <UserCircle className="h-6 w-6 text-muted-foreground" aria-hidden="true" />}
+      <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/50 bg-secondary">
+        {url ? <img src={url} alt={alt} className={`h-full w-full ${fit === "cover" ? "object-cover" : "object-contain"} ${uploading ? "opacity-40" : ""}`} /> : <UserCircle className="h-6 w-6 text-muted-foreground" aria-hidden="true" />}
+        {uploading && (
+          <span className="absolute inset-0 flex items-center justify-center bg-background/60">
+            <Loader2 className="h-5 w-5 animate-spin text-royal" aria-hidden="true" />
+          </span>
+        )}
       </div>
       {canEdit && (
         <div className="flex flex-col gap-1">
-          <label className="cursor-pointer text-xs font-medium text-royal hover:underline focus-within:underline">
-            <input type="file" accept={accept} className="sr-only" onChange={onUpload} />
-            {url ? `Change ${kind}` : `Upload ${kind}`}
+          <label className={`text-xs font-medium text-royal focus-within:underline ${uploading ? "pointer-events-none opacity-60" : "cursor-pointer hover:underline"}`}>
+            <input type="file" accept={accept} className="sr-only" onChange={onUpload} disabled={uploading} />
+            {uploading ? "Uploading..." : url ? `Change ${kind}` : `Upload ${kind}`}
           </label>
           {url && (
-            <button type="button" className="text-left text-xs text-muted-foreground hover:underline" onClick={onRemove}>
+            <button type="button" disabled={uploading} className="text-left text-xs text-muted-foreground hover:underline disabled:opacity-60" onClick={onRemove}>
               {`Remove ${kind}`}
             </button>
           )}
         </div>
       )}
     </div>
+    {upload && (
+      <p role={upload.status === "error" ? "alert" : "status"} className={`mt-1 text-[11px] ${upload.status === "error" ? "text-destructive" : "text-muted-foreground"}`}>
+        {upload.status === "uploading" && "Uploading, please wait..."}
+        {upload.status === "done" && "Uploaded. Click Save to publish it."}
+        {upload.status === "error" && (
+          <>
+            {upload.message || "Upload failed."}{" "}
+            {onRetry && <button type="button" className="font-medium underline underline-offset-2" onClick={onRetry}>Try again</button>}
+          </>
+        )}
+      </p>
+    )}
     {note && <p className="mt-1 text-[10px] text-muted-foreground">{note}</p>}
   </div>
-);
+  );
+};
 
 interface Props {
   settings: Settings;
@@ -98,11 +121,13 @@ interface Props {
   profile: { id: string; clinic_name?: string | null; city?: string | null } | null;
   doctors: ClinicDoctorRow[];
   onHeroPhoto: (e: ChangeEvent<HTMLInputElement>) => void;
+  heroUpload?: UploadState;
+  onHeroRetry?: () => void;
   onAboutPhoto: (e: ChangeEvent<HTMLInputElement>) => void;
 }
 
 /** The four accordion items that replace Hero Banner, Quick Stats and About for a team clinic. */
-export const ClinicSiteItems = ({ settings, updateSetting, canEdit, profile, doctors, onHeroPhoto, onAboutPhoto }: Props) => {
+export const ClinicSiteItems = ({ settings, updateSetting, canEdit, profile, doctors, onHeroPhoto, heroUpload, onHeroRetry, onAboutPhoto }: Props) => {
   const about: string = settings.clinic_about ?? "";
 
   const uploadLogo = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -167,7 +192,7 @@ export const ClinicSiteItems = ({ settings, updateSetting, canEdit, profile, doc
           </div>
           <PhotoField
             label="Hero photo" kind="hero photo" url={settings.hero_photo_url} alt="Hero" canEdit={canEdit}
-            onUpload={onHeroPhoto} onRemove={() => updateSetting("hero_photo_url", null)}
+            onUpload={onHeroPhoto} upload={heroUpload} onRetry={onHeroRetry} onRemove={() => updateSetting("hero_photo_url", null)}
             note="If you add no photo we show your doctors together."
           />
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -195,15 +220,15 @@ export const ClinicSiteItems = ({ settings, updateSetting, canEdit, profile, doc
         </AccordionTrigger>
         <AccordionContent className="space-y-4 pb-4">
           <div>
-            <Label htmlFor="team-about" className="text-xs">About text</Label>
+            <Label htmlFor="team-about" className="text-xs">About the clinic</Label>
             <Textarea
               id="team-about" aria-label="About the clinic text" rows={6} maxLength={CLINIC_ABOUT_MAX} disabled={!canEdit}
               placeholder="Tell patients about your clinic, the care you offer and how to reach you."
               value={about} onChange={(e) => updateSetting("clinic_about", e.target.value)}
             />
             <div className="mt-0.5 flex items-start justify-between gap-2">
-              <p className="text-[10px] text-muted-foreground">Plain text only. Leave it empty and the site shows an automatic factual summary of your clinic.</p>
-              <span className="shrink-0 text-[10px] text-muted-foreground">{`${about.length}/${CLINIC_ABOUT_MAX}`}</span>
+              <p className="text-[10px] text-muted-foreground">Shown in the "About the clinic" section of your clinic website. This is about the clinic as a whole; each doctor's own bio is edited on the Doctors page. Plain text only. Leave it empty and the site shows an automatic factual summary.</p>
+              <span className="shrink-0 text-[10px] text-muted-foreground"><span>{`${about.length}/${CLINIC_ABOUT_MAX}`}</span> characters</span>
             </div>
             <Button type="button" size="sm" variant="outline" className="mt-2" disabled={!canEdit || about.trim() !== ""} onClick={fillAbout}>
               Fill from my clinic details
