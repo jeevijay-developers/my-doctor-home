@@ -17,10 +17,9 @@ import { FEATURE_KEYS } from "@/lib/features";
 import { isOnlineConsultationOffered } from "@/lib/doctorSite/onlineConsultation";
 import { usePaymentMode } from "@/hooks/usePaymentMode";
 import TestModeBadge from "@/components/shared/TestModeBadge";
-import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
+import { approveTestPayment } from "@/lib/testPayment";
 import AppointmentSlip from "./AppointmentSlip";
 import PaymentSlip from "./PaymentSlip";
-import MockCheckoutModal from "./MockCheckoutModal";
 import { generateTimeSlots, DEFAULT_SLOT_DURATION_MINUTES } from "@/lib/timeSlots";
 import { SELECT_SLOT_EVENT, slotLabel, type SelectSlotDetail } from "@/lib/doctorSite/nextAvailable";
 import { buildAppointmentIcs, downloadIcs } from "@/lib/doctorSite/ics";
@@ -70,17 +69,15 @@ type PaymentMeta = {
   paidAt: string | null;
 };
 
-// A Razorpay order + our internal payments row id, cached across a failed/
-// cancelled Checkout attempt so "Retry Payment" reopens the SAME order
+// A payment order + our internal payments row id, cached across a failed
+// attempt so "Retry Payment" reuses the SAME order
 // instead of minting a new one each time - one payments row per booking
 // attempt, never a duplicate appointment.
 type CachedOrder = {
   payment_id: string;
   order_id: string;
-  key_id: string;
   amount: number;
   currency: string;
-  mode: "mock" | "live";
   /** Fingerprint of the booking details this order was created for (see bookingKey). */
   key: string;
 };
@@ -93,7 +90,10 @@ const MULTI_STEP_LABELS = ["Doctor", ...STEP_LABELS];
 
 const BookingWidget = () => {
   const { profile, services, settings, workingHours, allWorkingHours, bookablePractitioners, soleBookable, refreshPractitioners, isMultiDoctor, isPremium, hasFeature, servicePractitioners } = useDoctorData();
-  const { isMock: paymentModeIsMock } = usePaymentMode();
+  const { isMock: paymentModeIsMock, unavailable: paymentModeUnavailable } = usePaymentMode();
+  // Set when the server answers PAYMENTS_UNAVAILABLE even though the mode check said otherwise.
+  const [gatewayDown, setGatewayDown] = useState(false);
+  const paymentsUnavailable = paymentModeUnavailable || gatewayDown;
   const [step, setStep] = useState(isMultiDoctor ? 0 : 1);
   // Multi-doctor clinics only: the doctor being booked. A single-doctor clinic never sets it,
   // so its requests stay exactly as before (the database fills practitioner_id).
@@ -157,7 +157,7 @@ const BookingWidget = () => {
   // Why the last "Pay Now" could not start (e.g. the clinic's online payments are not active).
   const [payError, setPayError] = useState("");
   const [paymentFailureMessage, setPaymentFailureMessage] = useState("");
-  // Razorpay took the payment but confirming it with our server failed: the patient may
+  // The payment was taken but confirming it with our server failed: the patient may
   // already have been charged, so they must not pay again.
   const [unconfirmed, setUnconfirmed] = useState<{ order: CachedOrder; response: CheckoutResponse } | null>(null);
   // The clinic refused the booking after the patient paid: the money is held for a refund, so no retry.
@@ -167,13 +167,12 @@ const BookingWidget = () => {
   const [confirmedApptId, setConfirmedApptId] = useState<string | null>(null);
   const [slipOpen, setSlipOpen] = useState(false);
   const [paymentSlipOpen, setPaymentSlipOpen] = useState(false);
-  const [mockCheckoutOpen, setMockCheckoutOpen] = useState(false);
   // True while the async slot re-validation fires on time-slot selection
   const [checkingSlot, setCheckingSlot] = useState(false);
 
 
   // Any time the patient steps back before Review (to change date,
-  // time, or their own details), the previously cached Razorpay order no
+  // time, or their own details), the previously cached payment order no
   // longer matches what would be booked - drop it so the next "Pay Now"
   // creates a fresh order instead of silently booking stale details.
   useEffect(() => { if (step < 5) setCachedOrder(null); }, [step]);
@@ -417,7 +416,7 @@ const BookingWidget = () => {
     setPickedTime(next);
   }, [availableKey, selectedDate, selectedTime]);
 
-  const wantsOnlinePayment = Boolean(settings?.require_payment);
+  const wantsOnlinePayment = Boolean(settings?.require_payment) && !paymentsUnavailable;
   // The widget keeps its internal steps (1-3 pick a date and time, 4 details, 5 review),
   // but the patient sees one "When" screen, then details, then (online payment) review.
   // A multi-doctor clinic shows "Doctor" first, so every later step moves up by one.
@@ -586,7 +585,7 @@ const BookingWidget = () => {
     setStep(isMultiDoctor ? 0 : 1); setPractitionerId(null); live.current.practitionerId = null; setType("clinic"); setSelectedServiceId(null); setSelectedDate(null);
     setSelectedTime(""); setName(""); setPhone(""); setEmail(""); setAge(""); setGender(""); setComplaint("");
     setConfirmed(false); setConfirmedPaymentStatus("pay_at_clinic"); setPaymentMeta(null);
-    setCachedOrder(null); setPaymentFailed(false); setPaymentFailureMessage(""); setUnconfirmed(null); setRefundPending(null); setMockCheckoutOpen(false);
+    setCachedOrder(null); setPaymentFailed(false); setPaymentFailureMessage(""); setUnconfirmed(null); setRefundPending(null);
     setToken(""); setPatientsAhead(null); setConfirmedApptId(null); setServiceOpen(false);
   };
 
@@ -714,7 +713,7 @@ const BookingWidget = () => {
     setStep(5);
   };
 
-  // Opens a Razorpay order for the current booking details (or reuses one
+  // Opens a payment order for the current booking details (or reuses one
   // already cached for this Review session) - no appointment or DB row for
   // the appointment itself is created here, only a `payments` row holding
   // the pending booking payload.
@@ -746,14 +745,19 @@ const BookingWidget = () => {
       ...(sel ? { practitioner_id: sel.id } : {}),
     };
 
-    const { data: orderData, error: orderErr } = await supabase.functions.invoke("create-razorpay-order", {
+    const { data: orderData, error: orderErr } = await supabase.functions.invoke("create-payment-order", {
       body: bookingPayload,
     });
 
     if (orderErr || !orderData?.order_id) {
       const message = await edgeFunctionErrorMessage(orderErr, "Online payment isn't available right now.");
       let refusalText: string | null = null;
-      if (message.includes("SLOT_FULL")) {
+      const unavailableStatus = (orderErr as { context?: { status?: number } } | null)?.context?.status === 503;
+      if (unavailableStatus || message.includes("PAYMENTS_UNAVAILABLE") || /not available right now/i.test(message)) {
+        // Online payment is switched off: say so and let the patient book and pay at the clinic.
+        setGatewayDown(true);
+        setStep(4);
+      } else if (message.includes("SLOT_FULL")) {
         toast.error("Sorry, this slot was just booked by someone else. Please choose another time.");
         setStep(3); setSelectedTime(""); refresh();
       } else if (message.includes("SLOT_IN_PAST")) {
@@ -784,23 +788,18 @@ const BookingWidget = () => {
       key: keyAtStart,
       payment_id: orderData.payment_id,
       order_id: orderData.order_id,
-      key_id: orderData.key_id,
       amount: orderData.amount,
       currency: orderData.currency,
-      mode: orderData.mode === "mock" ? "mock" : "live",
     };
     setCachedOrder(order);
     return order;
   };
 
-  // Shared by the real Razorpay `handler` callback AND MockCheckoutModal's
-  // "Simulate Successful Payment" / "Simulate Signature Mismatch" - every
-  // outcome from either gateway is verified through this exact same call,
-  // so verify-razorpay-payment, appointment creation, and commission split
-  // run identically in mock and live mode. Only the caller (real Checkout vs
-  // the mock modal) differs.
+  // Verifies an approved test payment with the server. The appointment is created ONLY inside
+  // verify-payment, after the signature is checked, so a failed payment never books anything
+  // and a successful one can never be applied twice (idempotent on payment_id).
   const handleCheckoutResult = async (order: CachedOrder, response: CheckoutResponse) => {
-    const { data: verifyData, error: verifyErr } = await supabase.functions.invoke("verify-razorpay-payment", {
+    const { data: verifyData, error: verifyErr } = await supabase.functions.invoke("verify-payment", {
       body: {
         payment_id: order.payment_id,
         razorpay_order_id: response.razorpay_order_id,
@@ -825,7 +824,6 @@ const BookingWidget = () => {
       } else if (!verifyErr && body?.error) {
         message = String(body.message || body.error);
       }
-      setMockCheckoutOpen(false);
       setPaymentFailureMessage(message);
       setRefundPending(
         body?.refund_pending === true
@@ -847,69 +845,29 @@ const BookingWidget = () => {
       paidAt: verifyData.appointment.created_at ?? null,
     });
     setCachedOrder(null);
-    setMockCheckoutOpen(false);
-    toast.success(order.mode === "mock" ? "Test payment successful! Your appointment is confirmed." : "Payment successful! Your appointment is confirmed.");
+    toast.success("Test payment successful! Your appointment is confirmed.");
     finalizeConfirmed(verifyData.appointment.id, verifyData.appointment.token_number, "paid");
     setSubmitting(false);
   };
 
-  // Shared by real Razorpay's `payment.failed` event and MockCheckoutModal's
-  // "Simulate Failed Payment" / "Payment Timeout" - a genuine failure (as
-  // opposed to the patient just closing the modal) sends them to the
-  // dedicated Payment Failed screen.
+  // A genuine failure (the approval or the verification was refused) sends the patient to the
+  // dedicated Payment Failed screen. No appointment exists yet; Retry Payment reuses the order.
   const handleCheckoutFailure = (message: string) => {
     setUnconfirmed(null);
-    setMockCheckoutOpen(false);
     setPaymentFailureMessage(message);
     setPaymentFailed(true);
     setSubmitting(false);
   };
 
-  // Cancelled, not failed - keep the cached order so a follow-up "Pay Now"
-  // click on the Review step reuses it instead of minting a new one.
-  const handleCheckoutDismiss = () => {
-    setSubmitting(false);
-    setMockCheckoutOpen(false);
-    toast.info("Payment cancelled.", { description: "No appointment was created. You can try again anytime." });
-  };
-
-  // Opens Checkout for an already-created order and verifies the result. The
-  // appointment is created ONLY inside verify-razorpay-payment, and only
-  // after the payment signature is verified - so a failed/cancelled payment
-  // never books anything, and a successful one can never be applied twice
-  // (idempotent on payment_id). In mock mode this opens MockCheckoutModal
-  // instead of loading the real Razorpay script - everything past this point
-  // (verification, appointment creation, ledger) is identical either way.
-  const openCheckout = async (order: CachedOrder) => {
-    if (order.mode === "mock") {
-      setMockCheckoutOpen(true);
+  // Test payments: approve the order automatically (no popup, no money moves), then verify it
+  // through the normal path so the real booking effect is applied.
+  const runPayment = async (order: CachedOrder) => {
+    const approval = await approveTestPayment(order.payment_id);
+    if (approval.ok === false) {
+      handleCheckoutFailure(approval.message);
       return;
     }
-
-    try {
-      await loadRazorpayCheckout();
-    } catch {
-      toast.error("Couldn't load the payment gateway. Please try again.");
-      setSubmitting(false);
-      return;
-    }
-
-    const rzp = new (window as any).Razorpay({
-      key: order.key_id,
-      amount: order.amount,
-      currency: order.currency,
-      order_id: order.order_id,
-      name: sel ? doctorLabel : profile?.clinic_name || (profile?.full_name ? `Dr. ${profile.full_name}` : "Doctylia"),
-      description: selectedService?.name,
-      prefill: { name, contact: normalizeIndianPhone(phone), email: email || undefined },
-      theme: { color: "#3C83FC" },
-      handler: (response: CheckoutResponse) => handleCheckoutResult(order, response),
-      modal: { ondismiss: handleCheckoutDismiss },
-    });
-    rzp.on("payment.failed", (resp: { error?: { description?: string } }) => {
-      handleCheckoutFailure(resp?.error?.description || "Your payment could not be completed. Please try again.");
-    });
-    rzp.open();
+    await handleCheckoutResult(order, approval.response);
   };
 
   // Review Summary "Pay Now" AND the Payment Failed screen's "Retry Payment"
@@ -922,7 +880,7 @@ const BookingWidget = () => {
     setSubmitting(true);
     const order = await ensureOrder();
     if (!order) { setSubmitting(false); return; }
-    await openCheckout(order);
+    await runPayment(order);
   };
 
   // Bring the patient to the result (and announce it) when a booking is confirmed or payment fails.
@@ -1113,9 +1071,7 @@ const BookingWidget = () => {
     );
   }
 
-  // Payment genuinely failed (Razorpay's payment.failed event) or our own
-  // verification rejected it - as opposed to the patient simply closing the
-  // Checkout modal, which just returns them to Review Summary with a toast.
+  // Payment genuinely failed (the test approval or our own verification was refused).
   // No appointment exists yet either way; Retry Payment reuses the same
   // cached order so retrying never creates a duplicate.
   if (paymentFailed) {
@@ -1183,20 +1139,6 @@ const BookingWidget = () => {
           )}
         </div>
 
-        {cachedOrder?.mode === "mock" && (
-          <MockCheckoutModal
-            open={mockCheckoutOpen}
-            paymentId={cachedOrder.payment_id}
-            amount={selectedService?.price ?? 0}
-            doctorName={doctorLabel}
-            serviceName={selectedService?.name}
-            dateLabel={selectedDate ? format(selectedDate, "d MMM yyyy") : undefined}
-            timeLabel={selectedTime}
-            onResult={(response) => handleCheckoutResult(cachedOrder, response)}
-            onFailed={handleCheckoutFailure}
-            onDismiss={handleCheckoutDismiss}
-          />
-        )}
       </>,
     );
   }
@@ -1556,6 +1498,12 @@ const BookingWidget = () => {
         <a href="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-ds-ink">Privacy Policy</a>.
       </p>
 
+      {paymentsUnavailable && Boolean(settings?.require_payment) && (
+        <p role="status" className="rounded-ds-md border border-ds-line bg-ds-paper-2 p-4 text-ds-small text-ds-ink-2">
+          Online payment is not available right now. You can still book and pay at the clinic.
+        </p>
+      )}
+
       {missingDetails && !submitting && (
         <p
           id="bk-hint"
@@ -1686,20 +1634,6 @@ const BookingWidget = () => {
           </div>
         </div>
       </section>
-      {cachedOrder?.mode === "mock" && (
-        <MockCheckoutModal
-          open={mockCheckoutOpen}
-          paymentId={cachedOrder.payment_id}
-          amount={selectedService?.price ?? 0}
-          doctorName={doctorLabel}
-          serviceName={selectedService?.name}
-          dateLabel={selectedDate ? format(selectedDate, "d MMM yyyy") : undefined}
-          timeLabel={selectedTime}
-          onResult={(response) => handleCheckoutResult(cachedOrder, response)}
-          onFailed={handleCheckoutFailure}
-          onDismiss={handleCheckoutDismiss}
-        />
-      )}
     </>
   );
 };

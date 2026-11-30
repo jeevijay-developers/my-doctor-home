@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import BuyDoctorSeatsDialog from "./BuyDoctorSeatsDialog";
 
-const h = vi.hoisted(() => ({ access: { seat_max: 10, seat_limit: 2 } as Record<string, number>, invoke: vi.fn(), rpc: vi.fn(), refetch: vi.fn(async () => {}), toastError: vi.fn(), toastSuccess: vi.fn() }));
+const h = vi.hoisted(() => ({ access: { seat_max: 10, seat_limit: 2 } as Record<string, number>, invoke: vi.fn(), rpc: vi.fn(), refetch: vi.fn(async () => {}), toastError: vi.fn(), toastSuccess: vi.fn(), mode: { value: { mode: "mock", isMock: true, unavailable: false } } }));
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: h.invoke }, rpc: h.rpc } }));
 vi.mock("@/hooks/usePractitioners", () => ({
   usePractitioners: () => ({ refetch: h.refetch, access: h.access }),
 }));
-vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "mock", isMock: true }) }));
+vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => h.mode.value }));
 vi.mock("sonner", () => ({ toast: { error: h.toastError, success: h.toastSuccess } }));
 
 const quote = (qty: number) => ({
@@ -22,6 +22,7 @@ describe("BuyDoctorSeatsDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.access = { seat_max: 10, seat_limit: 2 };
+    h.mode.value = { mode: "mock", isMock: true, unavailable: false };
     vi.useFakeTimers({ shouldAdvanceTime: true });
     h.rpc.mockImplementation(async (_fn: string, args: { _qty: number }) => quote(args._qty));
   });
@@ -60,10 +61,11 @@ describe("BuyDoctorSeatsDialog", () => {
     expect(screen.getByRole("button", { name: /^pay/i })).toBeDisabled();
   });
 
-  const orderReply = { data: { order_id: "o1", key_id: "k", amount: 49900, currency: "INR", payment_id: "pay-row-1", mode: "mock" }, error: null };
+  const orderReply = { data: { order_id: "o1", amount: 49900, currency: "INR", payment_id: "pay-row-1" }, error: null };
+  // The test payment is approved automatically: there is nothing to click after Pay.
   const simulate = async () => {
-    await waitFor(() => expect(screen.getByText(/mock payment gateway/i)).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: /payment successful/i }));
+    await waitFor(() => expect(h.invoke).toHaveBeenCalledWith("mock-simulate-payment", { body: { payment_id: "pay-row-1", result: "success" } }));
+    expect(screen.queryByText(/mock payment gateway/i)).not.toBeInTheDocument();
   };
 
   it("pays, verifies, refetches (no reload) and shows a success state; double click orders once", async () => {
@@ -161,5 +163,43 @@ describe("BuyDoctorSeatsDialog", () => {
     await screen.findByText("₹499");
     fireEvent.click(screen.getByRole("button", { name: /^pay/i }));
     await waitFor(() => expect(h.toastError).toHaveBeenCalledWith(expect.stringMatching(/maximum/i)));
+  });
+
+  it("shows the Test mode badge while test payments are on", async () => {
+    renderDialog();
+    await screen.findByText("₹499");
+    expect(screen.getByText(/test/i, { selector: "span,div" })).toBeInTheDocument();
+  });
+
+  it("does not verify or claim success when the test payment cannot be approved", async () => {
+    h.invoke.mockImplementation(async (fn: string) => {
+      if (fn === "create-doctor-seat-order") return orderReply;
+      if (fn === "mock-simulate-payment") return { data: null, error: new Error("boom") };
+      return { data: null, error: null };
+    });
+    renderDialog();
+    await screen.findByText("₹499");
+    fireEvent.click(screen.getByRole("button", { name: /^pay/i }));
+    await waitFor(() => expect(h.toastError).toHaveBeenCalledWith(expect.stringMatching(/could not be approved/i)));
+    expect(h.invoke.mock.calls.some((c) => c[0] === "verify-plan-upgrade-payment")).toBe(false);
+    expect(screen.getByRole("button", { name: /^pay/i })).toBeEnabled();
+  });
+
+  it("disables Pay with a contact-support message when payments are unavailable", async () => {
+    h.mode.value = { mode: "unavailable", isMock: false, unavailable: true };
+    renderDialog();
+    await screen.findByText("₹499");
+    expect(screen.getByRole("button", { name: /^pay/i })).toBeDisabled();
+    expect(screen.getByText(/online payments are not available right now/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /contact support/i })).toHaveAttribute("href", "/contact");
+  });
+
+  it("switches to the unavailable state when the order answers PAYMENTS_UNAVAILABLE", async () => {
+    h.invoke.mockResolvedValue({ data: null, error: Object.assign(new Error("x"), { context: { json: async () => ({ error: "Online payments are not available right now.", code: "PAYMENTS_UNAVAILABLE" }) } }) });
+    renderDialog();
+    await screen.findByText("₹499");
+    fireEvent.click(screen.getByRole("button", { name: /^pay/i }));
+    expect(await screen.findByRole("link", { name: /contact support/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^pay/i })).toBeDisabled();
   });
 });

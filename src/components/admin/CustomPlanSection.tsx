@@ -146,7 +146,7 @@ const CustomPlanSection = () => {
               <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
               <span className="font-semibold text-sm text-foreground">Custom plan active</span>
               <Badge variant="outline" className="text-[10px]">₹{customPlan.monthly_price}/month from your next payment</Badge>
-              <Badge variant="outline" className="text-[10px]">{tierName(customPlan.base_tier)} plan</Badge>
+              <Badge variant="outline" className="text-[10px]">Based on {tierName(customPlan.base_tier)}</Badge>
             </div>
             <AlertDialog>
               <AlertDialogTrigger asChild>

@@ -290,19 +290,19 @@ const BillingPage = () => {
         : invNet ?? ledgerNet ?? paymentNet ?? gross;
 
     let settlement_status: "settled" | "pending_settlement" | "failed" | "refunded" | "pay_at_clinic" = "settled";
-    let settlement_label = "Settled to Bank";
+    let settlement_label = "Settled";
     if (isRefunded) {
       settlement_status = "refunded";
       settlement_label = "Refunded";
     } else if (paymentRow?.transfer_status === "failed") {
       settlement_status = "failed";
-      settlement_label = "Transfer Failed";
+      settlement_label = "Settlement failed";
     } else if (paymentRow?.transfer_status === "processed" || ledgerRow?.paid === true) {
       settlement_status = "settled";
-      settlement_label = "Settled to Bank";
+      settlement_label = "Settled";
     } else if (paymentRow || ledgerRow) {
       settlement_status = "pending_settlement";
-      settlement_label = "Pending (T+2)";
+      settlement_label = "Pending settlement";
     }
 
     return {
@@ -711,7 +711,7 @@ const BillingPage = () => {
               ₹{totalNetCredited.toLocaleString("en-IN")}
             </div>
             <div className="text-[11px] text-muted-foreground mt-0.5">
-              All time, routed to your Linked Account
+              All time, after the platform fee
             </div>
           </CardContent>
         </Card>
@@ -909,7 +909,7 @@ const BillingPage = () => {
                                   {paymentMethodLabel(a.payment_mode)}{a.payment_reference ? ` · ${a.payment_reference}` : ""}
                                 </Badge>
                               )}
-                              {/* Bank settlement only applies to online (Razorpay) payments; counter payments never go to a bank transfer. */}
+                              {/* Bank settlement only applies to online payments; counter payments are never settled online. */}
                               {a.payment_status === "paid" && a.payment_mode === "online" && (
                                 <Badge variant="outline" className={`text-[10px] ${settlementBadgeClass}`}>
                                   {a.settlement_label}

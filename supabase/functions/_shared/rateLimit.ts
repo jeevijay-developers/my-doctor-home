@@ -7,7 +7,7 @@
 // entry is whatever the client sent and must never choose a rate-limit bucket.
 //
 // Standard limits applied by callers:
-//   create-razorpay-order  10 / 10 min per IP
+//   create-payment-order  10 / 10 min per IP
 //   ai-blog-writer         20 / hour per authenticated doctor
 //   public form posts      5 / 10 min per IP (mock-otp-login, submit-patient-query)
 

@@ -21,7 +21,7 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 vi.mock("@/contexts/DoctorContext", () => ({ useDoctorData: () => h.doctor }));
-vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "live", isMock: false }) }));
+vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "mock", isMock: true, unavailable: false }) }));
 vi.mock("@/hooks/useSlotAvailability", () => ({
   useSlotAvailability: () => ({ counts: h.counts, isFull: (slot: string) => (h.counts[slot] || 0) >= 1, bookedIn: (slot: string) => h.counts[slot] || 0, refresh: h.refresh }),
 }));
@@ -30,7 +30,6 @@ vi.mock("./motion/useSplitReveal", () => ({ useSplitReveal: () => {} }));
 vi.mock("./motion/scroll", () => ({ dsScrollTo: vi.fn(), dsScrollToTop: vi.fn() }));
 vi.mock("./AppointmentSlip", () => ({ default: () => null }));
 vi.mock("./PaymentSlip", () => ({ default: () => null }));
-vi.mock("./MockCheckoutModal", () => ({ default: () => null }));
 vi.mock("@/lib/downloadPdfFromNode", () => ({ downloadPdfFromNode: vi.fn() }));
 
 const allDaysOpen = Array.from({ length: 7 }, (_, d) => ({

@@ -6,7 +6,7 @@ import LandingFooter from "@/components/landing/LandingFooter";
 // LEGAL DRAFT - NOT YET REVIEWED BY COUNSEL. Do not treat this as final or
 // publish it as binding without sign-off from a qualified lawyer, given that
 // the platform handles patient-adjacent health data, processes payments via
-// Razorpay/RazorpayX, and operates in India (DPDP Act 2023 + potential
+// a third-party payment partner, and operates in India (DPDP Act 2023 + potential
 // healthcare-data-specific obligations apply). See the on-page notice below
 // and the PR description for the same disclaimer.
 const LAST_UPDATED = "October 21, 2026";
@@ -96,7 +96,7 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
         <p>
           New Practitioners receive a 7-day free trial with no credit card required. At the end of the
           trial, continued access to paid features requires selecting and paying for a subscription plan.
-          Subscriptions are billed on a recurring monthly basis through Razorpay and renew automatically
+          Subscriptions are billed on a recurring monthly basis through our payment partner and renew automatically
           until cancelled.
         </p>
         <p>
@@ -115,28 +115,23 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
   },
   {
     id: "payments-payouts",
-    title: "5. Patient Payments & Practitioner Payouts",
+    title: "5. Patient Payments",
     body: (
       <>
         <p>
           Where a Practitioner enables online payment for consultations or clinical services, patient
-          payments are processed through Razorpay and split automatically via Razorpay Route.{" "}
+          payments are processed by our payment partner.{" "}
           <strong>
             Doctylia deducts the applicable platform service charge percentage (commission) from each online
             transaction
           </strong>{" "}
-          as configured for the platform or agreed with the Practitioner, and routes the remaining net
-          proceeds directly to the Practitioner's verified Razorpay Linked Account. Appointments booked as
-          "Pay at Clinic" are collected directly by the Practitioner at the clinic and are not subject to an
-          online platform service charge.
+          as configured for the platform or agreed with the Practitioner; the remaining net amount is the
+          Practitioner's share. Appointments booked as "Pay at Clinic" are collected directly by the
+          Practitioner at the clinic and are not subject to an online platform service charge.
         </p>
         <p>
-          Net proceeds routed to a Practitioner's Razorpay Linked Account are settled to the Practitioner's
-          verified bank account by Razorpay on its standard settlement schedule (typically T+2 business
-          days). A Practitioner must complete Razorpay Route KYC and bank account verification before live
-          online payments and automated settlements can be enabled. If a paid appointment is refunded to the
-          patient, the full patient payment is returned and the corresponding net transfer to the
-          Practitioner's Linked Account is reversed.
+          If a paid appointment is refunded to the patient, the full patient payment is returned and the
+          Practitioner's corresponding share is reversed.
         </p>
       </>
     ),
@@ -238,7 +233,7 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
           To the maximum extent permitted by law, Doctylia shall not be liable for any indirect, incidental,
           or consequential damages arising from use of the Service, including damages arising from the
           medical care a Practitioner provides (see Section 7), payment processing delays caused by
-          third-party providers (Razorpay/RazorpayX), or loss of data.
+          third-party providers (our payment partner), or loss of data.
         </p>
         <p>
           <em>[Placeholder - a specific liability cap (e.g. fees paid in the preceding 12 months) should be set with counsel.]</em>

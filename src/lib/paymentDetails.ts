@@ -18,7 +18,7 @@ const METHOD_LABELS: Record<string, string> = {
   online: "Online",
 };
 
-// `gateway` is appointments.payment_gateway: money taken through Razorpay is "Online".
+// `gateway` is appointments.payment_gateway: money taken through the online payment gateway is "Online".
 export function paymentMethodLabel(method: string | null | undefined, gateway?: string | null): string {
   if (gateway) return "Online";
   if (!method) return "Not recorded";

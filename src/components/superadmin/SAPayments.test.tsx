@@ -11,7 +11,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     return mock.current.client;
   },
 }));
-vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "live", isMock: false }) }));
+vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "unavailable", isMock: false, unavailable: true }) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -23,13 +23,6 @@ const seed = () => {
       { id: "p2", doctor_id: "d1", amount: 500, status: "captured", created_at: "2026-10-11T00:00:00Z", appointment_id: null },
       { id: "p3", doctor_id: "d1", amount: 9999, status: "refunded", created_at: "2026-10-12T00:00:00Z", appointment_id: null },
       { id: "p4", doctor_id: "d1", amount: 7777, status: "failed", created_at: "2026-10-12T00:00:00Z", appointment_id: null },
-    ],
-  };
-  t.transfers = {
-    data: [
-      { id: "t1", doctor_id: "d1", amount: 900, status: "processed", created_at: "2026-10-10T00:00:00Z" },
-      { id: "t2", doctor_id: "d1", amount: 100, status: "pending", created_at: "2026-10-10T00:00:00Z" },
-      { id: "t3", doctor_id: "d1", amount: 5000, status: "reversed", created_at: "2026-10-10T00:00:00Z" },
     ],
   };
   t.doctor_ledger = {
@@ -46,7 +39,7 @@ const seed = () => {
       { id: "po3", doctor_id: "d1", month: "2026-07", total_amount: 777, status: "processed", is_mock: false, created_at: "2026-08-01T00:00:00Z" },
     ],
   };
-  t.profiles = { data: [{ id: "d1", full_name: "Dr Asha", clinic_name: "Asha Clinic", razorpay_account_status: "active" }] };
+  t.profiles = { data: [{ id: "d1", full_name: "Dr Asha", clinic_name: "Asha Clinic" }] };
   t.appointments = { data: [] };
 };
 
@@ -85,62 +78,49 @@ describe("SAPayments", () => {
     expect(card("Gross Collected")).toBe("₹1,500");
     // commission 100 + 50 (refunded ledger row 999 excluded)
     expect(card("Platform Commission")).toBe("₹150");
-    // routed: processed 900 + pending 100; reversed excluded
-    expect(card("Net Routed to Doctors")).toBe("₹1,000");
-    // awaiting legacy payouts: pending 2500 + processing 1500
-    expect(card("Awaiting Payout (Legacy)")).toBe("₹4,000");
+    // doctor share: 900 + 450 (refunded ledger row excluded)
+    expect(card("Doctor Net Share")).toBe("₹1,350");
+    // awaiting payout: pending 2500 + processing 1500
+    expect(card("Awaiting Payout")).toBe("₹4,000");
   });
 
-  it("owner can run the rollup and approve a payout", async () => {
+  it("owner can run the rollup", async () => {
     renderPage(true);
     await screen.findByText("Gross Collected");
-    const run = screen.getByRole("button", { name: /Run Monthly Payout Calculation/ });
+    const run = screen.getByRole("button", { name: /Run Monthly Earnings Calculation/ });
     expect(run).toBeEnabled();
     mock.current.invoke.mockResolvedValueOnce({ data: { month: "2026-10", doctors: 3 }, error: null });
     fireEvent.click(run);
     await waitFor(() => expect(mock.current.invoke).toHaveBeenCalledWith("calculate-monthly-earnings", { body: {} }));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
-
-    openTab(/Legacy Payouts/);
-    const approve = await screen.findAllByRole("button", { name: "Approve & Pay" });
-    expect(approve).toHaveLength(2);
-    // pending is enabled, processing is not
-    expect(approve[0]).toBeEnabled();
-    expect(approve[1]).toBeDisabled();
-    mock.current.invoke.mockResolvedValueOnce({ data: { ok: true }, error: null });
-    fireEvent.click(approve[0]);
-    await waitFor(() => expect(mock.current.invoke).toHaveBeenCalledWith("create-doctor-payout", { body: { payout_id: "po1" } }));
   });
 
-  it("reports a failed payout without claiming success", async () => {
+  it("has no payout-sending, transfer or linked-account screens", async () => {
     renderPage(true);
     await screen.findByText("Gross Collected");
-    openTab(/Legacy Payouts/);
-    const approve = await screen.findAllByRole("button", { name: "Approve & Pay" });
-    mock.current.invoke.mockResolvedValueOnce({ data: { ok: false }, error: null });
-    fireEvent.click(approve[0]);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Payout couldn't be sent", expect.anything()));
-    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.queryByRole("tab", { name: /Legacy Payouts/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Route Transfers/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Linked Accounts/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve & Pay" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/razorpay/i)).not.toBeInTheDocument();
   });
 
-  it("a team member without payments.payout cannot run the rollup or approve payouts", async () => {
+  it("a team member without payments.payout cannot run the rollup", async () => {
     renderPage(false, { "payments.view": true, "payments.refund": true });
     await screen.findByText("Gross Collected");
-    expect(screen.getByRole("button", { name: /Run Monthly Payout Calculation/ })).toBeDisabled();
-    openTab(/Legacy Payouts/);
-    const approve = await screen.findAllByRole("button", { name: "Approve & Pay" });
-    for (const b of approve) expect(b).toBeDisabled();
-    fireEvent.click(approve[0]);
+    const run = screen.getByRole("button", { name: /Run Monthly Earnings Calculation/ });
+    expect(run).toBeDisabled();
+    fireEvent.click(run);
     expect(mock.current.invoke).not.toHaveBeenCalled();
   });
 
   it("a team member holding payments.payout can act", async () => {
     renderPage(false, { "payments.view": true, "payments.payout": true });
     await screen.findByText("Gross Collected");
-    expect(screen.getByRole("button", { name: /Run Monthly Payout Calculation/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Run Monthly Earnings Calculation/ })).toBeEnabled();
   });
 
-  it("payout history lists only finished payouts with ₹ amounts", async () => {
+  it("payout history lists payout records with ₹ amounts", async () => {
     renderPage(true);
     await screen.findByText("Gross Collected");
     openTab(/Payout History/);

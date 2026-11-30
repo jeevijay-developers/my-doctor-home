@@ -1,14 +1,14 @@
 // Step 2 of the pay-first patient booking flow — signature verification and
-// appointment creation. Updates the Route transfer record and records the exact
-// commission split in doctor_ledger. (Invoices are created by the DB trigger once
-// the visit is completed and paid.)
+// appointment creation. Records the commission split (bookkeeping only) in
+// doctor_ledger. (Invoices are created by the DB trigger once the visit is
+// completed and paid.)
 //
-// Mock mode: same as live — real HMAC check against mock secret, then
-// creates appointment + updates transfer + ledger identically.
+// Test payments only: a real HMAC check against the mock secret, then the real
+// appointment is created. Works ONLY when PAYMENT_MODE=mock is set explicitly;
+// otherwise 503 PAYMENTS_UNAVAILABLE.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { hmacHex, timingSafeEqualHex, MOCK_SIGNING_SECRET, isExplicitMockMode, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { hmacHex, timingSafeEqualHex, MOCK_SIGNING_SECRET, isExplicitMockMode, paymentsUnavailable, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
 
-const RAZORPAY_KEY_SECRET = Deno.env.get("RAZORPAY_KEY_SECRET")?.trim();
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
@@ -18,6 +18,7 @@ Deno.serve(async (req) => {
   const preflight = beginPaymentRequest(req);
   if (preflight) return preflight;
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
+  if (!isExplicitMockMode()) return paymentsUnavailable();
 
   let body: any;
   try {
@@ -39,11 +40,9 @@ Deno.serve(async (req) => {
   if (payErr) return json(500, { error: payErr.message });
   if (!payment) return json(404, { error: "No matching order found" });
 
-  // Only a fresh (created), retryable (failed) or webhook-captured-but-not-yet-claimed
+  // Only a fresh (created), retryable (failed) or captured-but-not-yet-claimed
   // order can be processed. Anything else — refunded, abandoned, a captured order that
   // this endpoint already claimed (razorpay_signature set) — is never re-confirmed.
-  // (The webhook may flip created -> captured before the buyer's browser calls us; that
-  // row has no appointment and no signature yet.)
   const settled = payment.status === "captured" && payment.appointment_id;
   const claimable =
     payment.status === "created" || payment.status === "failed" ||
@@ -52,22 +51,15 @@ Deno.serve(async (req) => {
     return json(409, { error: "This payment can no longer be verified" });
   }
 
-  // Signature verification — real secret for live, mock secret for mock. This
-  // endpoint is unauthenticated and the ids are not secret, so a bad signature is
-  // rejected read-only (it must never alter, or reveal, another patient's order).
-  let expectedSecret: string;
-  if (payment.is_mock) {
-    // A mock order confirms a real booking, so it is honoured only while mock
-    // mode was switched on deliberately (PAYMENT_MODE=mock).
-    if (!isExplicitMockMode()) return json(400, { error: "Mock payments are disabled" });
-    expectedSecret = MOCK_SIGNING_SECRET;
-  } else {
-    if (!RAZORPAY_KEY_SECRET) return json(501, { error: "Razorpay integration pending — platform API keys not configured" });
-    expectedSecret = RAZORPAY_KEY_SECRET;
-  }
+  // Signature verification against the mock secret. This endpoint is
+  // unauthenticated and the ids are not secret, so a bad signature is rejected
+  // read-only (it must never alter, or reveal, another patient's order).
+  // Only mock orders exist: anything else is refused.
+  if (!payment.is_mock) return json(400, { error: "This payment cannot be verified" });
+  const expectedSecret = MOCK_SIGNING_SECRET;
   const expectedSignature = await hmacHex(expectedSecret, `${razorpay_order_id}|${razorpay_payment_id}`);
   if (!timingSafeEqualHex(expectedSignature, razorpay_signature)) {
-    console.warn("verify-razorpay-payment: signature mismatch", { payment_id });
+    console.warn("verify-payment: signature mismatch", { payment_id });
     return json(400, { error: "Signature verification failed" });
   }
 
@@ -104,15 +96,14 @@ Deno.serve(async (req) => {
 
   if (!booking) {
     await admin.from("payments").update({ status: "captured", razorpay_payment_id, razorpay_signature, needs_refund: true }).eq("id", payment.id).in("status", ["created", "failed", "captured"]).is("razorpay_signature", null);
-    await admin.from("transfers").update({ status: "failed", error: "Booking details lost" }).eq("payment_id", payment.id);
-    console.error("verify-razorpay-payment: payment captured but pending_booking missing for", payment.id);
+    console.error("verify-payment: payment captured but pending_booking missing for", payment.id);
     return json(500, { error: "Payment captured but booking details were lost — please contact support with your payment ID." });
   }
 
-  // Atomic claim: a conditional UPDATE ... WHERE status IN (created, failed, captured-by-webhook) AND razorpay_signature IS NULL
+  // Atomic claim: a conditional UPDATE ... WHERE status IN (created, failed, captured) AND razorpay_signature IS NULL
   // RETURNING.
   // Only the request that flips the row proceeds to insert the appointment, so a double
-  // click, a client retry or a racing webhook can never create two appointments.
+  // click or a client retry can never create two appointments.
   const { data: claimed, error: claimErr } = await admin
     .from("payments")
     .update({ status: "captured", razorpay_payment_id, razorpay_signature })
@@ -157,7 +148,7 @@ Deno.serve(async (req) => {
       chief_complaint: booking.chief_complaint ?? null,
       status: "confirmed",
       payment_status: "paid",
-      payment_gateway: payment.is_mock ? "razorpay_mock" : "razorpay_route",
+      payment_gateway: "razorpay_mock",
       gateway_order_id: razorpay_order_id,
       gateway_payment_id: razorpay_payment_id,
       gateway_signature: razorpay_signature,
@@ -168,11 +159,7 @@ Deno.serve(async (req) => {
   if (apptErr) {
     const { error: refundFlagErr } = await admin.from("payments").update({ status: "captured", razorpay_payment_id, razorpay_signature, needs_refund: true }).eq("id", payment.id);
     if (refundFlagErr) {
-      console.error("verify-razorpay-payment: needs_refund update failed", { paymentId: payment.id, code: refundFlagErr.code, message: refundFlagErr.message });
-    }
-    const { error: transferFailErr } = await admin.from("transfers").update({ status: "failed", error: "Appointment create failed: " + apptErr.message }).eq("payment_id", payment.id);
-    if (transferFailErr) {
-      console.error("verify-razorpay-payment: transfers update failed", { paymentId: payment.id, code: transferFailErr.code, message: transferFailErr.message });
+      console.error("verify-payment: needs_refund update failed", { paymentId: payment.id, code: refundFlagErr.code, message: refundFlagErr.message });
     }
     const msg = apptErr.message ?? "";
     const doctorUnavailable = ["SEAT_LIMIT", "PRACTITIONER_NOT_BOOKABLE", "PRACTITIONER_REQUIRED", "PRACTITIONER_MISMATCH"].some((c) => msg.includes(c));
@@ -180,7 +167,7 @@ Deno.serve(async (req) => {
       : msg.includes("SLOT_FULL") ? "SLOT_FULL"
       : msg.includes("SLOT_IN_PAST") ? "SLOT_IN_PAST"
       : "APPOINTMENT_CREATE_FAILED";
-    console.error("verify-razorpay-payment appointment insert failed:", code, msg, { paymentId: payment.id });
+    console.error("verify-payment appointment insert failed:", code, msg, { paymentId: payment.id });
 
     // Tell the clinic owner a paid booking needs a refund or a rebooking. Best effort: this must
     // never throw or alter the response (the 'booking_refund' type may not be allowed by the
@@ -194,10 +181,10 @@ Deno.serve(async (req) => {
         message: "A patient paid but the booking could not be confirmed. Open Billing to refund or rebook.",
       });
       if (notifyErr) {
-        console.error("verify-razorpay-payment: refund notification failed", { paymentId: payment.id, code: notifyErr.code, message: notifyErr.message });
+        console.error("verify-payment: refund notification failed", { paymentId: payment.id, code: notifyErr.code, message: notifyErr.message });
       }
     } catch (e) {
-      console.error("verify-razorpay-payment: refund notification threw", { paymentId: payment.id, error: String(e) });
+      console.error("verify-payment: refund notification threw", { paymentId: payment.id, error: String(e) });
     }
 
     return json(409, {
@@ -215,25 +202,14 @@ Deno.serve(async (req) => {
     .from("payments")
     .update({
       status: "captured",
-      transfer_status: payment.is_mock ? "processed" : "pending",
+      transfer_status: "processed",
       razorpay_payment_id,
       razorpay_signature,
       appointment_id: appt.id,
     })
     .eq("id", payment.id);
 
-  // Update transfer record with appointment link (and mark processed in mock mode)
-  await admin
-    .from("transfers")
-    .update({
-      appointment_id: appt.id,
-      ...(payment.is_mock
-        ? { status: "processed", processed_at: new Date().toISOString() }
-        : {}),
-    })
-    .eq("payment_id", payment.id);
-
-  // Insert doctor_ledger row with real commission split from payments
+  // Insert doctor_ledger row with the commission split recorded on the payment (bookkeeping only)
   const month = new Date().toISOString().slice(0, 7);
   const { error: ledgerErr } = await admin.from("doctor_ledger").insert({
     doctor_id: booking.doctor_id,
@@ -244,11 +220,11 @@ Deno.serve(async (req) => {
     commission_amount: commissionAmount,
     doctor_share: doctorShare,
     month,
-    paid: payment.is_mock ? true : false,
+    paid: true,
     refunded: false,
   });
   if (ledgerErr && !ledgerErr.message?.includes("duplicate")) {
-    console.error("verify-razorpay-payment ledger error:", ledgerErr.message);
+    console.error("verify-payment ledger error:", ledgerErr.message);
   }
 
   // No invoice here: an invoice exists only once the visit is completed AND paid, and the
@@ -268,7 +244,6 @@ Deno.serve(async (req) => {
       commission_amount: commissionAmount,
       doctor_share: doctorShare,
       is_mock: payment.is_mock,
-      route_transfer: payment.is_mock ? "processed" : "pending", // Confirmed via webhook in live mode
     },
   });
 });

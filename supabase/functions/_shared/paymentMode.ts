@@ -1,38 +1,31 @@
-// Shared by every payment-related edge function (mock-payment-mode-testing-
-// prompt.md). One place decides mock vs live so the branch is never
-// duplicated ad-hoc, and one place holds the mock signing "secret" so the
-// mock signature check is a REAL check (not a rubber stamp) without ever
-// touching Razorpay's real secret.
-//
-// PAYMENT_MODE=mock  -> always mock, even if real keys are present.
-// PAYMENT_MODE=live  -> always live (still 501s per-function if real keys
-//                       for that function aren't configured — unchanged
-//                       behavior from before this feature existed).
-// unset               -> auto: mock if this function's real key(s) aren't
-//                        configured, live if they are. This is what makes
-//                        "no keys yet" work with zero configuration today.
+// Shared by every payment-related edge function. No payment gateway is
+// connected right now: "Pay" is a TEST payment that approves automatically and
+// moves no money. Test payments only work when the edge secret PAYMENT_MODE=mock
+// is set explicitly; otherwise every payment function answers 503
+// PAYMENTS_UNAVAILABLE (fail closed, so a missing secret can never hand out
+// free paid plans or free paid bookings).
 import { bindCorsRequest, corsHeaders, handleCors, type CorsOptions } from "./cors.ts";
 
-export type PaymentMode = "mock" | "live";
+export type PaymentMode = "mock" | "unavailable";
 
-export function resolvePaymentMode(hasLiveCredentials: boolean): PaymentMode {
-  const raw = (Deno.env.get("PAYMENT_MODE") || "").trim().toLowerCase();
-  if (raw === "mock" || raw === "live") return raw;
-  return hasLiveCredentials ? "live" : "mock";
-}
-
-// Stricter than resolvePaymentMode: true ONLY when PAYMENT_MODE=mock is set
-// explicitly. Used where a mock outcome grants something of real value (a
-// plan upgrade), so a missing/misnamed Razorpay secret fails closed instead of
-// silently turning every upgrade into a free one.
+// True ONLY when PAYMENT_MODE=mock is set explicitly.
 export function isExplicitMockMode(): boolean {
   return (Deno.env.get("PAYMENT_MODE") || "").trim().toLowerCase() === "mock";
 }
 
+export function currentPaymentMode(): PaymentMode {
+  return isExplicitMockMode() ? "mock" : "unavailable";
+}
+
+// Fail-closed answer used by every payment function when test payments are off.
+export function paymentsUnavailable(): Response {
+  return json(503, { error: "Online payments are not available right now.", code: "PAYMENTS_UNAVAILABLE" });
+}
+
 // Never used for anything real — mock orders/payments only ever move fake
-// money between mock records, so this does not need to be kept secret the
-// way RAZORPAY_KEY_SECRET does. It exists purely so the mock signature check
-// in verify-razorpay-payment is a genuine HMAC comparison (testable —
+// money between mock records, so this does not need to be kept secret. It
+// exists purely so the mock signature check in verify-payment and
+// verify-plan-upgrade-payment is a genuine HMAC comparison (testable —
 // "Simulate Signature Mismatch" actually exercises the rejection path)
 // instead of an unconditional bypass.
 export const MOCK_SIGNING_SECRET = "doctylia-mock-payment-secret-not-real";

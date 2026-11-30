@@ -5,16 +5,17 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke } } }));
 
 // Both hooks cache at module level, so each test gets a fresh module instance.
+// `other` is the non-mock value each function can report (payments have no live gateway any more).
 const cases = [
-  ["usePaymentMode", "./usePaymentMode", "usePaymentMode", "get-payment-mode"],
-  ["useNotificationMode", "./useNotificationMode", "useNotificationMode", "get-notification-mode"],
+  ["usePaymentMode", "./usePaymentMode", "usePaymentMode", "get-payment-mode", "unavailable"],
+  ["useNotificationMode", "./useNotificationMode", "useNotificationMode", "get-notification-mode", "live"],
 ] as const;
 
-describe.each(cases)("%s", (_name, path, exportName, fn) => {
+describe.each(cases)("%s", (_name, path, exportName, fn, other) => {
   const load = async () => {
     vi.resetModules();
     const mod: any = await import(/* @vite-ignore */ path);
-    return mod[exportName] as () => { mode: "mock" | "live" | null; isMock: boolean };
+    return mod[exportName] as () => { mode: "mock" | "live" | "unavailable" | null; isMock: boolean };
   };
 
   beforeEach(() => invoke.mockReset());
@@ -30,11 +31,11 @@ describe.each(cases)("%s", (_name, path, exportName, fn) => {
     expect(invoke).toHaveBeenCalledWith(fn);
   });
 
-  it("live mode is not mock", async () => {
-    invoke.mockResolvedValue({ data: { mode: "live" } });
+  it("a non-mock mode is not mock", async () => {
+    invoke.mockResolvedValue({ data: { mode: other } });
     const hook = await load();
     const { result } = renderHook(() => hook());
-    await waitFor(() => expect(result.current.mode).toBe("live"));
+    await waitFor(() => expect(result.current.mode).toBe(other));
     expect(result.current.isMock).toBe(false);
   });
 
@@ -55,12 +56,12 @@ describe.each(cases)("%s", (_name, path, exportName, fn) => {
   });
 
   it("caches within the TTL: a second mount does not call the function again", async () => {
-    invoke.mockResolvedValue({ data: { mode: "live" } });
+    invoke.mockResolvedValue({ data: { mode: other } });
     const hook = await load();
     const first = renderHook(() => hook());
-    await waitFor(() => expect(first.result.current.mode).toBe("live"));
+    await waitFor(() => expect(first.result.current.mode).toBe(other));
     const second = renderHook(() => hook());
-    expect(second.result.current.mode).toBe("live");
+    expect(second.result.current.mode).toBe(other);
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 

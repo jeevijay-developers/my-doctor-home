@@ -4,23 +4,22 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import { usePaymentMode } from "@/hooks/usePaymentMode";
-import { edgeFunctionErrorMessage } from "@/lib/edgeFunctionError";
-import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
+import { paymentErrorInfo } from "@/lib/paymentErrors";
+import { approveTestPayment } from "@/lib/testPayment";
 import { formatIstDate } from "@/lib/istDate";
 import { seatErrorMessage, seatRefundReason } from "@/lib/practitioners/seatErrors";
 import { formatInr } from "@/lib/practitioners/revenue";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import MockCheckoutModal from "@/components/doctor/MockCheckoutModal";
 import TestModeBadge from "@/components/shared/TestModeBadge";
 
-type Order = { order_id: string; key_id: string; amount: number; currency: string; payment_id: string; mode: "mock" | "live" };
+type Order = { order_id: string; amount: number; currency: string; payment_id: string };
 type CheckoutResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 type Quote =
   | { ok: true; amount_paise: number; unit_price: number; days_left: number; period_end: string }
   | { ok: false; error: string };
 // "done": seats applied. "unapplied": the payment went through but the seats were not applied.
-// "unconfirmed": we could not verify the payment (it may still be applied by the webhook).
+// "unconfirmed": we could not verify the payment (it may still be applied later).
 type Outcome = { kind: "done" } | { kind: "unapplied"; paymentRef: string; reason: string } | { kind: "unconfirmed" };
 
 const QUOTE_DEBOUNCE_MS = 300;
@@ -29,7 +28,9 @@ const rupees = (paise: number) => formatInr(paise / 100);
 
 const BuyDoctorSeatsDialog = ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) => {
   const { refetch, access } = usePractitioners();
-  const { isMock } = usePaymentMode();
+  const { isMock, unavailable } = usePaymentMode();
+  const [unavailableNow, setUnavailableNow] = useState(false);
+  const paymentsUnavailable = unavailable || unavailableNow;
   const held = (access?.extra_seats ?? 0) + (access?.purchased_seats ?? 0);
   const maxQty = Math.max(1, access?.seat_max ? access.seat_max - 1 - held : DEFAULT_MAX_QTY);
 
@@ -37,8 +38,6 @@ const BuyDoctorSeatsDialog = ({ open, onOpenChange }: { open: boolean; onOpenCha
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [order, setOrder] = useState<Order | null>(null);
-  const [mockOpen, setMockOpen] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const submitting = useRef(false);
   const verifying = useRef(false);
@@ -63,7 +62,7 @@ const BuyDoctorSeatsDialog = ({ open, onOpenChange }: { open: boolean; onOpenCha
 
   const reset = () => {
     quoteSeq.current++; // a quote still in flight must not reappear after a reset
-    setQty(1); setQuote(null); setOrder(null); setMockOpen(false); setOutcome(null); setBusy(false);
+    setQty(1); setQuote(null); setOutcome(null); setBusy(false);
     submitting.current = false; verifying.current = false; hasQuote.current = false;
   };
   const handleOpenChange = (o: boolean) => {
@@ -72,7 +71,7 @@ const BuyDoctorSeatsDialog = ({ open, onOpenChange }: { open: boolean; onOpenCha
     onOpenChange(o);
   };
 
-  const finish = () => { setMockOpen(false); setBusy(false); submitting.current = false; };
+  const finish = () => { setBusy(false); submitting.current = false; };
 
   const handleResult = async (o: Order, response: CheckoutResponse) => {
     if (verifying.current) return;
@@ -87,7 +86,6 @@ const BuyDoctorSeatsDialog = ({ open, onOpenChange }: { open: boolean; onOpenCha
     });
     verifying.current = false;
     finish();
-    setOrder(null);
     // Read the BODY: a payment taken but seats not applied answers HTTP 200 {ok:false, needs_refund}.
     if (data?.ok === false && data?.needs_refund) {
       setOutcome({ kind: "unapplied", paymentRef: data.payment_id || response.razorpay_payment_id || o.payment_id, reason: seatRefundReason(data.code) });
@@ -101,45 +99,32 @@ const BuyDoctorSeatsDialog = ({ open, onOpenChange }: { open: boolean; onOpenCha
       return;
     }
     // Unverifiable (HTTP error, network failure, or an answer that is not about seats): money may
-    // have been taken, and the webhook may still apply it, so look again.
+    // have been taken, and it may still be applied, so look again.
     setOutcome({ kind: "unconfirmed" });
     await refetch();
   };
 
-  const handleFailed = (message: string) => { toast.error(message); finish(); };
-  const handleDismiss = () => { if (!verifying.current) finish(); };
-
+  // Test payments: order -> automatic approval -> verify, with no popup and no extra click.
   const startCheckout = async () => {
-    if (submitting.current || !quote?.ok) return;
+    if (submitting.current || !quote?.ok || paymentsUnavailable) return;
     submitting.current = true;
     setBusy(true);
     const { data, error } = await supabase.functions.invoke("create-doctor-seat-order", { body: { qty } });
-    if (error || !data?.order_id) {
-      const raw = await edgeFunctionErrorMessage(error, "Couldn't start checkout. Please try again shortly.");
-      toast.error(seatErrorMessage(raw) ?? raw);
+    if (error || !data?.payment_id) {
+      const info = await paymentErrorInfo(error, "Couldn't start checkout. Please try again shortly.");
+      if (info.unavailable) setUnavailableNow(true);
+      toast.error(info.unavailable ? info.message : (seatErrorMessage(info.message) ?? info.message));
       finish();
       return;
     }
     const o: Order = data;
-    setOrder(o);
-    if (o.mode === "mock") { setMockOpen(true); return; }
-    try {
-      await loadRazorpayCheckout();
-    } catch {
-      toast.error("Couldn't load the payment gateway. Please try again.");
+    const approved = await approveTestPayment(o.payment_id);
+    if (!("response" in approved)) {
+      toast.error(approved.message);
       finish();
       return;
     }
-    const rzp = new (window as any).Razorpay({
-      key: o.key_id, amount: o.amount, currency: o.currency, order_id: o.order_id,
-      name: "Doctylia", description: `${qty} extra doctor seat${qty === 1 ? "" : "s"}`,
-      theme: { color: "#1e3a8a" },
-      handler: (response: CheckoutResponse) => handleResult(o, response),
-      modal: { ondismiss: handleDismiss },
-    });
-    rzp.on("payment.failed", (resp: { error?: { description?: string } }) =>
-      handleFailed(resp?.error?.description || "Your payment could not be completed. Please try again."));
-    rzp.open();
+    await handleResult(o, approved.response);
   };
 
   const quoteError = quote && quote.ok === false ? (seatErrorMessage(quote.error) ?? "Couldn't get a price. Please try again.") : null;
@@ -216,23 +201,17 @@ const BuyDoctorSeatsDialog = ({ open, onOpenChange }: { open: boolean; onOpenCha
             </div>
             <p className="text-xs text-muted-foreground">Seats are non-refundable. Renew your plan with seats to keep them after the period ends.</p>
 
-            <Button className="w-full" onClick={startCheckout} disabled={busy || quoting || !quote?.ok}>
+            {paymentsUnavailable && (
+              <p role="alert" className="text-xs text-warning">
+                Online payments are not available right now. Please <a href="/contact" className="underline">contact support</a> to add doctor seats.
+              </p>
+            )}
+            <Button className="w-full" onClick={startCheckout} disabled={busy || quoting || !quote?.ok || paymentsUnavailable}>
               {busy ? "Processing…" : quote?.ok ? `Pay ${rupees(quote.amount_paise)}` : "Pay"}
             </Button>
           </div>
         )}
 
-        {order?.mode === "mock" && (
-          <MockCheckoutModal
-            open={mockOpen}
-            paymentId={order.payment_id}
-            amount={order.amount / 100}
-            doctorName="Doctylia"
-            onResult={(response) => handleResult(order, response)}
-            onFailed={handleFailed}
-            onDismiss={handleDismiss}
-          />
-        )}
       </DialogContent>
     </Dialog>
   );
