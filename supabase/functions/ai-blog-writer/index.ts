@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { bindCorsRequest, corsHeaders, handleCors, type CorsOptions } from "../_shared/cors.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
+import { enforceAiDailyBudget } from "../_shared/aiBudget.ts";
 
 const AI_BLOG_CORS: CorsOptions = {
   allowHeaders: "authorization, x-client-info, apikey, content-type",
@@ -13,6 +14,35 @@ const MAX_TOPIC_LENGTH = 300;
 const MAX_NAME_LENGTH = 100;
 
 const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+
+// Turns the escape sequences a model sometimes leaves in the text into real line breaks.
+function tidyContent(text: string): string {
+  return text
+    .replace(/\r\n|\n|\r/g, "\n")
+    .replace(/\t/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// Last resort when the reply is not valid JSON (for example a missing comma): pull each field out by name
+// instead of showing the raw reply to the doctor.
+function salvageArticle(raw: string, topic: string): { title?: string; excerpt?: string; content?: string; category?: string } {
+  const field = (name: string, next: string | null): string | undefined => {
+    const open = new RegExp(String.raw`"${name}"\s*:\s*"`).exec(raw);
+    if (!open) return undefined;
+    const rest = raw.slice(open.index + open[0].length);
+    const close = next ? new RegExp(String.raw`"\s*,?\s*"${next}"\s*:`).exec(rest) : /"\s*\}?\s*$/.exec(rest);
+    const value = close ? rest.slice(0, close.index) : rest;
+    return value.replace(/\\"/g, '"').trim();
+  };
+  const content = field("content", "category") ?? raw;
+  return {
+    title: field("title", "excerpt") || topic,
+    excerpt: field("excerpt", "content") || "",
+    content,
+    category: field("category", null) || "General Health",
+  };
+}
 
 serve(async (req) => {
   bindCorsRequest(req, AI_BLOG_CORS);
@@ -88,6 +118,8 @@ serve(async (req) => {
       windowSeconds: 60 * 60,
     });
     if (limited) return limited;
+    const overBudget = await enforceAiDailyBudget(admin, doctorId, "blog");
+    if (overBudget) return overBudget;
 
     const systemPrompt = `You are a medical content writer for an Indian doctor's website. Write professional, patient-friendly health articles. The doctor is ${doctorName || "a doctor"}, specializing in ${specialization || "general medicine"}.
 
@@ -100,7 +132,8 @@ Rules:
 - Never invent statistics, studies, quotations, or drug doses. If you are not certain of a number, leave it out
 - Avoid overly technical jargon; explain medical terms in plain words
 - Add a disclaimer: "This article is for educational purposes only. Always consult your doctor for personalized advice."
-- Structure with proper headings using ## and ### markdown
+- Structure with proper headings using ## and ### markdown, a blank line between paragraphs, and "- " for bullet points and "1. " for numbered steps
+- Put real line breaks in the content (never write the characters backslash-n), and never use HTML tags
 - Aim for 500-800 words, warm and reassuring in tone`;
 
     const GEMINI_TIMEOUT_MS = 40_000;
@@ -108,7 +141,7 @@ Rules:
     const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
 
     // Active Gemini models for this API key
-    const modelCandidates = ["gemini-2.5-flash", "gemini-2.0-flash"];
+    const modelCandidates = ["gemini-3.6-flash", "gemini-2.5-flash"];
     const attempts: Array<{ model: string; status: number; text: string }> = [];
     let geminiData: any = null;
 
@@ -138,7 +171,23 @@ Rules:
                     }
                   ]
                 }
-              ]
+              ],
+              // Structured output: Gemini must return valid JSON matching this shape, so the article never
+              // arrives as raw text with stray quotes or braces.
+              generationConfig: {
+                maxOutputTokens: 8192, // an article is ~1.5k tokens; this only stops a runaway reply
+                responseMimeType: "application/json",
+                responseSchema: {
+                  type: "OBJECT",
+                  properties: {
+                    title: { type: "STRING" },
+                    excerpt: { type: "STRING" },
+                    content: { type: "STRING" },
+                    category: { type: "STRING" },
+                  },
+                  required: ["title", "excerpt", "content", "category"],
+                },
+              },
             }),
             signal: controller.signal,
           });
@@ -204,8 +253,9 @@ Rules:
       article = JSON.parse(rawText);
     } catch (jsonErr) {
       console.error("ai-blog-writer: JSON parse error", (jsonErr as Error)?.message);
-      article = { title: topic, excerpt: "", content: rawText, category: "General Health" };
+      article = salvageArticle(rawText, topic);
     }
+    if (typeof article?.content === "string") article.content = tidyContent(article.content);
 
     return new Response(JSON.stringify(article), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

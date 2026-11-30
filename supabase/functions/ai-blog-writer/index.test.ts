@@ -57,14 +57,14 @@ describe("ai-blog-writer: gating", () => {
 });
 
 describe("ai-blog-writer: generation", () => {
-  it("returns the parsed article; calls gemini-2.5-flash with the topic and doctor details", async () => {
+  it("returns the parsed article; calls gemini-3.6-flash with the topic and doctor details", async () => {
     const calls = stubFetch(() => gemini(JSON.stringify(article)));
     const { handler } = await setup();
     const res = await handler(req());
     expect(res.status).toBe(200);
     expect(await bodyOf(res)).toEqual(article);
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain("models/gemini-2.5-flash:generateContent");
+    expect(calls[0].url).toContain("models/gemini-3.6-flash:generateContent");
     const prompt = calls[0].body.contents[0].parts[0].text;
     expect(prompt).toContain("Diabetes diet");
     expect(prompt).toContain("Dr Asha");

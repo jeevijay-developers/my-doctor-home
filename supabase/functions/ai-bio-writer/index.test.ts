@@ -70,7 +70,7 @@ describe("ai-bio-writer", () => {
     const calls = stubFetch(() => gemini(BIO));
     const { handler } = await setup();
     await handler(req());
-    expect(calls[0].url).toContain("models/gemini-2.5-flash:generateContent");
+    expect(calls[0].url).toContain("models/gemini-3.6-flash:generateContent");
     expect(calls[0].url).not.toContain(KEY);
     const prompt = calls[0].body.contents[0].parts[0].text;
     expect(prompt).toContain("Dermatologist");
