@@ -99,7 +99,7 @@ BEGIN
   EXECUTE format('UPDATE public.profiles SET plan_tier=%L, plan_status=%L WHERE id IN (%L, %L, %L)', 'pro', 'active', d_pro, d_other, d_day);
   EXECUTE format('UPDATE public.profiles SET plan_tier=%L, plan_status=%L WHERE id = %L', 'pro', 'active', d_cap);
   EXECUTE format('UPDATE public.profiles SET plan_tier=%L, plan_status=%L WHERE id = %L', 'premium', 'active', d_big);
-  EXECUTE format('UPDATE public.profiles SET plan_tier=%L, plan_status=%L WHERE id = %L', 'free', 'trial', d_trial);
+  EXECUTE format('UPDATE public.profiles SET plan_tier=%L, plan_status=%L, trial_end=%L WHERE id = %L', 'free', 'trial', now() - interval '1 day', d_trial);
   INSERT INTO public.staff_members (id, doctor_id, staff_name, username, phone, permissions, created_by, status)
   VALUES (s_ok, d_pro, 'Staff Ok', 'ok-' || s_ok, '+1555' || lpad((floor(random()*1e7))::int::text, 7, '0'), '{"patients.add": true, "appointments.create": true}'::jsonb, d_pro, 'active'),
          (s_no, d_pro, 'Staff No', 'no-' || s_no, '+1556' || lpad((floor(random()*1e7))::int::text, 7, '0'), '{"patients.view": true}'::jsonb, d_pro, 'active');
@@ -110,7 +110,7 @@ BEGIN
   -- Who may call it
   -------------------------------------------------------------------------
   r := pg_temp.imp(d_trial, three, 'x.csv');
-  IF r->>'error' <> 'NOT_ELIGIBLE' OR (r->>'ok')::boolean IS NOT FALSE THEN RAISE EXCEPTION 'trial should get NOT_ELIGIBLE, got %', r; END IF;
+  IF r->>'error' <> 'NOT_ELIGIBLE' OR (r->>'ok')::boolean IS NOT FALSE THEN RAISE EXCEPTION 'an ended trial should get NOT_ELIGIBLE, got %', r; END IF;
   IF EXISTS (SELECT 1 FROM public.patients WHERE doctor_id = d_trial) OR EXISTS (SELECT 1 FROM public.patient_imports WHERE doctor_id = d_trial) THEN
     RAISE EXCEPTION 'a refused import must write nothing and log nothing';
   END IF;

@@ -33,9 +33,14 @@ export const useSlotAvailability = (
     const requestKey = key;
     const args: Record<string, unknown> = { _doctor_id: doctorId, _date: date, _appointment_type: appointmentType };
     if (practitionerId) args._practitioner_id = practitionerId;
-    const { data } = await (supabase as any).rpc("get_slot_counts", args);
+    let data: unknown = null;
+    try {
+      ({ data } = await (supabase as any).rpc("get_slot_counts", args));
+    } catch {
+      // keep showing what we have; the next poll tries again
+    }
     const map: Record<string, number> = {};
-    (data || []).forEach((r: any) => {
+    (Array.isArray(data) ? data : []).forEach((r: any) => {
       // get_slot_counts returns time(HH:MM:SS); the UI looks slots up as HH:MM.
       const key = String(r.time_slot).replace(/^(\d{2}:\d{2}):\d{2}(\.\d+)?$/, "$1");
       map[key] = (map[key] || 0) + Number(r.booked);

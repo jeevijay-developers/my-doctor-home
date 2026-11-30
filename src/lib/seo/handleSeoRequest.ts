@@ -20,6 +20,7 @@ import { ARTICLES_BASE, ARTICLES_PAGE_SIZE, articlesPath, buildArticlesHead, isA
 import { escapeHtml, INDEXABLE, NOINDEX, renderPage } from "./injectHead";
 import { HERO_IMAGE_WIDTH, optimizedImageUrl } from "./imageUrl";
 import { buildStaticPageHead } from "./staticPages";
+import { isOnlineConsultationOffered, servicesWithoutOnlineWhenOff } from "../doctorSite/onlineConsultation";
 
 export interface SeoEnv {
   SUPABASE_URL?: string;
@@ -173,14 +174,15 @@ async function doctorPage(up: Upstream, template: string, origin: string, slug: 
   if (profile.plan_status === "cancelled") return notFound(template, origin, path);
 
   const id = enc(profile.id);
-  const [services, reviews, settingsRows, practitioners] = await Promise.all([
-    up.select("services", `select=name,description,price,duration&doctor_id=eq.${id}&active=eq.true&order=sort_order&limit=12`),
+  const [allServices, reviews, settingsRows, practitioners] = await Promise.all([
+    up.select("services", `select=name,description,price,duration,type&doctor_id=eq.${id}&active=eq.true&order=sort_order&limit=12`),
     up.select("reviews", `select=rating&doctor_id=eq.${id}&is_visible=eq.true`),
     up.select("website_settings", `select=*&doctor_id=eq.${id}&limit=1`),
     // Best-effort: if this fails the page renders exactly as it does for a single-doctor clinic.
     up.rpc("get_public_practitioners", { _doctor_id: profile.id }).catch(() => null) as Promise<PractitionerSeo[] | null>,
   ]);
   const settings = settingsRows?.[0] ?? {};
+  const services = servicesWithoutOnlineWhenOff<{ name: string; type?: string | null }>(allServices, isOnlineConsultationOffered({ showOnlineConsultation: settings.show_online_consultation }));
   const team = Array.isArray(practitioners) ? practitioners : undefined;
   const multi = isMultiDoctorClinic(team);
 

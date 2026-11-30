@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import BlogImagePlaceholder from "@/components/doctor/BlogImagePlaceholder";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, BookOpen, CalendarCheck, ChevronRight, Clock3, Info, Sparkles, User,
@@ -433,14 +434,17 @@ const BlogPostPage = () => {
             </div>
           </header>
 
-          {/* The image is shown only when the doctor uploaded one: no empty placeholder block. */}
-          {post.featured_image_url && (
+          {post.featured_image_url ? (
             <img
               src={post.featured_image_url}
               alt={post.title}
               className="mb-10 aspect-[16/9] max-h-[420px] w-full rounded-2xl object-cover"
               decoding="async"
             />
+          ) : (
+            <div className="mb-10 aspect-[16/9] max-h-[420px] w-full overflow-hidden rounded-2xl" data-testid="default-cover">
+              <BlogImagePlaceholder className="h-full w-full" />
+            </div>
           )}
 
           <div className="grid gap-10 pb-14 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-14">

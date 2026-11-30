@@ -15,6 +15,7 @@ import {
   CheckCircle,
   LucideIcon,
 } from "lucide-react";
+import { PLATFORM_DEFAULT_CLAIMS } from "./doctorSite/doctorFacts";
 
 export type QuickStatItem = {
   id: string;
@@ -65,4 +66,27 @@ export function resolveStatValue(stat: QuickStatItem, profile?: any): string {
     return `${exp}+`;
   }
   return "";
+}
+
+export const MAX_QUICK_STATS = 6;
+export const QUICK_STAT_LABEL_MAX = 30;
+export const QUICK_STAT_VALUE_MAX = 20;
+
+/** Why a stat does or does not appear on the public site (mirrors `customClaims` and the experience fact). */
+export function quickStatVisibility(
+  stat: QuickStatItem,
+  opts: { sectionOn: boolean; experienceYears?: number | null },
+): { shown: boolean; reason: string } {
+  if (!opts.sectionOn) return { shown: false, reason: "Hidden: Quick Stats is switched off" };
+  if (stat.active === false) return { shown: false, reason: "Hidden: switched off" };
+  if (stat.id === "experience") {
+    const years = Number(opts.experienceYears);
+    return years > 0
+      ? { shown: true, reason: `Shown as "${years} yrs" Experience, from your Profile` }
+      : { shown: false, reason: "Hidden: add your years of experience in Profile" };
+  }
+  const value = (stat.value ?? "").trim();
+  if (!value) return { shown: false, reason: "Hidden: add a value" };
+  if (PLATFORM_DEFAULT_CLAIMS.has(value.toLowerCase())) return { shown: false, reason: "Hidden: this is placeholder text, type your own number" };
+  return { shown: true, reason: "Shown on your website" };
 }

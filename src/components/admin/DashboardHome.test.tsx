@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { format } from "date-fns";
-import DashboardHome from "./DashboardHome";
+import DashboardHome, { clearDashboardCache } from "./DashboardHome";
 import { createTableMock } from "@/test/tableMock";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
@@ -31,6 +31,7 @@ vi.mock("@/hooks/usePlanAccess", () => ({
   usePlanAccess: () => ({ nearCap: false, appointmentsUsed: 0, appointmentsCap: 30 }),
 }));
 vi.mock("./PlanCard", () => ({ default: () => <div>PLAN-CARD</div> }));
+vi.mock("./RevenueChart", () => ({ default: () => <div>REVENUE-CHART</div> }));
 vi.mock("./UpgradeCheckoutDialog", () => ({ default: () => null }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -65,6 +66,7 @@ const renderPage = () =>
 describe("DashboardHome", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearDashboardCache();
     h.profile = { id: "doc-1", full_name: "Asha Rao", slug: "asha", plan_status: "active", plan_tier: "pro", trial_end: null };
     h.isStaff = false;
     h.can = () => true;
@@ -94,6 +96,23 @@ describe("DashboardHome", () => {
     expect(screen.getByLabelText("Patients: 7, All time")).toBeInTheDocument();
     expect(screen.getByLabelText("Revenue: ₹1,500, Paid appointments")).toBeInTheDocument();
     expect(screen.getByLabelText("Reviews: 4.5, 2 reviews")).toBeInTheDocument();
+  });
+
+  it("reads invoices once (total and 30-day chart share one query)", async () => {
+    renderPage();
+    await screen.findByLabelText(/Revenue: ₹1,500/);
+    expect(mock.current.opsOf("invoices")).toHaveLength(1);
+    expect(mock.current.opsOf("appointments")).toHaveLength(2);
+  });
+
+  it("shows placeholders, not zeros, until the first load finishes, then keeps the numbers on return", async () => {
+    const first = renderPage();
+    expect(screen.getByLabelText("Appointments: loading")).toBeInTheDocument();
+    await screen.findByLabelText(/Appointments: 12/);
+    first.unmount();
+    renderPage();
+    // Second visit: the last numbers are there on the very first render.
+    expect(screen.getByLabelText(/Appointments: 12/)).toBeInTheDocument();
   });
 
   it("counts only real patients (excludes provisional zero-visit ones)", async () => {
@@ -193,7 +212,7 @@ describe("DashboardHome", () => {
     it("scopes appointment queries to their practitioner and hides revenue", async () => {
       renderPage();
       await screen.findByText(/Welcome back/);
-      await waitFor(() => expect(mock.current.opsOf("appointments").length).toBe(3));
+      await waitFor(() => expect(mock.current.opsOf("appointments").length).toBe(2));
       for (const q of mock.current.opsOf("appointments")) {
         expect(mock.current.hasOp(q, "eq", "practitioner_id", "pr-2")).toBe(true);
       }

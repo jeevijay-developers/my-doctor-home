@@ -215,9 +215,7 @@ const MyDoctorDetailsCard = () => {
                 onChange={setBio}
                 disabled={saving}
                 rows={4}
-                helpText={`Shown on your clinic website. A few sentences work best${bioNeeded > 0
-                  ? `; ${MIN_BIO_CHARS} characters is a sensible minimum (${bioNeeded} more).`
-                  : "."}`}
+                helpText={bioNeeded > 0 ? `${MIN_BIO_CHARS} characters is a sensible minimum (${bioNeeded} more).` : undefined}
                 context={{
                   name: me.display_name, specialization: me.specialization, qualifications: me.qualifications,
                   experience: me.experience_years, clinicName: profile?.clinic_name,

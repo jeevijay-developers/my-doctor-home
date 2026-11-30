@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { TIER_LABELS, TIER_PRICES, hasNoActivePlan, getTierFeatures, getSubscriptionCardStates, getDoctorTierPrice } from "./planFeatures";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { FEATURE_KEYS } from "./features";
+import { FEATURE_BULLETS } from "./customPlan";
+import { TIER_LABELS, TIER_PRICES, TIER_FEATURE_KEYS, hasNoActivePlan, getTierFeatures, getPlanComparison, getSubscriptionCardStates, getDoctorTierPrice } from "./planFeatures";
 
 describe("planFeatures", () => {
   it("labels free and pro identically as Pro, premium as Premium", () => {
@@ -45,14 +49,16 @@ describe("planFeatures", () => {
     expect(basic.some((f) => f.includes("100"))).toBe(true);
     expect(basic).toContain("AI blog writer");
     expect(basic).toContain("Billing & invoices");
-    expect(basic.indexOf("AI blog writer")).toBeGreaterThan(basic.indexOf("Basic analytics"));
+    expect(basic.indexOf("AI blog writer")).toBeGreaterThan(basic.indexOf("Up to 100 appointments/month"));
+    expect(basic).toContain("Patient list with CSV import");
+    expect(basic).not.toContain("Basic analytics");
     expect(basic.indexOf("Billing & invoices")).toBeGreaterThan(basic.indexOf("AI blog writer"));
     expect(basic).not.toContain("Online consultation");
 
     const premium = getTierFeatures("premium", 100);
     expect(premium).toContain("All features included in Pro plan");
     expect(premium).toContain("Online consultation");
-    expect(premium).toContain("Regular checkup alert");
+    expect(premium).toContain("Patient medical records & checkup reminders");
     expect(premium).toContain("Staff roles & access");
     // Already covered by "All features included in Pro plan" — not repeated
     expect(premium).not.toContain("Billing & invoices");
@@ -94,5 +100,42 @@ describe("planFeatures", () => {
     expect(basic.showCta).toBe(false);
     expect(premium.showCta).toBe(false);
     expect(basic.badge).toMatch(/suspended/i);
+  });
+});
+
+describe("plan lists match what the database gates", () => {
+  const sql = (name: string) => readFileSync(join(process.cwd(), "supabase/migrations", name), "utf8");
+  // The tier each feature starts at: the seed rows, then the later UPDATE that moved two keys to Pro.
+  const seeded = sql("20260820150000_feature_entitlement_overrides.sql");
+  const tierOf: Record<string, string> = {};
+  for (const m of seeded.matchAll(/\('([a-z_]+)',\s*'[^']*',\s*'(?:[^']|'')*',\s*'(pro|premium)',\s*\d+\)/g)) tierOf[m[1]] = m[2];
+  const moved = sql("20260820151000_pro_plan_ai_blog_billing.sql").match(/key IN \(([^)]*)\)/)?.[1] ?? "";
+  for (const k of moved.match(/'([a-z_]+)'/g) ?? []) tierOf[k.replace(/'/g, "")] = "pro";
+
+  it("lists exactly the features the table puts at each tier", () => {
+    const gatedKeys = [FEATURE_KEYS.AI_BLOG_WRITER, FEATURE_KEYS.BILLING_INVOICES, FEATURE_KEYS.ONLINE_CONSULTATION, FEATURE_KEYS.PATIENT_RECORDS, FEATURE_KEYS.STAFF_MANAGEMENT];
+    for (const k of gatedKeys) expect(tierOf[k], k).toBeDefined();
+    expect([...TIER_FEATURE_KEYS.pro].sort()).toEqual(gatedKeys.filter((k) => tierOf[k] === "pro").sort());
+    expect([...TIER_FEATURE_KEYS.premium].sort()).toEqual(gatedKeys.filter((k) => tierOf[k] === "premium").sort());
+  });
+
+  it("shows every gated feature on the right card and never twice", () => {
+    const pro = getTierFeatures("pro", 100);
+    const premium = getTierFeatures("premium", 100);
+    for (const k of TIER_FEATURE_KEYS.pro) { expect(pro).toContain(FEATURE_BULLETS[k]); expect(premium).not.toContain(FEATURE_BULLETS[k]); }
+    for (const k of TIER_FEATURE_KEYS.premium) { expect(premium).toContain(FEATURE_BULLETS[k]); expect(pro).not.toContain(FEATURE_BULLETS[k]); }
+  });
+
+  it("the /pricing table agrees with the cards", () => {
+    const rows = getPlanComparison(100).flatMap((g) => g.rows);
+    for (const k of TIER_FEATURE_KEYS.pro) expect(rows.find((r) => r.label === FEATURE_BULLETS[k])).toMatchObject({ pro: true, premium: true });
+    for (const k of TIER_FEATURE_KEYS.premium) expect(rows.find((r) => r.label === FEATURE_BULLETS[k])).toMatchObject({ pro: false, premium: true });
+    expect(rows.find((r) => r.label === "Monthly appointments")).toMatchObject({ pro: "Up to 100", premium: "Unlimited" });
+  });
+
+  it("patient import is open to the trial, Pro and Premium (patient_import_eligible)", () => {
+    const latest = sql("20261130110000_patient_import_during_trial.sql");
+    expect(latest).toMatch(/plan_status::text = 'trial'/);
+    expect(latest).toMatch(/IN \('pro', 'premium'\)/);
   });
 });

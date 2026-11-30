@@ -118,7 +118,7 @@ DECLARE
   ceil integer := public.platform_int_setting('patient_import_cap_ceiling', 100000);
   d uuid := pg_temp.mkdoc('pro', 'active');
   d2 uuid := pg_temp.mkdoc('pro', 'active');
-  d_free uuid := pg_temp.mkdoc('free', 'trial');
+  d_free uuid := pg_temp.mkdoc('free', 'trial'); -- its trial has ended (set below)
   d_exp uuid := pg_temp.mkdoc('pro', 'active');
   d_blk uuid := pg_temp.mkdoc('pro', 'active');
   d_prem uuid := pg_temp.mkdoc('premium', 'active');
@@ -159,6 +159,7 @@ BEGIN
     (s_ok, d, 'Staff Ok', 'ok-' || s_ok, '+1555' || lpad((floor(random()*1e7))::int::text, 7, '0'), '{"patients.add": true}'::jsonb, d, 'active'),
     (s_no, d, 'Staff No', 'no-' || s_no, '+1556' || lpad((floor(random()*1e7))::int::text, 7, '0'), '{"patients.view": true}'::jsonb, d, 'active');
   UPDATE public.profiles SET plan_end = now() - interval '2 days' WHERE id = d_exp;
+  UPDATE public.profiles SET trial_end = now() - interval '1 day' WHERE id = d_free;
   INSERT INTO public.patient_import_overrides (doctor_id, mode, reason, set_by) VALUES (d_blk, 'blocked', 'abuse', sa);
 
   -------------------------------------------------------------------------
@@ -188,7 +189,7 @@ BEGIN
   PERFORM pg_temp.ck(r->>'raised' LIKE '%:NOT_ALLOWED', 'a team member without a clinic -> NOT_ALLOWED, got ' || r::text);
 
   r := pg_temp.rq(d_free, 5000, 'x');
-  PERFORM pg_temp.ck(r->>'error' = 'NOT_ELIGIBLE', 'trial -> NOT_ELIGIBLE, got ' || r::text);
+  PERFORM pg_temp.ck(r->>'error' = 'NOT_ELIGIBLE', 'ended trial -> NOT_ELIGIBLE, got ' || r::text);
   r := pg_temp.rq(d_exp, 5000, 'x');
   PERFORM pg_temp.ck(r->>'error' = 'NOT_ELIGIBLE', 'active pro past plan_end -> NOT_ELIGIBLE, got ' || r::text);
   r := pg_temp.rq(d_blk, 5000, 'x');
@@ -413,12 +414,12 @@ BEGIN
   r := pg_temp.acc(tm_docs, d);  PERFORM pg_temp.ck(r ? 'eligible', 'doctors.view may read, got ' || r::text);
   r := pg_temp.acc(tm_view, d);  PERFORM pg_temp.ck(r ? 'eligible', 'plan_requests.view may read, got ' || r::text);
 
-  -- reason: ok_plan / plan_not_eligible (free trial, ended paid period, free active) / ok_override / blocked_override
+  -- reason: ok_plan / plan_not_eligible (ended trial, ended paid period, free active) / ok_override / blocked_override
   r := pg_temp.acc(sa, d_a);
   PERFORM pg_temp.ck(r->>'reason' = 'ok_plan' AND (r->>'eligible')::boolean AND r->>'plan_tier' = 'pro' AND r->>'plan_status' = 'active'
                      AND jsonb_typeof(r->'plan_end') = 'null' AND r->'override' = 'null'::jsonb AND (r->>'cap')::int = 2000 AND (r->>'patient_count')::int = 0, 'ok_plan, got ' || r::text);
   r := pg_temp.acc(sa, d_free);
-  PERFORM pg_temp.ck(r->>'reason' = 'plan_not_eligible' AND NOT (r->>'eligible')::boolean AND r->>'plan_tier' = 'free' AND r->>'plan_status' = 'trial', 'trial -> plan_not_eligible, got ' || r::text);
+  PERFORM pg_temp.ck(r->>'reason' = 'plan_not_eligible' AND NOT (r->>'eligible')::boolean AND r->>'plan_tier' = 'free' AND r->>'plan_status' = 'trial', 'ended trial -> plan_not_eligible, got ' || r::text);
   r := pg_temp.acc(sa, d_exp);
   PERFORM pg_temp.ck(r->>'reason' = 'plan_not_eligible' AND r->>'plan_tier' = 'pro' AND r->>'plan_status' = 'active' AND (r->>'plan_end')::timestamptz < now(), 'ended paid period -> plan_not_eligible with plan_end, got ' || r::text);
   r := pg_temp.acc(sa, d_dg);

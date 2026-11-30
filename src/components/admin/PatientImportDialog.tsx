@@ -146,7 +146,7 @@ const PatientImportDialog = ({ open, onOpenChange, doctorId, onImported }: Props
         <DialogHeader>
           <DialogTitle>Import patients from CSV</DialogTitle>
           <DialogDescription>
-            Required columns: Name, Phone, Age and Gender. Optional: Email, Weight (kg), Notes, and the history columns Patient Since, First Visit, Last Visit and Total Visits (dates like 25/12/2023), so long-standing patients keep their real dates. Up to {MAX_IMPORT_ROWS} patients and 2 MB per file. Medical history and reports are added per patient after the import.
+            Add many patients at once from a spreadsheet saved as a CSV file.
           </DialogDescription>
         </DialogHeader>
 
@@ -238,6 +238,29 @@ const PatientImportDialog = ({ open, onOpenChange, doctorId, onImported }: Props
           </div>
         ) : (
           <div className="space-y-4">
+            <ol className="space-y-3 text-sm text-foreground list-decimal pl-5 marker:font-semibold marker:text-royal" aria-label="How to import patients">
+              <li>
+                <span className="font-medium">Get the template.</span> Use the Download template button below, or export your own list from a spreadsheet as CSV.
+              </li>
+              <li>
+                <span className="font-medium">Fill in the columns.</span>
+                <ul className="mt-1 list-disc pl-5 space-y-0.5 text-muted-foreground">
+                  <li>Required: Name, Phone, Age and Gender.</li>
+                  <li>Optional: Email, Weight (kg) and Notes.</li>
+                  <li>History, optional: Patient Since, First Visit, Last Visit and Total Visits, so long-standing patients keep their real dates.</li>
+                  <li>Dates are written DD/MM/YYYY, for example 25/12/2023, and cannot be in the future.</li>
+                </ul>
+              </li>
+              <li>
+                <span className="font-medium">Check the limits.</span>
+                <ul className="mt-1 list-disc pl-5 space-y-0.5 text-muted-foreground">
+                  <li>Up to {MAX_IMPORT_ROWS.toLocaleString("en-IN")} patients and 2 MB per file.</li>
+                  <li>Patients who already exist (same name and phone) and rows with problems are skipped, never overwritten.</li>
+                  <li>Medical history and reports are not imported. Add them to each patient afterwards.</li>
+                </ul>
+              </li>
+              <li><span className="font-medium">Choose the file</span> below to preview it before anything is saved.</li>
+            </ol>
             <div className="space-y-1.5">
               <Label htmlFor="patient-import-file" className="flex items-center gap-1.5"><FileUp className="h-3.5 w-3.5" /> CSV file</Label>
               <Input

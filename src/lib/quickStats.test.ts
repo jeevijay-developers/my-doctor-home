@@ -6,6 +6,7 @@ import {
   ICON_MAP,
   getStatIconComponent,
   resolveStatValue,
+  quickStatVisibility,
   type QuickStatItem,
 } from "./quickStats";
 
@@ -52,5 +53,23 @@ describe("resolveStatValue", () => {
   });
   it("whitespace-only value on a non-experience stat resolves to empty string", () => {
     expect(resolveStatValue(stat({ id: "success", value: "   " }))).toBe("");
+  });
+});
+
+describe("quickStatVisibility (mirrors what the public site shows)", () => {
+  const on = { sectionOn: true, experienceYears: 9 };
+  it("shows a stat with the doctors own value", () => {
+    expect(quickStatVisibility(stat({ id: "x", value: "1,200+" }), on).shown).toBe(true);
+  });
+  it("hides placeholder values, blanks, switched-off stats and a switched-off section", () => {
+    expect(quickStatVisibility(stat({ id: "patients", value: "5,000+" }), on).shown).toBe(false);
+    expect(quickStatVisibility(stat({ id: "booking", value: "24/7" }), on).shown).toBe(false);
+    expect(quickStatVisibility(stat({ id: "x", value: " " }), on).shown).toBe(false);
+    expect(quickStatVisibility(stat({ id: "x", value: "10", active: false }), on).shown).toBe(false);
+    expect(quickStatVisibility(stat({ id: "x", value: "10" }), { ...on, sectionOn: false }).shown).toBe(false);
+  });
+  it("experience comes from the profile years", () => {
+    expect(quickStatVisibility(stat({ id: "experience", value: "" }), on).shown).toBe(true);
+    expect(quickStatVisibility(stat({ id: "experience", value: "" }), { sectionOn: true, experienceYears: 0 }).shown).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import "./__test__/intersectionObserverVisibleStub";
-import { continueWithTime, dateField, pickTomorrow, timeField } from "./__test__/bookingFlow";
+import { continueWithTime, dateField, pickTomorrow, timeChip, timeField } from "./__test__/bookingFlow";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import BookingWidget from "./BookingWidget";
@@ -88,8 +88,28 @@ describe("BookingWidget (pay at clinic)", () => {
     expect(screen.queryByRole("radio", { name: /Online/ })).not.toBeInTheDocument();
   });
 
+  it("offers no consultation-type choice when the doctor switched online consultation off in the dashboard", () => {
+    h.features = { online_consultation: true };
+    setDoctor({ settings: { booking_advance_days: 7, slot_duration_minutes: 30, show_online_consultation: false } });
+    render(<BookingWidget />);
+    expect(screen.queryByRole("radiogroup", { name: "Consultation type" })).not.toBeInTheDocument();
+  });
+
+  it("ignores an online service pick from the page when online consultation is off", async () => {
+    h.features = { online_consultation: true };
+    setDoctor({
+      settings: { booking_advance_days: 7, slot_duration_minutes: 30, show_online_consultation: false },
+      services: [{ id: "s2", name: "OnlineOnly", price: 100, type: "online", active: true }],
+    });
+    render(<BookingWidget />);
+    fireEvent(window, new CustomEvent("doctylia:select-service", { detail: { id: "s2", type: "online", name: "OnlineOnly" } }));
+    expect(screen.queryByText(/Video call|video consultation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("OnlineOnly")).not.toBeInTheDocument();
+  });
+
   it("offers Online next to Clinic Visit when the doctor has the online_consultation feature", () => {
     h.features = { online_consultation: true };
+    setDoctor({ settings: { booking_advance_days: 7, slot_duration_minutes: 30, show_online_consultation: true } });
     render(<BookingWidget />);
     expect(screen.getByRole("radio", { name: /Clinic Visit/ })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("radio", { name: /Online/ }));
@@ -263,41 +283,36 @@ describe("BookingWidget (pay at clinic)", () => {
     render(<BookingWidget />);
     await pickTomorrow();
     await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
-    fireEvent.click(timeField());
-    const options = (name: string) => within(screen.getByRole("radiogroup", { name })).getAllByRole("radio").map((r) => r.textContent);
-    expect(options("Hour")).toEqual(["09", "10", "11"]); // nothing from 12:00 on
-    expect(options("Minute")).toEqual(["00", "30"]);
-    expect(within(screen.getByRole("radiogroup", { name: "AM or PM" })).getByRole("radio", { name: "PM" })).toBeDisabled();
+    const chips = within(screen.getByRole("radiogroup", { name: "Time slot" })).getAllByRole("radio").map((r) => r.textContent);
+    expect(chips).toEqual(["09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM"]); // nothing from 12:00 on
+    expect(screen.getByText("Morning")).toBeInTheDocument();
+    expect(screen.queryByText("Afternoon")).not.toBeInTheDocument();
   });
 
-  it("hides times that are already booked: they are not in the hour or minute lists, and the count drops", async () => {
+  it("shows booked times greyed out as booked, not choosable, and the count drops", async () => {
     h.counts = { "09:00": 1, "10:30": 1 };
     render(<BookingWidget />);
     await pickTomorrow();
     await waitFor(() => expect(timeField()).toHaveTextContent("09:30 AM")); // 09:00 is taken, so the first free time is 09:30
     expect(screen.getByText("4 available")).toBeInTheDocument();
-    fireEvent.click(timeField());
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Hour" })).getByRole("radio", { name: "10" }));
-    const minutes = within(screen.getByRole("radiogroup", { name: "Minute" })).getAllByRole("radio").map((r) => r.textContent);
-    expect(minutes).toEqual(["00"]); // 10:30 is booked
+    expect(screen.getByRole("radio", { name: "10:30 AM, booked" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "09:00 AM, booked" })).toBeDisabled();
   });
 
   it("when every time of a day is booked, says so and does not offer Continue", async () => {
     h.counts = Object.fromEntries(["09:00", "09:30", "10:00", "10:30", "11:00", "11:30"].map((t) => [t, 1]));
     render(<BookingWidget />);
     await pickTomorrow();
-    expect(await screen.findByText(/No time slots are available for this date/)).toBeInTheDocument();
+    expect(await screen.findByText(/Every time on this day is booked/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Try [A-Za-z]{3}, \d{1,2} [A-Za-z]{3}$/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Continue · / })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "No times available" })).toBeDisabled();
   });
 
   it("picking a different time in the columns changes what Continue will book", async () => {
     render(<BookingWidget />);
     await pickTomorrow();
     await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
-    fireEvent.click(timeField());
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Hour" })).getByRole("radio", { name: "11" }));
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Minute" })).getByRole("radio", { name: "30" }));
+    fireEvent.click(timeChip("11:30 AM"));
     expect(screen.getByRole("button", { name: "Continue · 11:30 AM" })).toBeInTheDocument();
     continueWithTime();
     await screen.findByLabelText(/^Full name/);
@@ -339,9 +354,7 @@ describe("BookingWidget (pay at clinic)", () => {
     render(<BookingWidget />);
     await pickTomorrow();
     await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
-    fireEvent.click(timeField());
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Hour" })).getByRole("radio", { name: "11" }));
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Minute" })).getByRole("radio", { name: "30" }));
+    fireEvent.click(timeChip("11:30 AM"));
     // Day after tomorrow (next month's page if needed).
     const target = new Date(Date.now() + 2 * 86_400_000);
     fireEvent.click(dateField());

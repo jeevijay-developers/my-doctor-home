@@ -8,6 +8,7 @@ export function clickableRowProps(onActivate: () => void, ariaLabel: string) {
   return {
     onClick: onActivate,
     onKeyDown: (e: KeyboardEvent) => {
+      if (e.target !== e.currentTarget) return;
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         onActivate();

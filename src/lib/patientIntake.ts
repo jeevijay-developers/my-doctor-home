@@ -64,3 +64,38 @@ export function vitalsErrors(v: { age: string; gender: string; weight: string })
   if (weight) out.weight = weight;
   return out;
 }
+
+export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+export const MAX_ADDRESS_LENGTH = 200;
+export const MAX_LIST_ITEMS = 10;
+export const MAX_LIST_ITEM_LENGTH = 100;
+
+export function addressError(raw: string): string | null {
+  return raw.trim().length > MAX_ADDRESS_LENGTH ? `Address is too long (${MAX_ADDRESS_LENGTH} characters at most)` : null;
+}
+
+export function emergencyNameError(raw: string): string | null {
+  return raw.trim().length > 100 ? "Name is too long (100 characters at most)" : null;
+}
+
+// "Penicillin, Peanuts" -> ["Penicillin", "Peanuts"]; commas, semicolons and new lines separate items.
+export function parseListItems(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,;\n]/)) {
+    const item = part.trim();
+    const key = item.toLowerCase();
+    if (!item || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+// Used for the optional allergies and existing-conditions boxes.
+export function listItemsError(raw: string, label: string): string | null {
+  const items = parseListItems(raw);
+  if (items.length > MAX_LIST_ITEMS) return `List at most ${MAX_LIST_ITEMS} ${label}; add the rest from the patient's record`;
+  if (items.some((i) => i.length > MAX_LIST_ITEM_LENGTH)) return `Each of the ${label} must be ${MAX_LIST_ITEM_LENGTH} characters or fewer`;
+  return null;
+}

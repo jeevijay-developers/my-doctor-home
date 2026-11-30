@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2 } from "lucide-react";
-import UpgradeCheckoutDialog from "@/components/admin/UpgradeCheckoutDialog";
-import { Button } from "@/components/ui/button";
+import PlanEndedWall from "@/components/admin/PlanEndedWall";
 import { TrialStatusProvider, computeTrialAccess, graceEndsAtFrom, type TrialAccessLevel } from "@/contexts/TrialStatusContext";
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -108,46 +107,30 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
   if (accessLevel === "blocked") {
     const logOut = () => supabase.auth.signOut().then(() => window.location.assign("/"));
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-secondary p-6">
-        <div className="max-w-md text-center bg-card border rounded-2xl p-8 shadow-lg">
-          {blockReason === "cancelled" ? (
-            <>
-              <h1 className="font-heading font-bold text-2xl text-primary mb-2">Account suspended</h1>
-              <p className="text-muted-foreground">Your Doctylia account is currently suspended. Reactivate a plan below to regain access.</p>
-              <div className="flex flex-col sm:flex-row gap-2 mt-4">
-                <UpgradeCheckoutDialog targetTier="pro" trigger={<Button variant="outline" className="w-full">Reactivate Pro</Button>} />
-                <UpgradeCheckoutDialog targetTier="premium" trigger={<Button className="w-full bg-royal hover:bg-royal/90">Reactivate Premium</Button>} />
-              </div>
-            </>
-          ) : blockReason === "inactive" ? (
-            <>
-              <h1 className="font-heading font-bold text-2xl text-primary mb-2">Access unavailable</h1>
-              <p className="text-muted-foreground">This login no longer has access to a clinic. Please contact your clinic administrator.</p>
-            </>
-          ) : isStaff ? (
-            <>
-              <h1 className="font-heading font-bold text-2xl text-primary mb-2">Access unavailable</h1>
-              <p className="text-muted-foreground">Your clinic's Doctylia plan needs to be renewed. Please contact your administrator to restore access.</p>
-            </>
-          ) : (
-            <>
-              <h1 className="font-heading font-bold text-2xl text-primary mb-2">{blockReason === "plan" ? "Your plan has expired" : "Your trial has ended"}</h1>
-              <p className="text-muted-foreground">
-                {blockReason === "plan" ? "Renew your plan" : "Upgrade to a paid plan"} to get back into your dashboard — your data is safe and waiting for you.
-              </p>
-              {/* Embedded directly rather than a link to /admin/billing —
-                  that route is behind this same ProtectedRoute, so a blocked
-                  doctor would just hit this wall again. */}
-              <div className="flex flex-col sm:flex-row gap-2 mt-4">
-                <UpgradeCheckoutDialog targetTier="pro" trigger={<Button variant="outline" className="w-full">Reactivate Pro</Button>} />
-                <UpgradeCheckoutDialog targetTier="premium" trigger={<Button className="w-full bg-royal hover:bg-royal/90">Reactivate Premium</Button>} />
-              </div>
-            </>
-          )}
-          <button onClick={logOut} className="mt-4 text-royal text-sm hover:underline block mx-auto">Log out</button>
+    // Not an owner-facing plan wall: staff and orphaned logins can not pay for the clinic.
+    if (blockReason === "inactive" || (isStaff && blockReason !== "cancelled")) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-secondary p-6">
+          <div className="max-w-md text-center bg-card border rounded-2xl p-8 shadow-lg">
+            <h1 className="font-heading font-bold text-2xl text-primary mb-2">Access unavailable</h1>
+            <p className="text-muted-foreground">
+              {blockReason === "inactive"
+                ? "This login no longer has access to a clinic. Please contact your clinic administrator."
+                : "Your clinic's Doctylia plan needs to be renewed. Please contact your administrator to restore access."}
+            </p>
+            <button onClick={logOut} className="mt-4 text-royal text-sm hover:underline block mx-auto">Log out</button>
+          </div>
         </div>
-      </div>
+      );
+    }
+    // Embedded directly rather than a link to /admin/billing: that route is behind this same
+    // ProtectedRoute, so a blocked doctor would just hit this wall again.
+    return (
+      <PlanEndedWall
+        reason={blockReason === "cancelled" ? "cancelled" : blockReason === "plan" ? "plan" : "trial"}
+        endedOn={blockReason === "plan" ? planEnd : trialEnd}
+        onLogOut={logOut}
+      />
     );
   }
 

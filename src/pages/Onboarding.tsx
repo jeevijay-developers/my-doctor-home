@@ -10,22 +10,22 @@ import { AmountInput } from "@/components/ui/amount-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import SpecializationSelect from "@/components/shared/SpecializationSelect";
+import QualificationInput from "@/components/shared/QualificationInput";
+import { lookupPincode, isValidPincode } from "@/lib/pincode";
+import { normalizeIndianPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { ArrowRight, ArrowLeft, Loader2, CheckCircle, Stethoscope, Building, Sparkles, Globe, Phone, MapPin, GraduationCap } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
 
-const specializations = [
-  "General Physician", "Cardiologist", "Dermatologist", "Pediatrician", "Orthopedic",
-  "Gynecologist", "ENT Specialist", "Ophthalmologist", "Neurologist", "Psychiatrist",
-  "Dentist", "Urologist", "Pulmonologist", "Gastroenterologist", "Oncologist",
-  "Endocrinologist", "Nephrologist", "Rheumatologist", "Surgeon", "Other",
-];
 
 // Strips the dial code (longest match wins, e.g. "+1" vs "+91") from an
 // E.164 phone like "+919876543210" so it fits the local-number-only field
 // next to CountryCodeSelect, which already shows the "+91" part.
-const stripDialCode = (e164: string) => {
+// Supabase stores auth phones without the "+" ("919876543210"), so add it back first.
+const stripDialCode = (phone: string) => {
+  const e164 = phone.startsWith("+") ? phone : `+${phone}`;
   const match = [...COUNTRY_CODES].sort((a, b) => b.dial.length - a.dial.length).find((c) => e164.startsWith(c.dial));
   return match ? e164.slice(match.dial.length) : e164.replace(/^\+/, "");
 };
@@ -43,7 +43,7 @@ const Onboarding = () => {
   const [savedSlug, setSavedSlug] = useState<string>("");
   const [form, setForm] = useState({
     full_name: "", specialization: "", specialization_other: "", qualifications: "", experience_years: "",
-    clinic_name: "", state: "", city: "", address: "", phone: "", bio: "", consultation_fee: "",
+    clinic_name: "", state: "", city: "", pincode: "", address: "", phone: "", bio: "", consultation_fee: "",
   });
   const navigate = useNavigate();
 
@@ -83,6 +83,21 @@ const Onboarding = () => {
 
   const update = (key: string, val: string) => setForm((f) => ({ ...f, [key]: val }));
 
+  const updatePincode = (raw: string) => {
+    const pincode = raw.replace(/\D/g, "").slice(0, 6);
+    const found = isValidPincode(pincode) ? lookupPincode(pincode) : null;
+    setForm((f) => ({
+      ...f,
+      pincode,
+      ...(found ? { state: found.state, city: found.city ?? (f.state === found.state ? f.city : "") } : {}),
+    }));
+  };
+
+  const updatePhone = (raw: string) => {
+    const digits = raw.replace(/\D/g, "");
+    update("phone", digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : raw);
+  };
+
   const validateStep1 = () => {
     if (!form.full_name.trim()) return toast.error("Please enter your full name");
     if (!form.specialization) return toast.error("Please select your specialization");
@@ -100,8 +115,9 @@ const Onboarding = () => {
     if (!form.state) return toast.error("Please select your state");
     if (!form.city) return toast.error("Please select your city");
     if (!form.phone.trim()) return toast.error("Please enter your phone number");
-    const digits = form.phone.replace(/[^\d]/g, "").replace(/^91/, "").replace(/^0/, "");
+    const digits = normalizeIndianPhone(form.phone);
     if (!/^[6-9]\d{9}$/.test(digits)) return toast.error("Enter a valid 10-digit Indian mobile number (starting with 6/7/8/9)");
+    if (form.pincode && !isValidPincode(form.pincode)) return toast.error("Enter a valid 6-digit pincode");
     if (!form.address.trim()) return toast.error("Please enter your full address");
     setStep(3);
   };
@@ -128,7 +144,8 @@ const Onboarding = () => {
         full_name: form.full_name, specialization: form.specialization === "Other" ? (form.specialization_other.trim() || "Other") : form.specialization,
         qualifications: form.qualifications, experience_years: parseInt(form.experience_years) || 0,
         clinic_name: form.clinic_name, city: form.city, address: form.address,
-        phone: form.phone, slug, onboarding_completed: true,
+        phone: normalizeIndianPhone(form.phone) || form.phone, slug, onboarding_completed: true,
+        ...(isValidPincode(form.pincode) ? { pincode: form.pincode } : {}),
         consultation_fee: parseInt(form.consultation_fee) || 0,
         bio: form.bio.trim().slice(0, 2000) || null,
       }).eq("id", user.id);
@@ -243,12 +260,7 @@ const Onboarding = () => {
                     </div>
                     <div className="space-y-2">
                       <Label>Specialization <span className="text-destructive">*</span></Label>
-                      <Select value={form.specialization} onValueChange={(v) => update("specialization", v)}>
-                        <SelectTrigger className="h-11"><SelectValue placeholder="Select specialization" /></SelectTrigger>
-                        <SelectContent>
-                          {specializations.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                      <SpecializationSelect value={form.specialization} onValueChange={(v) => update("specialization", v)} className="h-11" />
                     </div>
                     {form.specialization === "Other" && (
                       <div className="space-y-2">
@@ -258,7 +270,7 @@ const Onboarding = () => {
                     )}
                     <div className="space-y-2">
                       <Label className="flex items-center gap-1.5"><GraduationCap className="h-3.5 w-3.5" /> Qualifications <span className="text-destructive">*</span></Label>
-                      <Input value={form.qualifications} onChange={(e) => update("qualifications", e.target.value)} placeholder="MBBS, MD (Cardiology)" className="h-11" />
+                      <QualificationInput value={form.qualifications} onChange={(v) => update("qualifications", v)} placeholder="MBBS, MD (Cardiology)" className="h-11" />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                       <div className="space-y-2">
@@ -294,6 +306,11 @@ const Onboarding = () => {
                       <Label className="flex items-center gap-1.5"><Building className="h-3.5 w-3.5" /> Clinic / Hospital Name <span className="text-destructive">*</span></Label>
                       <Input value={form.clinic_name} onChange={(e) => update("clinic_name", e.target.value)} placeholder="Sharma Heart Care" className="h-11" />
                     </div>
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" /> Pincode</Label>
+                      <DigitsInput maxLength={6} value={form.pincode} onChange={(e) => updatePincode(e.target.value)} placeholder="6-digit pincode" className="h-11" />
+                      <p className="text-xs text-muted-foreground">We fill in your state and city from the pincode. You can change them.</p>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                       <div className="space-y-2">
                         <Label className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" /> State <span className="text-destructive">*</span></Label>
@@ -310,7 +327,7 @@ const Onboarding = () => {
                           <CountryCodeSelect />
                           <FormattedPhoneInput
                             value={form.phone}
-                            onChange={(e) => update("phone", e.target.value)}
+                            onChange={(e) => updatePhone(e.target.value)}
                             placeholder="98765 43210"
                             className="h-full border-0 rounded-none focus-visible:ring-0"
                           />

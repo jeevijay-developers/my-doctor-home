@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePlanAccess } from "@/hooks/usePlanAccess";
@@ -17,7 +17,7 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import UpgradeCheckoutDialog from "./UpgradeCheckoutDialog";
 import StatCard, { type StatTone } from "./StatCard";
@@ -29,6 +29,18 @@ import DoctorProfilesNudge from "./DoctorProfilesNudge";
 import { clinicToday } from "@/lib/queue";
 import { summarizePlan } from "@/lib/planSummary";
 import { permissionForPath, type PermissionKey } from "@/lib/staffPermissions";
+
+// recharts is heavy and sits below the fold: it loads as its own chunk after the first paint.
+const RevenueChart = lazy(() => import("./RevenueChart"));
+
+type DashboardStats = { appointments: number; patients: number; revenue: number; todayCount: number; pendingTodayCount: number; reviewCount: number; avgRating: number };
+type DashboardData = { stats: DashboardStats; today: { id: string; patient_name: string | null; service_name: string | null; appointment_type: string | null; time_slot: string | null; status: string }[]; monthlyRevenue: number; series: { day: string; value: number }[] };
+const EMPTY_STATS: DashboardStats = { appointments: 0, patients: 0, revenue: 0, todayCount: 0, pendingTodayCount: 0, reviewCount: 0, avgRating: 0 };
+// A burst of realtime changes (an import, a morning of check-ins) reloads once, not once per row.
+const RELOAD_DEBOUNCE_MS = 1500;
+// Last numbers per clinic/scope: coming back to the dashboard paints them at once and refreshes quietly.
+const dashboardCache = new Map<string, DashboardData>();
+export const clearDashboardCache = () => dashboardCache.clear();
 
 // `needs` is what the login must be allowed to DO for the tip to be actionable (on top of being able to
 // open the page, which comes from the route's own permission). A tip nobody here can act on is not shown.
@@ -53,21 +65,28 @@ const DashboardHome = () => {
   const ownName = isDoctorLogin ? (staffName || byId(myPractitionerId)?.display_name || null) : null;
   const canSeeRevenue = can("billing.view");
   const { nearCap, appointmentsUsed, appointmentsCap } = usePlanAccess();
-  const [stats, setStats] = useState({ appointments: 0, patients: 0, revenue: 0, todayCount: 0, pendingTodayCount: 0, weekRevenue: 0, lastWeekAppts: 0, reviewCount: 0, avgRating: 0 });
-  const [todayAppointments, setTodayAppointments] = useState<any[]>([]);
+  const cacheKey = profile ? `${profile.id}|${ownOnly ? myPractitionerId : ""}|${canSeeRevenue ? "r" : ""}` : null;
+  // Coming back to the dashboard shows the last numbers at once and refreshes them quietly.
+  const cached = cacheKey ? dashboardCache.get(cacheKey) : undefined;
+  const [data, setData] = useState<DashboardData | undefined>(cached);
+  const [loadedKey, setLoadedKey] = useState<string | null>(cached ? cacheKey : null);
   const [tipIndex, setTipIndex] = useState(0);
-  const [monthlyRevenue, setMonthlyRevenue] = useState(0);
-  const [revenueSeries, setRevenueSeries] = useState<{ day: string; value: number }[]>([]);
   const [urgentBannerDismissed, setUrgentBannerDismissed] = useState(false);
+  const loaded = !!data && loadedKey === cacheKey;
+  const stats = data?.stats ?? EMPTY_STATS;
+  const todayAppointments = data?.today ?? [];
+  const monthlyRevenue = data?.monthlyRevenue ?? 0;
+  const revenueSeries = data?.series ?? [];
 
   const loadDashboard = () => {
-    if (!profile) return;
+    if (!profile || !cacheKey) return;
     const id = profile.id;
+    const key = cacheKey;
     const today = clinicToday();
-    const weekAgo = format(new Date(Date.now() - 7 * 86400000), "yyyy-MM-dd");
-    const twoWeeksAgo = format(new Date(Date.now() - 14 * 86400000), "yyyy-MM-dd");
     const thirtyDaysAgoDate = subDays(new Date(), 29);
     const thirtyDaysAgo = format(thirtyDaysAgoDate, "yyyy-MM-dd");
+    // The instant the database used for `created_at >= '<date>T00:00:00'` (session time zone is UTC).
+    const monthStartMs = Date.parse(`${thirtyDaysAgo}T00:00:00Z`);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const mine = (q: any) => (ownOnly && myPractitionerId ? q.eq("practitioner_id", myPractitionerId) : q);
@@ -81,20 +100,18 @@ const DashboardHome = () => {
             .or("auto_created.eq.false,total_visits.gt.0").contains("practitioner_ids", [myPractitionerId])
         : supabase.from("patients").select("id", { count: "exact", head: true }).eq("doctor_id", id)
             .or("auto_created.eq.false,total_visits.gt.0")),
-      // Revenue is now sourced from the persisted invoices table so it survives
-      // appointment / patient deletions.
-      canSeeRevenue ? (supabase.from("invoices" as any) as any).select("amount").eq("doctor_id", id) : Promise.resolve({ data: [] }),
-      mine(supabase.from("appointments").select("*").eq("doctor_id", id).eq("date", today)).order("time_slot"),
-      canSeeRevenue ? (supabase.from("invoices" as any) as any).select("amount").eq("doctor_id", id).gte("created_at", `${weekAgo}T00:00:00`) : Promise.resolve({ data: [] }),
-      mine(supabase.from("appointments").select("id", { count: "exact", head: true }).eq("doctor_id", id).gte("date", twoWeeksAgo).lt("date", weekAgo)),
-      canSeeRevenue ? (supabase.from("invoices" as any) as any).select("amount, created_at").eq("doctor_id", id).gte("created_at", `${thirtyDaysAgo}T00:00:00`) : Promise.resolve({ data: [] }),
+      // Revenue is sourced from the persisted invoices table so it survives appointment / patient
+      // deletions. One query serves both the all-time total and the 30-day chart.
+      canSeeRevenue ? (supabase.from("invoices" as any) as any).select("amount, created_at").eq("doctor_id", id) : Promise.resolve({ data: [] }),
+      // Only the columns the schedule shows.
+      mine(supabase.from("appointments").select("id, patient_name, service_name, appointment_type, time_slot, status").eq("doctor_id", id).eq("date", today)).order("time_slot"),
       // Overall review stats — every review regardless of visibility, same
       // as ReviewsManagePage's own average, so the two numbers always match.
       // A doctor login sees the reviews written for them (reviews for the clinic as a whole stay with the owner).
       mine(supabase.from("reviews").select("rating").eq("doctor_id", id)),
-    ]).then(([apptRes, patRes, revRes, todayRes, weekRevRes, lastWeekRes, monthRevRes, reviewsRes]) => {
-      const revenue = (revRes.data || []).reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
-      const weekRevenue = (weekRevRes.data || []).reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
+    ]).then(([apptRes, patRes, revRes, todayRes, reviewsRes]) => {
+      const invoiceRows: any[] = revRes.data || [];
+      const revenue = invoiceRows.reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
       const todayData = todayRes.data || [];
       // Today's Schedule only shows what's still outstanding — not yet
       // completed, cancelled, or a no-show — so a doctor scanning it sees
@@ -102,18 +119,6 @@ const DashboardHome = () => {
       const pendingToday = todayData.filter((a: any) => a.status === "pending" || a.status === "confirmed");
       const reviewRows = reviewsRes.data || [];
       const avgRating = reviewRows.length > 0 ? reviewRows.reduce((s: number, r: any) => s + Number(r.rating || 0), 0) / reviewRows.length : 0;
-      setStats({
-        appointments: apptRes.count || 0,
-        patients: patRes.count || 0,
-        revenue,
-        todayCount: todayData.length,
-        pendingTodayCount: pendingToday.length,
-        weekRevenue,
-        lastWeekAppts: lastWeekRes.count || 0,
-        reviewCount: reviewRows.length,
-        avgRating,
-      });
-      setTodayAppointments(pendingToday.slice(0, 6));
 
       // Build a 30-day daily revenue series for the Monthly Revenue chart
       const buckets = new Map<string, number>();
@@ -121,32 +126,65 @@ const DashboardHome = () => {
         buckets.set(format(subDays(new Date(), i), "yyyy-MM-dd"), 0);
       }
       let monthTotal = 0;
-      (monthRevRes.data || []).forEach((r: any) => {
-        const key = format(new Date(r.created_at), "yyyy-MM-dd");
+      invoiceRows.forEach((r: any) => {
+        if (!(new Date(r.created_at).getTime() >= monthStartMs)) return;
+        const k = format(new Date(r.created_at), "yyyy-MM-dd");
         const amt = Number(r.amount) || 0;
-        if (buckets.has(key)) buckets.set(key, (buckets.get(key) || 0) + amt);
+        if (buckets.has(k)) buckets.set(k, (buckets.get(k) || 0) + amt);
         monthTotal += amt;
       });
-      setMonthlyRevenue(monthTotal);
-      setRevenueSeries(Array.from(buckets.entries()).map(([day, value]) => ({ day: format(new Date(day), "MMM d"), value })));
+      const next: DashboardData = {
+        stats: {
+          appointments: apptRes.count || 0,
+          patients: patRes.count || 0,
+          revenue,
+          todayCount: todayData.length,
+          pendingTodayCount: pendingToday.length,
+          reviewCount: reviewRows.length,
+          avgRating,
+        },
+        today: pendingToday.slice(0, 6),
+        monthlyRevenue: monthTotal,
+        series: Array.from(buckets.entries()).map(([day, value]) => ({ day: format(new Date(day), "MMM d"), value })),
+      };
+      dashboardCache.set(key, next);
+      // Only paint the answer if it is still for the scope on screen.
+      if (key === latestKey.current) { setData(next); setLoadedKey(key); }
     });
   };
+  // The latest loader/scope in refs so the debounced realtime handler never runs a stale closure.
+  const loadRef = useRef<() => void>(() => {});
+  const latestKey = useRef<string | null>(cacheKey);
+  loadRef.current = loadDashboard;
+  latestKey.current = cacheKey;
 
-  useEffect(() => { loadDashboard(); // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, ownOnly, myPractitionerId]);
+  // First load, and a switch of clinic / doctor scope: show that scope's cached numbers (or skeletons) at once.
+  useEffect(() => {
+    const c = cacheKey ? dashboardCache.get(cacheKey) : undefined;
+    setData(c);
+    setLoadedKey(c ? cacheKey : null);
+    loadDashboard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey]);
 
-  // Realtime: refresh dashboard when appointments/patients/invoices change
+  // Realtime: refresh dashboard when appointments/patients/invoices change. A burst of changes
+  // triggers ONE reload, not one per row.
   useEffect(() => {
     if (!profile) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reload = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => loadRef.current(), RELOAD_DEBOUNCE_MS);
+    };
     const channel = supabase.channel(`dash-${profile.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "appointments", filter: `doctor_id=eq.${profile.id}` }, () => loadDashboard())
-      .on("postgres_changes", { event: "*", schema: "public", table: "patients", filter: `doctor_id=eq.${profile.id}` }, () => loadDashboard())
-      .on("postgres_changes", { event: "*", schema: "public", table: "invoices", filter: `doctor_id=eq.${profile.id}` }, () => loadDashboard())
-      .on("postgres_changes", { event: "*", schema: "public", table: "reviews", filter: `doctor_id=eq.${profile.id}` }, () => loadDashboard())
+      .on("postgres_changes", { event: "*", schema: "public", table: "appointments", filter: `doctor_id=eq.${profile.id}` }, reload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "patients", filter: `doctor_id=eq.${profile.id}` }, reload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "invoices", filter: `doctor_id=eq.${profile.id}` }, reload)
+      .on("postgres_changes", { event: "*", schema: "public", table: "reviews", filter: `doctor_id=eq.${profile.id}` }, reload)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(channel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile]);
+  }, [profile?.id]);
 
   // Only tips this login can act on: it must be allowed to open the page the button goes to, and to do
   // the thing the tip suggests (a doctor login has neither website nor blog access, so never sees those).
@@ -279,7 +317,7 @@ const DashboardHome = () => {
 
       {/* Stats Grid */}
       <div className={`grid grid-cols-2 gap-3 shrink-0 ${statCards.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-        {statCards.map((s) => <StatCard key={s.label} {...s} />)}
+        {statCards.map((s) => <StatCard key={s.label} {...s} loading={!loaded} />)}
       </div>
 
       {/* A doctor login without billing access sees only their own totals, if the owner switched it on. */}
@@ -326,7 +364,17 @@ const DashboardHome = () => {
             </div>
           </CardHeader>
           <CardContent className="flex-1 lg:min-h-0 lg:overflow-y-auto">
-            {todayAppointments.length === 0 ? (
+            {!loaded ? (
+              <div className="space-y-4" aria-busy="true" aria-label="Loading today's schedule">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex items-center gap-3 p-3">
+                    <Skeleton className="h-9 w-9 rounded-full shrink-0" />
+                    <div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-1/2" /><Skeleton className="h-3 w-1/3" /></div>
+                    <Skeleton className="h-4 w-12" />
+                  </div>
+                ))}
+              </div>
+            ) : todayAppointments.length === 0 ? (
               <div className="text-center py-10">
                 <div className="w-16 h-16 rounded-2xl bg-royal/5 flex items-center justify-center mx-auto mb-3">
                   <CalendarCheck className="h-8 w-8 text-primary/40" aria-hidden="true" />
@@ -389,34 +437,11 @@ const DashboardHome = () => {
             </CardHeader>
             <CardContent className="pt-0 pb-3 flex flex-col lg:flex-1 lg:min-h-0">
               <div className="w-full h-[220px] lg:h-auto lg:flex-1 lg:min-h-[120px]" role="img" aria-label={`Daily revenue for the last 30 days, total ₹${monthlyRevenue.toLocaleString("en-IN")}`}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={revenueSeries} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                    <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical={false} />
-                    {/* `stroke` only colors the axis line; tick text needs an explicit fill (default #666 fails on dark cards) */}
-                    <XAxis dataKey="day" fontSize={12} tick={{ fill: "hsl(var(--muted-foreground))" }} interval="preserveStartEnd" tickLine={false} axisLine={false} />
-                    <YAxis fontSize={12} tick={{ fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} allowDecimals={false} />
-                    <Tooltip
-                      formatter={(v: any) => [`₹${Number(v).toLocaleString("en-IN")}`, "Revenue"]}
-                      contentStyle={{
-                        fontSize: 12,
-                        borderRadius: 10,
-                        background: "hsl(var(--popover))",
-                        color: "hsl(var(--popover-foreground))",
-                        border: "1px solid hsl(var(--border))",
-                        boxShadow: "var(--shadow-md)",
-                      }}
-                    />
-                    {/* Primary royal reads against both themes; teal (the old stroke) is ~1.9:1 on white */}
-                    <Line
-                      type="monotone"
-                      dataKey="value"
-                      stroke="hsl(var(--primary))"
-                      strokeWidth={2.5}
-                      dot={false}
-                      activeDot={{ r: 5, strokeWidth: 2, stroke: "hsl(var(--card))" }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
+                {loaded ? (
+                  <Suspense fallback={<Skeleton className="h-full w-full rounded-lg" />}>
+                    <RevenueChart data={revenueSeries} />
+                  </Suspense>
+                ) : <Skeleton className="h-full w-full rounded-lg" />}
               </div>
             </CardContent>
           </Card>

@@ -99,6 +99,7 @@ describe("DoctorFormDialog", () => {
       fireEvent.change(screen.getByLabelText(/^experience/i), { target: { value: "6" } });
       // No specialization picked and no condition list yet; the draft still builds from the name.
       fireEvent.click(screen.getByRole("button", { name: /fill from my details/i }));
+      fireEvent.click(screen.getByRole("button", { name: /insert into my bio/i }));
       const box = screen.getByLabelText(/^bio/i) as HTMLTextAreaElement;
       expect(box.value).toContain("Dr. Meera Shah is a doctor in Talwandi, Kota with 6+ years of experience (BDS).");
       expect(box.value).toContain("Sunrise Clinic");

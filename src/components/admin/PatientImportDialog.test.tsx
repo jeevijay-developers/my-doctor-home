@@ -62,7 +62,10 @@ describe("PatientImportDialog", () => {
   it("asks for a file and tells the user which columns are needed", async () => {
     renderDialog();
     expect(await screen.findByText(/import patients from csv/i)).toBeInTheDocument();
-    expect(screen.getByText(/Name, Phone, Age and Gender/)).toBeInTheDocument();
+    expect(screen.getByText(/Required: Name, Phone, Age and Gender/)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: /how to import patients/i })).toBeInTheDocument();
+    expect(screen.getByText(/DD\/MM\/YYYY/)).toBeInTheDocument();
+    expect(screen.getByText(/Up to 1,000 patients and 2 MB per file/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /download template/i })).toBeInTheDocument();
   });
 
@@ -171,7 +174,7 @@ describe("PatientImportDialog", () => {
     it("tells a clinic on the wrong plan that import is a Pro and Premium feature, and offers no file picker", async () => {
       mock.current.rpcs.get_patient_import_access = () => ({ data: { eligible: false, reason: "plan" }, error: null });
       renderDialog();
-      expect(await screen.findByText(/available on the pro and premium plans/i)).toBeInTheDocument();
+      expect(await screen.findByText(/available during your free trial and on the pro and premium plans/i)).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /view plans/i })).toHaveAttribute("href", "/admin/settings?tab=subscription");
       expect(screen.queryByLabelText(/csv file/i)).not.toBeInTheDocument();
     });

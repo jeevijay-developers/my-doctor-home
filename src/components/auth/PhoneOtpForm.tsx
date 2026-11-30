@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { Loader2 } from "lucide-react";
@@ -33,6 +33,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
   const [otpError, setOtpError] = useState<string | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [agreedToPolicies, setAgreedToPolicies] = useState(false);
+  const inFlight = useRef(false);
 
   useEffect(() => {
     setAgreedToPolicies(false);
@@ -40,6 +41,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
   }, [mode]);
 
   const sendOtp = async () => {
+    if (inFlight.current) return;
     setPhoneError(null);
     setShowSignupLink(false);
 
@@ -48,6 +50,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
       return;
     }
 
+    inFlight.current = true;
     setLoading(true);
     try {
       const res = await otpService.sendOtp({
@@ -69,6 +72,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
     } catch (err) {
       toast.error((err as Error).message || "Something went wrong");
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
   };
@@ -80,12 +84,14 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
   }, [cooldownSeconds]);
 
   const verifyOtp = async () => {
+    if (inFlight.current) return;
     setOtpError(null);
     setShowSignupLink(false);
     if (!/^\d{6}$/.test(otp)) {
       setOtpError("Enter the 6-digit code.");
       return;
     }
+    inFlight.current = true;
     setLoading(true);
     try {
       const res = await otpService.verifyOtp({
@@ -107,8 +113,15 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
     } catch (err) {
       toast.error((err as Error).message || "Something went wrong");
     } finally {
+      inFlight.current = false;
       setLoading(false);
     }
+  };
+
+  const submitOnEnter = (action: () => void) => (e: KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    action();
   };
 
   const resend = () => {
@@ -137,6 +150,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
             value={otp}
             onChange={(value) => setOtp(value)}
             autoFocus
+            onKeyDown={submitOnEnter(verifyOtp)}
             containerClassName="justify-center"
           >
             <InputOTPGroup className="gap-2">
@@ -215,6 +229,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Dr. Rahul Sharma"
+            onKeyDown={submitOnEnter(sendOtp)}
             required
             className="h-11"
           />
@@ -229,6 +244,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="98765 4****"
+            onKeyDown={submitOnEnter(sendOtp)}
             required
             autoFocus
             className="h-full border-0 rounded-none focus-visible:ring-0"

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
-import { Globe, ExternalLink, Copy, Monitor, Smartphone, Tablet, Save, Plus, Trash2, GripVertical, Clock, Pin, EyeOff, Eye, UserCircle, AlertCircle } from "lucide-react";
+import { Globe, ExternalLink, Copy, Monitor, Smartphone, Tablet, Save, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, RotateCcw, Clock, Pin, EyeOff, Eye, UserCircle, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DigitsInput } from "@/components/ui/digits-input";
@@ -21,14 +21,16 @@ import { toast } from "@/hooks/use-toast";
 import { Star } from "lucide-react";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
-import { DEFAULT_QUICK_STATS, AVAILABLE_STAT_ICONS, QuickStatItem } from "@/lib/quickStats";
+import { DEFAULT_QUICK_STATS, AVAILABLE_STAT_ICONS, QuickStatItem, MAX_QUICK_STATS, QUICK_STAT_LABEL_MAX, QUICK_STAT_VALUE_MAX, quickStatVisibility } from "@/lib/quickStats";
 import { buildDoctorMeta } from "@/lib/seo/doctorSeo";
 import { SLOT_DURATION_OPTIONS, DEFAULT_SLOT_DURATION_MINUTES } from "@/lib/timeSlots";
-import { PREVIEW_SETTINGS_MESSAGE, withoutPlatformDefaults } from "@/lib/doctorSite/heroSettings";
+import { PREVIEW_SETTINGS_MESSAGE, withoutPlatformDefaults, automaticHeroText, prefillHeroText, stripAutomaticHeroText, type AutomaticHeroText } from "@/lib/doctorSite/heroSettings";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { clinicDisplayUrl } from "@/lib/clinicSlug";
+import { GALLERY_ACCEPT, GALLERY_MAX_PHOTOS, planGalleryUpload } from "@/lib/galleryUpload";
+import QuickHoursTools from "@/components/admin/QuickHoursTools";
 import SeoSnippetEditor from "@/components/admin/SeoSnippetEditor";
-import { ClinicSiteItems, TeamBanner } from "@/components/admin/ClinicSiteSections";
+import { ClinicSiteItems, TeamBanner, PhotoField, type UploadState } from "@/components/admin/ClinicSiteSections";
 
 // `offeredBy` (multi-doctor clinics only): the doctors this service is limited to; [] = every doctor,
 // undefined = not loaded (never written back).
@@ -37,6 +39,7 @@ type Service = { id?: string; name: string; description: string; price: number; 
 type WorkingHour = { id?: string; day_of_week: number; is_open: boolean; start_time: string | null; end_time: string | null; start_time_2: string | null; end_time_2: string | null };
 type Review = { id: string; patient_name: string; rating: number; review_text: string | null; is_visible: boolean; is_pinned: boolean; created_at: string; practitioner_id?: string | null };
 type WebSettings = Record<string, any>;
+const HERO_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 const drName = (name: string) => `Dr. ${name.replace(/^dr\.?\s+/i, "")}`;
 const idsKey = (ids: string[]) => [...ids].sort().join(",");
@@ -84,14 +87,24 @@ const MyWebsite = () => {
   const [workingHours, setWorkingHours] = useState<WorkingHour[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "tablet" | "mobile">("desktop");
+  const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   const [saving, setSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
   const previewRef = useRef<HTMLIFrameElement>(null);
+  // The hero boxes show the site's automatic text; `prefilledRef` is what was filled in at load, `autoHeroRef` what the site shows now.
+  const prefilledRef = useRef<AutomaticHeroText | null>(null);
+  const autoHeroRef = useRef<AutomaticHeroText | null>(null);
+  const withoutAutomaticHero = <T extends Record<string, unknown>>(s: T): T => {
+    let out = s;
+    if (prefilledRef.current) out = stripAutomaticHeroText(out, prefilledRef.current);
+    if (autoHeroRef.current) out = stripAutomaticHeroText(out, autoHeroRef.current);
+    return out;
+  };
   const sendPreview = useCallback(() => {
     const frame = previewRef.current?.contentWindow;
     if (!frame || !profile?.slug) return;
-    frame.postMessage({ type: PREVIEW_SETTINGS_MESSAGE, slug: profile.slug, settings }, window.location.origin);
+    frame.postMessage({ type: PREVIEW_SETTINGS_MESSAGE, slug: profile.slug, settings: withoutAutomaticHero(settings) }, window.location.origin);
   }, [settings, profile?.slug]);
   // Debounced so typing stays smooth; the preview updates a moment after each keystroke.
   useEffect(() => {
@@ -140,12 +153,15 @@ const MyWebsite = () => {
       // Blank SEO fields stay blank ("Automatic"): pre-filling them used to save the generated text back
       // as if the doctor had written it, which then overrode better automatic text. The automatic text is
       // shown as a placeholder and in the preview instead (see autoSeo below).
-      setSettings(withoutPlatformDefaults({
+      // The hero boxes show the text the site uses now; it is turned back into "automatic" on save and in the preview.
+      const auto = automaticHeroText(profile, ((reviewsRes.data || []) as Review[]).filter((r) => r.is_visible));
+      prefilledRef.current = auto;
+      setSettings(prefillHeroText(withoutPlatformDefaults({
         ...settingsRes.data,
         seo_title: settingsRes.data.seo_title?.trim() ? settingsRes.data.seo_title : "",
         seo_description: settingsRes.data.seo_description?.trim() ? settingsRes.data.seo_description : "",
         quick_stats: parsedStats || DEFAULT_QUICK_STATS,
-      }));
+      }), auto));
     }
     const mapping = mappingRes && !mappingRes.error ? offeredMap((mappingRes.data || []) as any[]) : null;
     if (mapping) { mappingsLoadedRef.current = true; recordSaved(mapping); }
@@ -245,7 +261,7 @@ const MyWebsite = () => {
       return;
     }
 
-    const { id: _id, doctor_id: _did, created_at: _ca, updated_at: _ua, quick_stats, ...settingsData } = settings;
+    const { id: _id, doctor_id: _did, created_at: _ca, updated_at: _ua, quick_stats, ...settingsData } = withoutAutomaticHero(settings);
     if (isMulti) {
       // Blank team-site text is stored as NULL (never an empty string), so the site falls back to its automatic text.
       for (const k of ["clinic_about", "doctors_title", "doctors_subtitle"]) {
@@ -325,6 +341,15 @@ const MyWebsite = () => {
   };
 
   const updateSetting = (key: string, value: any) => setSettings((prev) => ({ ...prev, [key]: value }));
+  const autoHero = automaticHeroText(profile, reviews.filter((r) => r.is_visible));
+  autoHeroRef.current = autoHero;
+  const heroDiffersFromAutomatic = (Object.keys(autoHero) as (keyof AutomaticHeroText)[]).some(
+    (k) => k in settings && String(settings[k] ?? "").trim().toLowerCase() !== autoHero[k].trim().toLowerCase(),
+  );
+  const resetHeroToAutomatic = () => setSettings((prev) => prefillHeroText({
+    ...prev, hero_headline_line1: "", hero_headline_line2: "", hero_description: "", hero_location_label: "", hero_hours_label: "",
+    hero_primary_button_label: "", hero_secondary_button_label: "", hero_directions_label: "", hero_stat_text: "",
+  }, autoHero));
   // Team clinics label the section switches (a screen reader otherwise hears an unnamed switch); single-doctor pages stay as they were.
   const teamLabel = (label: string) => (isMulti ? { "aria-label": label } : {});
 
@@ -359,18 +384,45 @@ const MyWebsite = () => {
     }
   };
 
-  const handleHeroPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !profile || !canEditWebsite) return;
-    const ext = file.name.split(".").pop();
-    const path = `${profile.id}/hero-photo.${ext}`;
-    const { error } = await supabase.storage.from("doctor-uploads").upload(path, file, { upsert: true });
-    if (error) { toast({ title: "Upload failed", description: error.message, variant: "destructive" }); return; }
-    const { data: { publicUrl } } = supabase.storage.from("doctor-uploads").getPublicUrl(path);
-    // upsert reuses the same path, so bust the cache or the browser keeps showing the old image.
-    updateSetting("hero_photo_url", `${publicUrl}?v=${Date.now()}`);
-    toast({ title: "Hero photo uploaded — click Save to publish it" });
+  const [heroUpload, setHeroUpload] = useState<UploadState>({ status: "idle" });
+  const heroUploadingRef = useRef(false);
+  const heroFileRef = useRef<File | null>(null);
+  const uploadHeroFile = async (file: File) => {
+    if (!profile || !canEditWebsite || heroUploadingRef.current) return;
+    if (!file.type.startsWith("image/")) { setHeroUpload({ status: "error", message: "Please choose an image file (JPG, PNG or WebP)." }); return; }
+    if (file.size > HERO_PHOTO_MAX_BYTES) { setHeroUpload({ status: "error", message: "That photo is over 5 MB. Please choose a smaller one." }); return; }
+    heroFileRef.current = file;
+    heroUploadingRef.current = true;
+    setHeroUpload({ status: "uploading" });
+    try {
+      const ext = file.name.split(".").pop();
+      const path = `${profile.id}/hero-photo.${ext}`;
+      const { error } = await supabase.storage.from("doctor-uploads").upload(path, file, { upsert: true });
+      if (error) { setHeroUpload({ status: "error", message: error.message || "Upload failed." }); toast({ title: "Upload failed", description: error.message, variant: "destructive" }); return; }
+      const { data: { publicUrl } } = supabase.storage.from("doctor-uploads").getPublicUrl(path);
+      // upsert reuses the same path, so bust the cache or the browser keeps showing the old image.
+      updateSetting("hero_photo_url", `${publicUrl}?v=${Date.now()}`);
+      heroFileRef.current = null;
+      setHeroUpload({ status: "done" });
+      toast({ title: "Hero photo uploaded — click Save to publish it" });
+    } catch (err) {
+      setHeroUpload({ status: "error", message: err instanceof Error && err.message ? err.message : "Upload failed." });
+    } finally {
+      heroUploadingRef.current = false;
+    }
   };
+  const handleHeroPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) void uploadHeroFile(file);
+  };
+  const retryHeroUpload = () => { if (heroFileRef.current) void uploadHeroFile(heroFileRef.current); };
+  useEffect(() => {
+    if (heroUpload.status !== "uploading") return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [heroUpload.status]);
 
   const handleAboutPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -412,10 +464,20 @@ const MyWebsite = () => {
   };
 
   const addStatItem = () => {
+    if (quickStatsList.length >= MAX_QUICK_STATS) return;
+    // Blank on purpose: a stat with no value stays hidden on the site, so a placeholder never shows as a claim.
     const updated = [
       ...quickStatsList,
-      { id: `custom_${Date.now()}`, label: "New Stat", value: "100+", icon: "Award", active: true },
+      { id: `custom_${Date.now()}`, label: "", value: "", icon: "Award", active: true },
     ];
+    updateSetting("quick_stats", updated);
+  };
+
+  const moveStatItem = (idx: number, dir: -1 | 1) => {
+    const to = idx + dir;
+    if (to < 0 || to >= quickStatsList.length) return;
+    const updated = [...quickStatsList];
+    [updated[idx], updated[to]] = [updated[to], updated[idx]];
     updateSetting("quick_stats", updated);
   };
 
@@ -455,39 +517,43 @@ const MyWebsite = () => {
   };
 
   return (
-    <div className="h-[calc(100vh-3.5rem)] flex flex-col">
+    <div className="flex min-w-0 flex-col lg:h-[calc(100vh-3.5rem)]">
       {/* Top Bar */}
-      <div className="flex items-center justify-between px-4 py-3 bg-card border-b border-border shrink-0">
-        <div className="flex items-center gap-3">
-          <Globe className="h-5 w-5 text-royal" />
-          <h1 className="font-heading font-semibold text-primary">My Website</h1>
+      <div className="sticky top-0 z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 sm:px-4 sm:py-3 lg:static">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <Globe className="h-5 w-5 shrink-0 text-royal" />
+          <h1 className="truncate font-heading font-semibold text-primary">My Website</h1>
           <span className="text-xs px-2 py-0.5 rounded-pill bg-success/10 text-success font-medium">Live</span>
         </div>
-        <div className="flex items-center gap-2">
-          <code className="text-xs bg-secondary px-2 py-1 rounded hidden sm:inline">{previewUrl}</code>
-          <Button size="sm" variant="ghost" onClick={copyUrl}><Copy className="h-3 w-3" /></Button>
-          <div className="flex border border-border rounded-lg">
-            <button onClick={() => setPreviewDevice("desktop")} className={`p-1.5 ${previewDevice === "desktop" ? "bg-secondary" : ""}`}><Monitor className="h-4 w-4" /></button>
-            <button onClick={() => setPreviewDevice("tablet")} className={`p-1.5 ${previewDevice === "tablet" ? "bg-secondary" : ""}`}><Tablet className="h-4 w-4" /></button>
-            <button onClick={() => setPreviewDevice("mobile")} className={`p-1.5 ${previewDevice === "mobile" ? "bg-secondary" : ""}`}><Smartphone className="h-4 w-4" /></button>
+        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+          <code className="text-xs bg-secondary px-2 py-1 rounded hidden xl:inline">{previewUrl}</code>
+          <Button size="sm" variant="ghost" onClick={copyUrl} aria-label="Copy website URL" className="h-11 w-11 p-0 lg:h-9 lg:w-9"><Copy className="h-3 w-3" /></Button>
+          <div className="hidden md:flex border border-border rounded-lg" role="group" aria-label="Preview width">
+            <button type="button" aria-label="Desktop preview" aria-pressed={previewDevice === "desktop"} onClick={() => setPreviewDevice("desktop")} className={`flex h-11 w-11 items-center justify-center lg:h-9 lg:w-9 ${previewDevice === "desktop" ? "bg-secondary" : ""}`}><Monitor className="h-4 w-4" /></button>
+            <button type="button" aria-label="Tablet preview" aria-pressed={previewDevice === "tablet"} onClick={() => setPreviewDevice("tablet")} className={`flex h-11 w-11 items-center justify-center lg:h-9 lg:w-9 ${previewDevice === "tablet" ? "bg-secondary" : ""}`}><Tablet className="h-4 w-4" /></button>
+            <button type="button" aria-label="Mobile preview" aria-pressed={previewDevice === "mobile"} onClick={() => setPreviewDevice("mobile")} className={`flex h-11 w-11 items-center justify-center lg:h-9 lg:w-9 ${previewDevice === "mobile" ? "bg-secondary" : ""}`}><Smartphone className="h-4 w-4" /></button>
           </div>
           {previewUrl && (
             <a href={previewUrl} target="_blank" rel="noopener noreferrer">
-              <Button size="sm" variant="ghost"><ExternalLink className="h-3 w-3 mr-1" /> View</Button>
+              <Button size="sm" variant="ghost" className="h-11 lg:h-9"><ExternalLink className="h-3 w-3 mr-1" /> View</Button>
             </a>
           )}
           {canEditWebsite && (
-            <Button size="sm" onClick={() => saveAll(false)} disabled={saving} className="bg-royal hover:bg-royal/90">
+            <Button size="sm" onClick={() => saveAll(false)} disabled={saving} className="h-11 bg-royal hover:bg-royal/90 lg:h-9">
               <Save className="h-3 w-3 mr-1" /> {saving ? "Saving..." : "Save"}
             </Button>
           )}
         </div>
+        <div className="grid w-full grid-cols-2 gap-1 rounded-lg bg-secondary p-1 lg:hidden" role="tablist" aria-label="Editor or preview">
+          <button type="button" role="tab" aria-selected={mobileView === "edit"} onClick={() => setMobileView("edit")} className={`h-11 rounded-md text-sm font-medium ${mobileView === "edit" ? "bg-card shadow-sm" : "text-muted-foreground"}`}>Edit</button>
+          <button type="button" role="tab" aria-selected={mobileView === "preview"} onClick={() => setMobileView("preview")} className={`h-11 rounded-md text-sm font-medium ${mobileView === "preview" ? "bg-card shadow-sm" : "text-muted-foreground"}`}>Preview</button>
+        </div>
       </div>
 
       {/* Split Panel */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex min-w-0 flex-1 lg:overflow-hidden">
         {/* Left Editor */}
-        <div className="w-full lg:w-[38%] overflow-y-auto border-r border-border bg-card p-4">
+        <div className={`${mobileView === "preview" ? "hidden lg:block" : "block"} w-full min-w-0 border-border bg-card p-3 sm:p-4 lg:w-[38%] lg:overflow-y-auto lg:border-r`}>
           {lastSaved && <p className="text-xs text-muted-foreground mb-3">Last saved: {lastSaved.toLocaleTimeString()}</p>}
 
           {isMulti && <TeamBanner />}
@@ -500,6 +566,8 @@ const MyWebsite = () => {
                 profile={profile as any}
                 doctors={activeList as any[]}
                 onHeroPhoto={handleHeroPhotoUpload}
+                heroUpload={heroUpload}
+                onHeroRetry={retryHeroUpload}
                 onAboutPhoto={handleAboutPhotoUpload}
               />
             ) : (
@@ -509,51 +577,26 @@ const MyWebsite = () => {
               <AccordionTrigger className="text-sm font-semibold text-primary">Hero Banner</AccordionTrigger>
               <AccordionContent className="space-y-4 pb-4">
                 <p className="text-xs text-muted-foreground">
-                  The first thing patients see. Changes show in the preview as you type; Save to publish them. Leave a field empty to use the automatic text shown in grey.
+                  The first thing patients see. Each box shows the text your website uses right now; change it to use your own wording. Text that matches the automatic wording is saved as automatic. Save to publish.
                 </p>
+                {canEditWebsite && (
+                  <Button type="button" size="sm" variant="outline" onClick={resetHeroToAutomatic} disabled={!heroDiffersFromAutomatic}>
+                    <RotateCcw className="h-3 w-3 mr-1" /> Reset to automatic
+                  </Button>
+                )}
 
-                <div>
-                  <Label className="text-xs">Hero Photo</Label>
-                  <div className="flex items-center gap-3 mt-1">
-                    <div className="w-14 h-14 rounded-lg bg-secondary border border-border/50 flex items-center justify-center overflow-hidden shrink-0">
-                      {settings.hero_photo_url ? (
-                        <img
-                          src={settings.hero_photo_url}
-                          alt="Hero"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <UserCircle className="h-6 w-6 text-muted-foreground" />
-                      )}
-                    </div>
-                    {canEditWebsite && (
-                      <div className="flex flex-col gap-1">
-                        <label className="text-xs font-medium text-royal hover:underline cursor-pointer">
-                          <input type="file" accept="image/*" className="hidden" onChange={handleHeroPhotoUpload} />
-                          {settings.hero_photo_url ? "Change Photo" : "Upload Photo"}
-                        </label>
-                        {settings.hero_photo_url && (
-                          <button
-                            type="button"
-                            className="text-xs text-muted-foreground hover:underline text-left"
-                            onClick={() => updateSetting("hero_photo_url", null)}
-                          >
-                            Remove Photo
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <p className="text-[10px] text-muted-foreground mt-1">
-                    Only used in the hero banner. Your Profile photo is not used here.
-                  </p>
-                </div>
+                <PhotoField
+                  label="Hero Photo" kind="photo" url={settings.hero_photo_url} alt="Hero" canEdit={canEditWebsite} fit="cover"
+                  onUpload={handleHeroPhotoUpload} onRetry={retryHeroUpload} upload={heroUpload}
+                  onRemove={() => { setHeroUpload({ status: "idle" }); updateSetting("hero_photo_url", null); }}
+                  note="Only used in the hero banner. Your Profile photo is not used here. JPG, PNG or WebP, up to 5 MB."
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
                     <Label className="text-xs">Headline — Line 1</Label>
                     <Input
-                      placeholder={profile?.full_name ? `Dr. ${profile.full_name}` : "Your name"}
+                      placeholder={autoHero.hero_headline_line1 || "Your name"}
                       value={settings.hero_headline_line1 ?? ""}
                       onChange={(e) => updateSetting("hero_headline_line1", e.target.value)}
                       disabled={!canEditWebsite}
@@ -569,12 +612,12 @@ const MyWebsite = () => {
                     />
                   </div>
                 </div>
-                <p className="-mt-2 text-[10px] text-muted-foreground">Empty: your name is the headline. Line 2 is shown in italics.</p>
+                <p className="-mt-2 text-[10px] text-muted-foreground">By default your name is the headline. Line 2 is shown in italics.</p>
 
                 <div>
                   <Label className="text-xs">Description</Label>
                   <Textarea
-                    placeholder={`${profile?.specialization ? `${profile.specialization}${profile?.city ? ` in ${profile.city}` : ""}. ` : ""}Book a clinic visit online in under a minute, no phone call needed.`}
+                    placeholder={autoHero.hero_description}
                     value={settings.hero_description ?? ""}
                     onChange={(e) => updateSetting("hero_description", e.target.value)}
                     rows={2}
@@ -586,7 +629,7 @@ const MyWebsite = () => {
                   <div>
                     <Label className="text-xs">Location Label</Label>
                     <Input
-                      placeholder="The clinic"
+                      placeholder={autoHero.hero_location_label}
                       value={settings.hero_location_label ?? ""}
                       onChange={(e) => updateSetting("hero_location_label", e.target.value)}
                       disabled={!canEditWebsite}
@@ -595,41 +638,42 @@ const MyWebsite = () => {
                   <div>
                     <Label className="text-xs">Hours Label</Label>
                     <Input
-                      placeholder="Today"
+                      placeholder={autoHero.hero_hours_label}
                       value={settings.hero_hours_label ?? ""}
                       onChange={(e) => updateSetting("hero_hours_label", e.target.value)}
                       disabled={!canEditWebsite}
                     />
                   </div>
                 </div>
+                <p className="-mt-2 text-[10px] text-muted-foreground">Shown beside your clinic address and today's hours, under the hero text.</p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <p className="sm:col-span-2 -mb-1 text-[10px] text-muted-foreground">Shown beside your clinic address and today's hours, under the hero text.</p>
                   <div>
-                    <Label className="text-xs">Primary Button Label</Label>
+                    <Label className="text-xs">Book Button Label</Label>
                     <Input
-                      placeholder="Book appointment"
+                      placeholder={autoHero.hero_primary_button_label}
                       value={settings.hero_primary_button_label ?? ""}
                       onChange={(e) => updateSetting("hero_primary_button_label", e.target.value)}
                       disabled={!canEditWebsite}
                     />
+                    <p className="text-[10px] text-muted-foreground mt-0.5">The button that opens booking, in the top bar, the bottom bar on phones and the footer.</p>
                   </div>
                   <div>
                     <Label className="text-xs">Call Button Label</Label>
                     <Input
-                      placeholder="Call <your number>"
+                      placeholder={autoHero.hero_secondary_button_label}
                       value={settings.hero_secondary_button_label ?? ""}
                       onChange={(e) => updateSetting("hero_secondary_button_label", e.target.value)}
                       disabled={!canEditWebsite}
                     />
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Only shown when a phone number is set in Profile.</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5">Your phone number is added after it in the hero. Only shown when a phone number is set in Profile.</p>
                   </div>
                 </div>
 
                 <div>
                   <Label className="text-xs">"Get Directions" Link Label</Label>
                   <Input
-                    placeholder="Get directions"
+                    placeholder={autoHero.hero_directions_label}
                     value={settings.hero_directions_label ?? ""}
                     onChange={(e) => updateSetting("hero_directions_label", e.target.value)}
                     disabled={!canEditWebsite}
@@ -648,7 +692,7 @@ const MyWebsite = () => {
                   {(settings.show_hero_stat_badge ?? true) && (
                     <>
                       <Input
-                        placeholder="Empty: shows your rating, or your years of experience"
+                        placeholder={autoHero.hero_stat_text || "Shows your rating, or your years of experience"}
                         value={settings.hero_stat_text ?? ""}
                         onChange={(e) => updateSetting("hero_stat_text", e.target.value)}
                         disabled={!canEditWebsite}
@@ -688,25 +732,35 @@ const MyWebsite = () => {
               </AccordionTrigger>
               <AccordionContent className="space-y-4 pb-4">
                 <p className="text-xs text-muted-foreground">
-                  Customize the stat cards displayed below your website hero banner.
+                  Up to {MAX_QUICK_STATS} highlights shown in the hero of your website, for example "Patients Treated 5,000+". A stat appears once it is switched on and has your own value; "Years Experience" comes from your Profile.
                 </p>
                 {quickStatsList.map((stat, i) => (
                   <div key={stat.id || i} className="p-3 rounded-lg bg-secondary space-y-3 border border-border/50">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <GripVertical className="h-4 w-4 text-muted-foreground" />
+                        {canEditWebsite && (
+                          <div className="flex flex-col">
+                            <button type="button" aria-label={`Move stat ${i + 1} up`} disabled={i === 0} onClick={() => moveStatItem(i, -1)} className="text-muted-foreground disabled:opacity-30">
+                              <ChevronUp className="h-3 w-3" />
+                            </button>
+                            <button type="button" aria-label={`Move stat ${i + 1} down`} disabled={i === quickStatsList.length - 1} onClick={() => moveStatItem(i, 1)} className="text-muted-foreground disabled:opacity-30">
+                              <ChevronDown className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )}
                         <span className="text-xs font-semibold text-primary">
                           Stat #{i + 1} {stat.id === "experience" && "(Experience)"}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
                         <Switch
+                          aria-label={`Show stat ${i + 1}`}
                           checked={stat.active !== false}
                           onCheckedChange={(v) => updateStatItem(i, "active", v)}
                           disabled={!canEditWebsite}
                         />
                         {canEditWebsite && (
-                          <button onClick={() => removeStatItem(i)} title="Remove stat">
+                          <button type="button" onClick={() => removeStatItem(i)} title="Remove stat" aria-label={`Remove stat ${i + 1}`}>
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </button>
                         )}
@@ -718,6 +772,7 @@ const MyWebsite = () => {
                         <Label className="text-xs">Label</Label>
                         <Input
                           placeholder="e.g. Patients Treated"
+                          maxLength={QUICK_STAT_LABEL_MAX}
                           value={stat.label}
                           onChange={(e) => updateStatItem(i, "label", e.target.value)}
                           disabled={!canEditWebsite}
@@ -731,6 +786,7 @@ const MyWebsite = () => {
                               ? `Default: ${profile?.experience_years || 0}+`
                               : "e.g. 5,000+"
                           }
+                          maxLength={QUICK_STAT_VALUE_MAX}
                           value={stat.value}
                           onChange={(e) => updateStatItem(i, "value", e.target.value)}
                           disabled={!canEditWebsite}
@@ -765,12 +821,19 @@ const MyWebsite = () => {
                         </SelectContent>
                       </Select>
                     </div>
+                    {(() => {
+                      const vis = quickStatVisibility(stat, { sectionOn: settings.show_quick_stats ?? true, experienceYears: profile?.experience_years });
+                      return (
+                        <p className={`text-[11px] ${vis.shown ? "text-success" : "text-muted-foreground"}`}>{vis.reason}</p>
+                      );
+                    })()}
                   </div>
                 ))}
 
                 {canEditWebsite && (
-                  <Button size="sm" variant="outline" onClick={addStatItem}>
+                  <Button size="sm" variant="outline" onClick={addStatItem} disabled={quickStatsList.length >= MAX_QUICK_STATS}>
                     <Plus className="h-3 w-3 mr-1" /> Add Quick Stat
+                    {quickStatsList.length >= MAX_QUICK_STATS && ` (max ${MAX_QUICK_STATS})`}
                   </Button>
                 )}
               </AccordionContent>
@@ -786,7 +849,7 @@ const MyWebsite = () => {
               </AccordionTrigger>
               <AccordionContent className="space-y-3 pb-4">
                 <p className="text-xs text-muted-foreground">
-                  Edit your name, specialization, qualifications, experience, phone, clinic and consultation fee. Changes reflect on your public website and Profile page.
+                  Your bio is the About text patients read on your website. Edit it, with your name, specialization, qualifications, experience, phone, clinic and consultation fee, in Edit About / Profile. Changes reflect on your public website and Profile page once saved.
                 </p>
                 <div>
                   <Label className="text-xs">About Photo</Label>
@@ -912,7 +975,7 @@ const MyWebsite = () => {
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pb-4">
-                <p className="text-xs text-muted-foreground mb-2">Upload up to 6 clinic photos with optional captions.</p>
+                <p className="text-xs text-muted-foreground mb-2">Upload up to {GALLERY_MAX_PHOTOS} clinic photos (JPG, PNG or WebP, 5 MB each) with optional captions. You can select several at once.</p>
                 <GalleryUploader doctorId={profile?.id} canEdit={canEditWebsite} />
               </AccordionContent>
             </AccordionItem>
@@ -948,7 +1011,14 @@ const MyWebsite = () => {
                     Each doctor's hours are set on the{" "}
                     <Link to="/admin/doctors" className="font-medium text-royal underline underline-offset-2">Doctors page</Link>.
                   </p>
-                ) : dayNames.map((day, idx) => {
+                ) : (<>
+                <QuickHoursTools
+                  rows={workingHours}
+                  onChange={setWorkingHours}
+                  disabled={!canEditWebsite}
+                  onReset={() => { if (profile) fetchHours(profile.id).then((res) => { if (!res.error) setWorkingHours((res.data || []) as WorkingHour[]); }); }}
+                />
+                {dayNames.map((day, idx) => {
                   const wh = workingHours.find((h) => h.day_of_week === idx);
                   if (!wh) return null;
                   return (
@@ -972,6 +1042,7 @@ const MyWebsite = () => {
                     </div>
                   );
                 })}
+                </>)}
               </AccordionContent>
             </AccordionItem>
 
@@ -1000,24 +1071,9 @@ const MyWebsite = () => {
                     </Select>
                   </div>
                 </div>
-                <div>
-                  <Label className="flex items-center gap-2">
-                    Video Provider
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/10 text-success font-medium">Connected</span>
-                  </Label>
-                  <Select
-                    value={settings.video_provider || "zoom"}
-                    onValueChange={(v) => updateSetting("video_provider", v)}
-                  >
-                    <SelectTrigger className="h-9 mt-1"><SelectValue placeholder="Select Video Provider" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="zoom">Zoom</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    Video consultations are powered by Zoom. Unique meeting links will be generated automatically upon booking.
-                  </p>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Video consultations are powered by Zoom. Unique meeting links will be generated automatically upon booking.
+                </p>
               </AccordionContent>
             </AccordionItem>
             ) : featuresLoading ? (
@@ -1085,11 +1141,8 @@ const MyWebsite = () => {
                       {profile?.razorpay_payment_enabled && profile?.razorpay_account_status === "active" ? "Active" : "Not connected yet"}
                     </span>
                   </Label>
-                  <Select value="razorpay" disabled>
-                    <SelectTrigger className="h-9 mt-1"><SelectValue placeholder="Razorpay Route" /></SelectTrigger>
-                    <SelectContent><SelectItem value="razorpay">Razorpay Route</SelectItem></SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground mt-2">
+                  <p className="mt-1 text-sm font-medium text-foreground">Razorpay Route</p>
+                  <p className="text-xs text-muted-foreground mt-1">
                     Patient payments are routed directly to your Razorpay Linked Account (settled T+2).
                   </p>
                 </div>
@@ -1201,7 +1254,11 @@ const MyWebsite = () => {
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pb-4">
-                <p className="text-xs text-muted-foreground">Clinic address, map, and hours managed from Settings → Clinic Details.</p>
+                <p className="text-xs text-muted-foreground">
+                  Your clinic name, address, phone, map link and hours are edited in{" "}
+                  <Link to="/admin/settings" className="font-medium text-royal underline underline-offset-2">Settings &rarr; Profile</Link>.
+                  Use the switch above to show or hide this section on your website.
+                </p>
               </AccordionContent>
             </AccordionItem>
 
@@ -1235,7 +1292,7 @@ const MyWebsite = () => {
         </div>
 
         {/* Right Preview */}
-        <div className="hidden lg:flex flex-1 bg-secondary items-start justify-center p-6 overflow-auto">
+        <div className={`${mobileView === "edit" ? "hidden lg:flex" : "flex"} min-w-0 flex-1 items-start justify-center overflow-auto bg-secondary p-2 sm:p-4 lg:p-6`}>
           <div className="bg-card rounded-xl shadow-lg overflow-hidden transition-all duration-300" style={{ width: previewWidth, maxWidth: "100%" }}>
             <div className="bg-secondary px-4 py-2 flex items-center gap-2 border-b border-border">
               <div className="flex gap-1.5">
@@ -1255,7 +1312,7 @@ const MyWebsite = () => {
                 // The site loads its data after the frame's load event; send now and again shortly after.
                 onLoad={() => { sendPreview(); window.setTimeout(sendPreview, 1200); }}
                 className="w-full"
-                style={{ height: "calc(100vh - 12rem)" }}
+                style={{ height: "calc(100dvh - 12rem)", minHeight: 480 }}
                 title="Preview"
               />
             ) : (
@@ -1283,24 +1340,45 @@ const MyWebsite = () => {
 const GalleryUploader = ({ doctorId, canEdit }: { doctorId?: string; canEdit: boolean }) => {
   const [photos, setPhotos] = useState<any[]>([]);
   const [editingCaption, setEditingCaption] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<string[]>([]);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
     if (!doctorId) return;
     supabase.from("gallery_photos").select("*").eq("doctor_id", doctorId).order("sort_order").then(({ data }) => setPhotos(data || []));
   }, [doctorId]);
 
-  const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !doctorId || !canEdit || photos.length >= 6) return;
-    const ext = file.name.split(".").pop();
-    const path = `${doctorId}/gallery/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("doctor-uploads").upload(path, file);
-    if (error) { toast({ title: "Upload failed", variant: "destructive" }); return; }
-    const { data: { publicUrl } } = supabase.storage.from("doctor-uploads").getPublicUrl(path);
-    await supabase.from("gallery_photos").insert({ doctor_id: doctorId, photo_url: publicUrl, sort_order: photos.length });
+  const uploadFiles = async (picked: File[]) => {
+    if (!doctorId || !canEdit || picked.length === 0) return;
+    const { accepted, rejected } = planGalleryUpload(picked, photos.length);
+    setNotes(rejected.map((r) => `${r.name}: ${r.reason}`));
+    if (accepted.length === 0) return;
+    setUploading(accepted.map((f) => f.name));
+    const failed: string[] = [];
+    let order = photos.length;
+    for (const file of accepted) {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+      const path = `${doctorId}/gallery/${Date.now()}-${order}.${ext}`;
+      const { error } = await supabase.storage.from("doctor-uploads").upload(path, file);
+      if (error) { failed.push(`${file.name}: upload failed`); setUploading((u) => u.filter((n) => n !== file.name)); continue; }
+      const { data: { publicUrl } } = supabase.storage.from("doctor-uploads").getPublicUrl(path);
+      const { error: insertError } = await supabase.from("gallery_photos").insert({ doctor_id: doctorId, photo_url: publicUrl, sort_order: order });
+      if (insertError) failed.push(`${file.name}: could not be saved`); else order += 1;
+      setUploading((u) => u.filter((n) => n !== file.name));
+    }
     const { data } = await supabase.from("gallery_photos").select("*").eq("doctor_id", doctorId).order("sort_order");
     setPhotos(data || []);
-    toast({ title: "Photo uploaded" });
+    setNotes((n) => [...n, ...failed]);
+    const done = accepted.length - failed.length;
+    if (done > 0) toast({ title: done === 1 ? "Photo uploaded" : `${done} photos uploaded` });
+    if (failed.length > 0) toast({ title: "Some photos were not uploaded", variant: "destructive" });
+  };
+
+  const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    await uploadFiles(files);
   };
 
   const remove = async (id: string) => {
@@ -1316,7 +1394,10 @@ const GalleryUploader = ({ doctorId, canEdit }: { doctorId?: string; canEdit: bo
     setEditingCaption(null);
   };
 
+  const busy = uploading.length > 0;
+
   return (
+    <div className="space-y-2">
     <div className="grid grid-cols-3 gap-2">
       {photos.map((p) => (
         <div key={p.id} className="space-y-1">
@@ -1346,12 +1427,29 @@ const GalleryUploader = ({ doctorId, canEdit }: { doctorId?: string; canEdit: bo
           )}
         </div>
       ))}
-      {canEdit && photos.length < 6 && (
-        <label className="aspect-square rounded-lg border-2 border-dashed border-border flex items-center justify-center cursor-pointer hover:border-royal transition">
-          <input type="file" accept="image/*" className="hidden" onChange={upload} />
+      {canEdit && photos.length < GALLERY_MAX_PHOTOS && (
+        <label
+          className={`aspect-square rounded-lg border-2 border-dashed flex flex-col items-center justify-center gap-1 text-center px-1 cursor-pointer hover:border-royal transition ${dragOver ? "border-royal bg-royal/5" : "border-border"} ${busy ? "pointer-events-none opacity-60" : ""}`}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); void uploadFiles(Array.from(e.dataTransfer.files)); }}
+        >
+          <input type="file" accept={GALLERY_ACCEPT} multiple className="hidden" aria-label="Upload gallery photos" disabled={busy} onChange={upload} />
           <Plus className="h-6 w-6 text-muted-foreground" />
+          <span className="text-[10px] text-muted-foreground leading-tight">Add photos (select several or drop)</span>
         </label>
       )}
+    </div>
+    {busy && (
+      <ul className="text-xs text-muted-foreground space-y-0.5" aria-live="polite">
+        {uploading.map((n) => <li key={n}>Uploading {n}...</li>)}
+      </ul>
+    )}
+    {notes.length > 0 && (
+      <ul role="alert" className="text-xs text-destructive space-y-0.5">
+        {notes.map((n, i) => <li key={i}>{n}</li>)}
+      </ul>
+    )}
     </div>
   );
 };

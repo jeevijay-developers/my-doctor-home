@@ -3,8 +3,11 @@ import { fireEvent, screen } from "@testing-library/react";
 /** The date field ("Tue, 24 Nov 2026") that opens the calendar. */
 export const dateField = () => screen.getByRole("button", { name: /^[A-Za-z]{3}, \d{1,2} [A-Za-z]{3} \d{4}$/ });
 
-/** The time field ("09:00 AM") that opens the hour / minute / AM-PM columns. */
-export const timeField = () => screen.getByRole("button", { name: /^\d{2}:\d{2} (AM|PM)$/ });
+/** The chosen time chip ("09:00 AM") in the time-slot radio group. */
+export const timeField = () => screen.getByRole("radio", { name: /^\d{2}:\d{2} (AM|PM)$/, checked: true });
+
+/** A free time chip by its label ("09:30 AM"). */
+export const timeChip = (label: string) => screen.getByRole("radio", { name: label });
 
 /** Choose tomorrow in the calendar (always has a full, future day of slots). */
 export const pickTomorrow = async () => {

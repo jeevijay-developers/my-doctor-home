@@ -24,6 +24,7 @@ import { getSubscriptionCardStates, getTierFeatures, TIER_LABELS, TIER_PRICES, g
 import { formatIstDate } from "@/lib/istDate";
 import ProfilePage from "./ProfilePage";
 import SeoHealthCard from "./SeoHealthCard";
+import VerificationCard from "./VerificationCard";
 import DeleteAccountDialog from "./DeleteAccountDialog";
 import CustomPlanSection from "./CustomPlanSection";
 import { useCustomPlan } from "@/hooks/useCustomPlan";
@@ -293,11 +294,13 @@ const SettingsPage = () => {
           {isMulti ? (
             <>
               <SeoHealthCard />
+              <VerificationCard />
               <ProfilePage variant="multi" />
             </>
           ) : (
             <>
               <SeoHealthCard />
+              <VerificationCard />
               <ProfilePage />
             </>
           )}

@@ -248,7 +248,7 @@ const UpgradeCheckoutDialog = ({
             <p role="alert" className="text-xs text-warning">Your extra doctor seats won't be included in this renewal.</p>
           )}
           <Button onClick={startCheckout} disabled={busy || !checkoutReady} className="w-full">
-            {busy ? "Processing…" : `Pay ₹${price} & ${willBeScheduled ? "Schedule" : "Upgrade"}`}
+            {busy ? "Processing…" : `Pay ₹${price} & ${willBeScheduled ? "Schedule" : noActivePlan ? "Reactivate" : "Upgrade"}`}
           </Button>
         </div>
 

@@ -115,6 +115,14 @@ async function openAndFillNewAppointment() {
   return dialog;
 }
 
+// Reschedule lives in the row's kebab menu; the table and the mobile card both render in jsdom, the first match is enough.
+async function openReschedule() {
+  const [trigger] = await screen.findAllByRole("button", { name: /actions for ravi kumar/i });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^reschedule$/i }));
+}
+
 describe("AppointmentsPage - per doctor", () => {
   beforeEach(() => {
     h.queries.length = 0;
@@ -245,9 +253,7 @@ describe("AppointmentsPage - per doctor", () => {
       payment_status: "pending", amount: 300, reschedule_count: 0,
     }];
     renderPage();
-    const [nameBtn] = await screen.findAllByRole("button", { name: "Ravi Kumar" });
-    fireEvent.click(nameBtn);
-    fireEvent.click(await screen.findByRole("button", { name: /^reschedule$/i }));
+    await openReschedule();
     const dialog = await screen.findByRole("dialog", { name: /reschedule appointment/i });
     const save = within(dialog).getByRole("button", { name: /save new slot/i });
     expect(save).toBeEnabled();
@@ -293,9 +299,7 @@ describe("AppointmentsPage - per doctor", () => {
       payment_status: "pending", amount: 300, reschedule_count: 0,
     }];
     renderPage();
-    const [nameBtn] = await screen.findAllByRole("button", { name: "Ravi Kumar" });
-    fireEvent.click(nameBtn);
-    fireEvent.click(await screen.findByRole("button", { name: /^reschedule$/i }));
+    await openReschedule();
     const dialog = await screen.findByRole("dialog", { name: /reschedule appointment/i });
     expect(within(dialog).getByRole("combobox", { name: /^doctor$/i })).toHaveTextContent("Dr. Bina Shah");
   });
@@ -326,10 +330,9 @@ describe("AppointmentsPage - per doctor", () => {
       payment_status: "pending", amount: 300, reschedule_count: 0,
     }];
     renderPage();
-    const [nameBtn] = await screen.findAllByRole("button", { name: "Ravi Kumar" });
+    await screen.findAllByRole("button", { name: /actions for ravi kumar/i });
     expect(screen.queryByRole("button", { name: /new appointment/i })).not.toBeInTheDocument();
-    fireEvent.click(nameBtn);
-    fireEvent.click(await screen.findByRole("button", { name: /^reschedule$/i }));
+    await openReschedule();
     const dialog = await screen.findByRole("dialog", { name: /reschedule appointment/i });
     expect(within(dialog).queryByRole("combobox", { name: /^doctor$/i })).not.toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText(/^date$/i), { target: { value: tomorrow } });

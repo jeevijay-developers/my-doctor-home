@@ -220,7 +220,7 @@ describe("PrescriptionsPage - editing an issued prescription", () => {
     mock.current.tables.prescription_templates = { data: [templateRow({ id: "t-new", name: "Something else", config: defaultTemplateConfig() })], error: null };
     mock.current.tables.prescriptions = () => ({ data: [RX], count: 1, error: null });
     render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Harshit" }))[0]);
+    fireEvent.click((await screen.findAllByRole("button", { name: /view prescription for harshit/i }))[0]);
     const sheet = await screen.findByRole("dialog");
     fireEvent.click(within(sheet).getByRole("button", { name: /^edit$/i }));
 
@@ -241,7 +241,7 @@ describe("PrescriptionsPage - editing an issued prescription", () => {
     const OLD = { ...RX, id: "rx-adv", patient_name: "Kiran", template_id: null, template_snapshot: null, extra: {}, advice: "Rest", follow_up_date: "2026-12-01" };
     mock.current.tables.prescriptions = () => ({ data: [OLD], count: 1, error: null });
     render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Kiran" }))[0]);
+    fireEvent.click((await screen.findAllByRole("button", { name: /view prescription for kiran/i }))[0]);
     const sheet = await screen.findByRole("dialog");
     fireEvent.click(within(sheet).getByRole("button", { name: /^edit$/i }));
     fireEvent.change(await within(sheet).findByLabelText("Diet advice"), { target: { value: "Less sugar" } });
@@ -255,7 +255,7 @@ describe("PrescriptionsPage - editing an issued prescription", () => {
     const OLD = { ...RX, id: "rx-old", patient_name: "Meena", template_id: null, template_snapshot: null, extra: {} };
     mock.current.tables.prescriptions = () => ({ data: [OLD], count: 1, error: null });
     render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Meena" }))[0]);
+    fireEvent.click((await screen.findAllByRole("button", { name: /view prescription for meena/i }))[0]);
     const sheet = await screen.findByRole("dialog");
     fireEvent.click(within(sheet).getByRole("button", { name: /^edit$/i }));
     expect(await within(sheet).findByLabelText("Diagnosis")).toHaveValue("Pulpitis");
@@ -344,7 +344,7 @@ describe("PrescriptionsPage - inspection fixes", () => {
   it("the side panel shows the answers to the template's own fields", async () => {
     mock.current.tables.prescriptions = () => ({ data: [ISSUED], count: 1, error: null });
     render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Harshit" }))[0]);
+    fireEvent.click((await screen.findAllByRole("button", { name: /view prescription for harshit/i }))[0]);
     const sheet = await screen.findByRole("dialog");
     const answers = within(sheet).getByTestId("template-answers");
     expect(within(answers).getByText("OPD No.")).toBeInTheDocument();
@@ -357,7 +357,7 @@ describe("PrescriptionsPage - inspection fixes", () => {
   it("a prescription without template answers shows no answers section", async () => {
     mock.current.tables.prescriptions = () => ({ data: [{ ...ISSUED, template_snapshot: null, extra: {} }], count: 1, error: null });
     render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Harshit" }))[0]);
+    fireEvent.click((await screen.findAllByRole("button", { name: /view prescription for harshit/i }))[0]);
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).queryByTestId("template-answers")).not.toBeInTheDocument();
   });
@@ -686,7 +686,7 @@ describe("PrescriptionsPage - complaint, symptoms and vitals", () => {
     };
     mock.current.tables.prescriptions = () => ({ data: [RX], count: 1, error: null });
     render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Harshit" }))[0]);
+    fireEvent.click((await screen.findAllByRole("button", { name: /view prescription for harshit/i }))[0]);
     const answers = within(await screen.findByRole("dialog")).getByTestId("template-answers");
     expect(within(answers).getByText("Toothache")).toBeInTheDocument();
     expect(within(answers).getByText("Swelling")).toBeInTheDocument();

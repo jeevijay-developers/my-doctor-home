@@ -107,6 +107,21 @@ describe("PhoneOtpForm - OTP entry step", () => {
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith(fakeSession));
   });
 
+  it("verifies once when Enter is pressed in the code field", async () => {
+    const fakeSession = { user: { id: "user-2" } } as unknown as Session;
+    const verify = vi.spyOn(otpService, "verifyOtp").mockResolvedValue({ success: true, session: fakeSession });
+
+    await getToOtpStep("+919876543214");
+
+    const input = screen.getByLabelText(/6-digit code/i);
+    fireEvent.change(input, { target: { value: "123456" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith(fakeSession));
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
   it("shows an inline error for wrong OTP", async () => {
     vi.spyOn(otpService, "verifyOtp").mockResolvedValueOnce({
       success: false,

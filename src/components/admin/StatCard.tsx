@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export type StatTone = "primary" | "teal" | "navy" | "warning";
 
@@ -20,10 +21,12 @@ interface StatCardProps {
   sub: string;
   to: string;
   tone?: StatTone;
+  /** First load: keep the card (same size) but show placeholders instead of misleading zeros. */
+  loading?: boolean;
 }
 
-const StatCard = ({ icon: Icon, label, value, sub, to, tone = "primary" }: StatCardProps) => (
-  <Link to={to} aria-label={`${label}: ${value}, ${sub}`} className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+const StatCard = ({ icon: Icon, label, value, sub, to, tone = "primary", loading = false }: StatCardProps) => (
+  <Link to={to} aria-label={loading ? `${label}: loading` : `${label}: ${value}, ${sub}`} aria-busy={loading || undefined} className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
     <Card className="rounded-2xl hover:border-primary/40 hover:shadow-md transition-[border-color,box-shadow] duration-200 cursor-pointer h-full">
       <CardContent className="p-4 pt-4">
         <div className="flex items-center gap-2.5 mb-3">
@@ -33,8 +36,17 @@ const StatCard = ({ icon: Icon, label, value, sub, to, tone = "primary" }: StatC
           {/* min-w-0 lets the unbreakable all-caps label shrink/truncate instead of widening the card */}
           <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide truncate min-w-0">{label}</div>
         </div>
-        <div className="font-heading font-bold text-2xl text-foreground leading-tight tabular-nums truncate">{value}</div>
-        <div className="text-xs text-muted-foreground mt-1 truncate">{sub}</div>
+        {loading ? (
+          <>
+            <Skeleton className="h-8 w-20" />
+            <Skeleton className="h-3 w-24 mt-1.5" />
+          </>
+        ) : (
+          <>
+            <div className="font-heading font-bold text-2xl text-foreground leading-tight tabular-nums truncate">{value}</div>
+            <div className="text-xs text-muted-foreground mt-1 truncate">{sub}</div>
+          </>
+        )}
       </CardContent>
     </Card>
   </Link>

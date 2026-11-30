@@ -32,7 +32,7 @@ export const TOO_LARGE_MESSAGE = "This file is too large to import in one go. Sp
 export function importErrorMessage(code: string, details: Record<string, unknown> = {}): string {
   switch (code) {
     case "NOT_ELIGIBLE":
-      return "Importing patients is available on the Pro and Premium plans.";
+      return "Importing patients is available during your free trial and on the Pro and Premium plans.";
     case "DAILY_LIMIT": {
       const hasCounts = ["imports_today", "max_per_day", "rows_today", "max_rows_per_day"].every(
         (k) => details[k] !== undefined && details[k] !== null && Number.isFinite(Number(details[k])),
