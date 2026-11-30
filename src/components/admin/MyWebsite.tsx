@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { DigitsInput } from "@/components/ui/digits-input";
 import { AmountInput } from "@/components/ui/amount-input";
 import { FormattedPhoneInput } from "@/components/ui/formatted-phone-input";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { isValidIndianPhone, normalizeIndianPhone, phoneErrorMessage } from "@/lib/phone";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -21,9 +23,10 @@ import { toast } from "@/hooks/use-toast";
 import { Star } from "lucide-react";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
+import { ONLINE_BOOKING_DEFAULT } from "@/lib/doctorSite/doctorFacts";
 import { DEFAULT_QUICK_STATS, AVAILABLE_STAT_ICONS, QuickStatItem, MAX_QUICK_STATS, QUICK_STAT_LABEL_MAX, QUICK_STAT_VALUE_MAX, quickStatVisibility } from "@/lib/quickStats";
 import { buildDoctorMeta } from "@/lib/seo/doctorSeo";
-import { SLOT_DURATION_OPTIONS, DEFAULT_SLOT_DURATION_MINUTES } from "@/lib/timeSlots";
+import { SLOT_DURATION_OPTIONS, DEFAULT_SLOT_DURATION_MINUTES, DEFAULT_ADVANCE_BOOKING_DAYS } from "@/lib/timeSlots";
 import { PREVIEW_SETTINGS_MESSAGE, withoutPlatformDefaults, automaticHeroText, prefillHeroText, stripAutomaticHeroText, type AutomaticHeroText } from "@/lib/doctorSite/heroSettings";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { clinicDisplayUrl } from "@/lib/clinicSlug";
@@ -53,7 +56,12 @@ const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 
 const MyWebsite = () => {
   const nav = useNavigate();
-  const { profile, isStaff, can } = useProfile();
+  const { profile, isStaff, can, refetch: refetchProfile } = useProfile();
+  // The number shown on the Call button is the clinic phone from Profile (profiles.phone). It is edited
+  // here too and saved to the same place, so the two screens can never disagree. Owner only: staff cannot write the profile.
+  const [phone, setPhone] = useState("");
+  const savedPhone = (profile as any)?.phone || "";
+  useEffect(() => { setPhone(savedPhone); }, [savedPhone]);
   const { hasFeature, sourceOf, loading: featuresLoading } = useFeatureAccess();
   const isPremium = hasFeature(FEATURE_KEYS.ONLINE_CONSULTATION);
   // Working hours belong to a doctor (practitioner). This page edits the main doctor's;
@@ -252,14 +260,19 @@ const MyWebsite = () => {
       toast({ title: "Invalid booking days", description: "Advance booking days must be between 1 and 365.", variant: "destructive" });
       return;
     }
-    if (settings.cancellation_cutoff_hours != null && settings.cancellation_cutoff_hours < 0) {
-      toast({ title: "Invalid cutoff hours", description: "Cancellation cutoff hours cannot be negative.", variant: "destructive" });
-      return;
-    }
     if (settings.slot_duration_minutes != null && !(SLOT_DURATION_OPTIONS as readonly number[]).includes(settings.slot_duration_minutes)) {
       toast({ title: "Invalid slot duration", description: "Choose a valid appointment slot duration.", variant: "destructive" });
       return;
     }
+
+    const phoneEdited = !isStaff && phone.trim() !== String(savedPhone).trim();
+    const phoneInvalid = phoneEdited && !!phone.trim() && !isValidIndianPhone(phone);
+    // Autosave must not nag while a number is half typed: it just leaves the phone alone until it is valid.
+    if (phoneInvalid && !silent) {
+      toast({ title: "Invalid phone number", description: phoneErrorMessage, variant: "destructive" });
+      return;
+    }
+    const phoneChanged = phoneEdited && !phoneInvalid;
 
     const { id: _id, doctor_id: _did, created_at: _ca, updated_at: _ua, quick_stats, ...settingsData } = withoutAutomaticHero(settings);
     if (isMulti) {
@@ -273,6 +286,13 @@ const MyWebsite = () => {
     }
     const { error: settingsError } = await supabase.from("website_settings").update(settingsData as any).eq("doctor_id", profile.id);
     if (settingsError) { toast({ title: "Save failed", description: settingsError.message, variant: "destructive" }); return; }
+
+    if (phoneChanged) {
+      const next = phone.trim() ? normalizeIndianPhone(phone) : "";
+      const { error: phoneError } = await supabase.from("profiles").update({ phone: next } as any).eq("id", profile.id);
+      if (phoneError) { toast({ title: "Could not save the phone number", description: phoneError.message, variant: "destructive" }); return; }
+      await refetchProfile();
+    }
 
     // Every write below is checked. Anything that fails is reported once, the unsaved rows stay as the
     // owner left them, and the reload is skipped so a restriction or new service is never silently reverted.
@@ -666,7 +686,24 @@ const MyWebsite = () => {
                       onChange={(e) => updateSetting("hero_secondary_button_label", e.target.value)}
                       disabled={!canEditWebsite}
                     />
-                    <p className="text-[10px] text-muted-foreground mt-0.5">Your phone number is added after it in the hero. Only shown when a phone number is set in Profile.</p>
+                    {!isStaff ? (
+                      <div className="mt-2">
+                        <Label className="text-xs">Phone number on the Call button</Label>
+                        <PhoneInput
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="10-digit mobile"
+                          disabled={!canEditWebsite}
+                          aria-label="Clinic phone number"
+                        />
+                        {phone.trim() && !isValidIndianPhone(phone) && (
+                          <p className="text-[10px] text-destructive mt-0.5">{phoneErrorMessage}</p>
+                        )}
+                        <p className="text-[10px] text-muted-foreground mt-0.5">Shown after the label in the hero, clinic details and footer. This is the same clinic phone as in Profile. Clear it to hide the Call button.</p>
+                      </div>
+                    ) : (
+                      <p className="text-[10px] text-muted-foreground mt-0.5">Your phone number is added after it in the hero. Only the clinic owner can change the number.</p>
+                    )}
                   </div>
                 </div>
 
@@ -784,7 +821,11 @@ const MyWebsite = () => {
                           placeholder={
                             stat.id === "experience"
                               ? `Default: ${profile?.experience_years || 0}+`
-                              : "e.g. 5,000+"
+                              : stat.id === "booking"
+                                ? `Default: ${ONLINE_BOOKING_DEFAULT}`
+                                : stat.id === "success"
+                                  ? "e.g. 98%"
+                                  : "e.g. 5,000+"
                           }
                           maxLength={QUICK_STAT_VALUE_MAX}
                           value={stat.value}
@@ -1097,20 +1138,12 @@ const MyWebsite = () => {
                     <Label>Advance Booking (days)</Label>
                     <DigitsInput
                       maxLength={3}
-                      value={settings.booking_advance_days ?? 7}
+                      value={settings.booking_advance_days ?? DEFAULT_ADVANCE_BOOKING_DAYS}
                       onChange={(e) => updateSetting("booking_advance_days", e.target.value === "" ? "" : Number(e.target.value))}
                       className="h-10"
                     />
                     <p className="text-[11px] text-muted-foreground">How far ahead patients can book (1–365 days).</p>
                   </div>
-                </div>
-                <div>
-                  <Label>Patient Cancel/Reschedule Cutoff (hours)</Label>
-                  <DigitsInput maxLength={3} value={(settings as any).cancellation_cutoff_hours ?? 2}
-                    onChange={(e) => updateSetting("cancellation_cutoff_hours" as any, e.target.value === "" ? 0 : Number(e.target.value))} />
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    Patients can't cancel or reschedule within this many hours before their appointment.
-                  </p>
                 </div>
                 <div className="flex items-center justify-between">
                   <Label>Require Online Payment</Label>

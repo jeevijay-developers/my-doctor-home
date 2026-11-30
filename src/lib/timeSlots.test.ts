@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { generateTimeSlots, DEFAULT_SLOT_DURATION_MINUTES } from "./timeSlots";
 
 describe("generateTimeSlots", () => {
-  it("defaults to 30-minute slots", () => {
-    expect(generateTimeSlots("10:00", "12:00")).toEqual(["10:00", "10:30", "11:00", "11:30"]);
-    expect(DEFAULT_SLOT_DURATION_MINUTES).toBe(30);
+  it("defaults to 5-minute slots", () => {
+    expect(generateTimeSlots("10:00", "10:20")).toEqual(["10:00", "10:05", "10:10", "10:15"]);
+    expect(DEFAULT_SLOT_DURATION_MINUTES).toBe(5);
   });
 
   it("generates 15-minute slots", () => {
@@ -27,6 +27,6 @@ describe("generateTimeSlots", () => {
   });
 
   it("falls back to the default duration for a non-positive interval", () => {
-    expect(generateTimeSlots("10:00", "11:00", 0)).toEqual(generateTimeSlots("10:00", "11:00", 30));
+    expect(generateTimeSlots("10:00", "11:00", 0)).toEqual(generateTimeSlots("10:00", "11:00", 5));
   });
 });
