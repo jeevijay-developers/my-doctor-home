@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { bindCorsRequest, corsHeaders, handleCors, type CorsOptions } from "../_shared/cors.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
+import { enforceAiDailyBudget } from "../_shared/aiBudget.ts";
 
 const CORS: CorsOptions = { allowHeaders: "authorization, x-client-info, apikey, content-type" };
 
@@ -14,7 +15,7 @@ const MAX_SHORT = 300;
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const TIMEOUT_MS = 55_000;
 // Tried in order; a model this key cannot use (404/400/403) just moves on to the next one.
-const IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-2.5-flash-image-preview", "gemini-2.0-flash-preview-image-generation"];
+const IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -73,6 +74,8 @@ serve(async (req) => {
     // Images cost more than text: 15 per hour for this signed-in doctor.
     const limited = await enforceRateLimit(admin, { key: `ai-blog-banner:doctor:${doctorId}`, limit: 15, windowSeconds: 60 * 60 });
     if (limited) return limited;
+    const overBudget = await enforceAiDailyBudget(admin, doctorId, "banner");
+    if (overBudget) return overBudget;
 
     const prompt = buildPrompt(title, category, excerpt);
     const controller = new AbortController();

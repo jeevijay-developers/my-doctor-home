@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { bindCorsRequest, corsHeaders, handleCors, type CorsOptions } from "../_shared/cors.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
+import { enforceAiDailyBudget } from "../_shared/aiBudget.ts";
 import { buildBioPrompt, cleanBioOutput, parseBioRequest } from "../_shared/aiBio.ts";
 
 // Writes a short plain-text doctor bio from the doctor's own details. Available to every plan: a bio is
@@ -52,12 +53,14 @@ serve(async (req) => {
       windowSeconds: 60 * 60,
     });
     if (limited) return limited;
+    const overBudget = await enforceAiDailyBudget(admin, userId, "bio");
+    if (overBudget) return overBudget;
 
     const prompt = buildBioPrompt(parsed.value);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 30_000);
 
-    const modelCandidates = ["gemini-2.5-flash", "gemini-2.0-flash"];
+    const modelCandidates = ["gemini-3.6-flash", "gemini-2.5-flash"];
     const attempts: Array<{ model: string; status: number }> = [];
     let geminiData: any = null;
 
