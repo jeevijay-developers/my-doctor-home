@@ -283,6 +283,11 @@ const DashboardHome = () => {
         </div>
       </div>
 
+      {/* Setup checklist: renders nothing for staff or once every step is done */}
+      <div className="shrink-0 empty:hidden">
+        <GettingStartedCard />
+      </div>
+
       <DoctorProfilesNudge />
 
       {isTrialEndingSoon && !isStaff && !urgentBannerDismissed && (
@@ -497,7 +502,6 @@ const DashboardHome = () => {
         </div>
       </div>
 
-      <GettingStartedCard />
     </div>
   );
 };

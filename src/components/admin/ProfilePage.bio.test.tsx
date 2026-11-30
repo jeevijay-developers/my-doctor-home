@@ -11,7 +11,6 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
-vi.mock("./DoctorPaymentOnboarding", () => ({ default: () => null }));
 vi.mock("@/hooks/useProfile", () => ({
   useProfile: () => ({ profile: h.profile, refetch: h.refetch, can: (k: string) => (k === "profile.edit" ? h.canEdit : true) }),
 }));

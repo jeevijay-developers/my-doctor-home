@@ -1,9 +1,7 @@
-// Super Admin UI (doctylia-razorpay-design.md §4 "Super Admin UI" + §2 flow):
-// Dashboard (collection + commission), All Payments, Doctor-wise Earnings,
-// Monthly Payout screen (run the rollup + approve/trigger RazorpayX transfer),
-// Payout History. Reads go through the "Admins can view all X" RLS policies;
-// the two mutating actions call the calculate-monthly-earnings and
-// create-doctor-payout edge functions (admin-JWT checked server-side too).
+// Super Admin payments screen: Overview (collection + platform charge), All Payments,
+// Doctor-wise Earnings and Payout History (read-only records). The only mutating action is the
+// calculate-monthly-earnings rollup (admin-JWT checked server-side too). There is no payment
+// gateway, so nothing here sends money.
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,11 +16,8 @@ import {
   Loader2,
   Info,
   RefreshCw,
-  Send,
   Users2,
   CreditCard,
-  ArrowRightLeft,
-  CheckCircle2,
   Percent,
 } from "lucide-react";
 import DoctorGroupCard from "@/components/shared/DoctorGroupCard";
@@ -36,14 +31,10 @@ import { useSuperAdminAccess } from "@/contexts/SuperAdminAccessContext";
 type Payment = Tables<"payments">;
 type Ledger = Tables<"doctor_ledger">;
 type Payout = Tables<"payouts">;
-type Transfer = Tables<"transfers">;
 type ProfileLite = {
   id: string;
   full_name: string | null;
   clinic_name: string | null;
-  razorpay_account_id?: string | null;
-  razorpay_account_status?: string | null;
-  razorpay_payment_enabled?: boolean | null;
 };
 type AppointmentLite = {
   id: string;
@@ -72,51 +63,22 @@ const payoutStatusStyle: Record<
   },
 };
 
-const transferStatusStyle: Record<
-  string,
-  { bg: string; text: string; label: string }
-> = {
-  pending: {
-    bg: "bg-warning/10",
-    text: "text-warning",
-    label: "Pending (T+2)",
-  },
-  processed: {
-    bg: "bg-success/10",
-    text: "text-success",
-    label: "Settled to Doctor",
-  },
-  failed: {
-    bg: "bg-destructive/10",
-    text: "text-destructive",
-    label: "Failed",
-  },
-  reversed: {
-    bg: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300",
-    text: "text-purple-700 dark:text-purple-300",
-    label: "Reversed (Refunded)",
-  },
-};
-
 const SAPayments = () => {
   const { can } = useSuperAdminAccess();
   const { isMock: paymentModeIsMock } = usePaymentMode();
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [ledger, setLedger] = useState<Ledger[]>([]);
   const [payouts, setPayouts] = useState<Payout[]>([]);
   const [profiles, setProfiles] = useState<Record<string, ProfileLite>>({});
   const [appointments, setAppointments] = useState<AppointmentLite[]>([]);
   const [loading, setLoading] = useState(true);
   const [runningCalc, setRunningCalc] = useState(false);
-  const [payingOut, setPayingOut] = useState<string | null>(null);
   const [drillDoctorId, setDrillDoctorId] = useState<string | null>(null);
   const [drillPatientKey, setDrillPatientKey] = useState<string | null>(null);
 
   const loadData = async () => {
     const [
       paymentsRes,
-      transfersRes,
       ledgerRes,
       payoutsRes,
       profilesRes,
@@ -127,11 +89,6 @@ const SAPayments = () => {
         .select("*")
         .order("created_at", { ascending: false })
         .limit(300),
-      supabase
-        .from("transfers")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(300),
       supabase.from("doctor_ledger").select("*"),
       supabase
         .from("payouts")
@@ -139,15 +96,12 @@ const SAPayments = () => {
         .order("created_at", { ascending: false }),
       supabase
         .from("profiles")
-        .select(
-          "id, full_name, clinic_name, razorpay_account_id, razorpay_account_status, razorpay_payment_enabled",
-        ),
+        .select("id, full_name, clinic_name"),
       supabase
         .from("appointments")
         .select("id, doctor_id, patient_name, patient_phone, created_at"),
     ]);
     setPayments(paymentsRes.data || []);
-    setTransfers(transfersRes.data || []);
     setLedger(ledgerRes.data || []);
     setPayouts(payoutsRes.data || []);
     const map: Record<string, ProfileLite> = {};
@@ -178,19 +132,16 @@ const SAPayments = () => {
     0,
   );
 
-  const totalRouted = transfers
-    .filter((t) => t.status === "processed" || t.status === "pending")
-    .reduce((s, t) => s + Number(t.amount || 0), 0);
+  const totalDoctorShare = activeLedger.reduce(
+    (s, l) => s + Number(l.doctor_share || 0),
+    0,
+  );
 
   const pendingPayoutTotal = payouts
     .filter((p) => p.status === "pending" || p.status === "processing")
     .reduce((s, p) => s + Number(p.total_amount || 0), 0);
 
-  const activeLinkedAccountsCount = Object.values(profiles).filter(
-    (p) => p.razorpay_payment_enabled || p.razorpay_account_status === "active",
-  ).length;
-
-  // Overview metrics: Gross collected, Platform commission, Route direct transfers, and Legacy payouts
+  // Overview metrics: Gross collected, Platform commission, doctor share and legacy payouts
   const overviewCards = [
     {
       label: "Gross Collected",
@@ -205,13 +156,13 @@ const SAPayments = () => {
       gradient: "from-indigo-600 to-royal",
     },
     {
-      label: "Net Routed to Doctors",
-      value: totalRouted,
-      icon: ArrowRightLeft,
+      label: "Doctor Net Share",
+      value: totalDoctorShare,
+      icon: Users2,
       gradient: "from-teal to-emerald-600",
     },
     {
-      label: "Awaiting Payout (Legacy)",
+      label: "Awaiting Payout",
       value: pendingPayoutTotal,
       icon: Wallet,
       gradient: "from-warning to-royal",
@@ -319,15 +270,7 @@ const SAPayments = () => {
     ([key]) => key === drillPatientKey,
   )?.[1].patientName;
 
-  const pendingPayouts = payouts.filter(
-    (p) => p.status === "pending" || p.status === "processing",
-  );
-  const payoutHistory = payouts.filter(
-    (p) =>
-      p.status === "processed" ||
-      p.status === "failed" ||
-      p.status === "cancelled",
-  );
+  const payoutHistory = payouts;
 
   const runMonthlyCalculation = async () => {
     setRunningCalc(true);
@@ -341,27 +284,7 @@ const SAPayments = () => {
       return;
     }
     toast.success(`Rollup complete for ${data?.month}`, {
-      description: `${data?.doctors ?? 0} doctor payout(s) queued.`,
-    });
-    loadData();
-  };
-
-  const approvePayout = async (payoutId: string) => {
-    setPayingOut(payoutId);
-    const { data, error } = await supabase.functions.invoke(
-      "create-doctor-payout",
-      { body: { payout_id: payoutId } },
-    );
-    setPayingOut(null);
-    if (error || !data?.ok) {
-      toast.error("Payout couldn't be sent", {
-        description:
-          "RazorpayX likely isn't configured yet, or the doctor hasn't finished bank/UPI setup.",
-      });
-      return;
-    }
-    toast.success("Payout sent to RazorpayX", {
-      description: "It will show as Paid once RazorpayX confirms processing.",
+      description: `${data?.doctors ?? 0} doctor record(s) updated.`,
     });
     loadData();
   };
@@ -391,7 +314,7 @@ const SAPayments = () => {
           <RefreshCw
             className={`h-3.5 w-3.5 ${runningCalc ? "animate-spin" : ""}`}
           />
-          {runningCalc ? "Running..." : "Run Monthly Payout Calculation"}
+          {runningCalc ? "Running..." : "Run Monthly Earnings Calculation"}
         </Button>
       </div>
 
@@ -400,16 +323,14 @@ const SAPayments = () => {
           <Info className="h-5 w-5 text-royal flex-shrink-0 mt-0.5" />
           <div className="text-sm text-muted-foreground space-y-1">
             <p>
-              <strong>Razorpay Route Split Transfers (Active):</strong> Patient
-              payments are automatically split at order time via Razorpay Route
-              — the platform retains the configured Platform Charge % and the
-              net doctor share is automatically routed to the doctor's Linked
-              Account (settled on T+2).
+              <strong>Platform charge:</strong> each online patient payment
+              records the configured Platform Charge % and the doctor's net
+              share. Money is not moved from this screen.
             </p>
             <p className="text-xs text-muted-foreground/80">
               Configure the default percentage in Feature Flags or set a
-              per-doctor override on any Doctor Detail page. Legacy monthly
-              payouts via RazorpayX are preserved below for historical records.
+              per-doctor override on any Doctor Detail page. Earlier monthly
+              payout records are kept below for history.
             </p>
           </div>
         </CardContent>
@@ -420,23 +341,11 @@ const SAPayments = () => {
           <TabsTrigger value="overview" className="gap-1.5">
             <PieChart className="h-3.5 w-3.5" /> Overview
           </TabsTrigger>
-          <TabsTrigger value="transfers" className="gap-1.5">
-            <ArrowRightLeft className="h-3.5 w-3.5" /> Route Transfers
-            {transfers.length > 0 && ` (${transfers.length})`}
-          </TabsTrigger>
-          <TabsTrigger value="accounts" className="gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5" /> Linked Accounts (
-            {activeLinkedAccountsCount})
-          </TabsTrigger>
           <TabsTrigger value="payments" className="gap-1.5">
             <CreditCard className="h-3.5 w-3.5" /> All Payments
           </TabsTrigger>
           <TabsTrigger value="doctors" className="gap-1.5">
             <Users2 className="h-3.5 w-3.5" /> Doctor-wise Earnings
-          </TabsTrigger>
-          <TabsTrigger value="payouts" className="gap-1.5">
-            <Send className="h-3.5 w-3.5" /> Legacy Payouts
-            {pendingPayouts.length > 0 && ` (${pendingPayouts.length})`}
           </TabsTrigger>
           <TabsTrigger value="history" className="gap-1.5">
             <History className="h-3.5 w-3.5" /> Payout History
@@ -541,157 +450,6 @@ const SAPayments = () => {
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
-
-        <TabsContent value="transfers" className="space-y-3">
-          {transfers.length === 0 ? (
-            <EmptyState
-              icon={ArrowRightLeft}
-              text="No Route transfers yet"
-              sub="Transfers will appear here automatically when patients book appointments with online payment."
-            />
-          ) : (
-            transfers.map((t) => {
-              const style =
-                transferStatusStyle[t.status] || transferStatusStyle.pending;
-              const linkedPayment = t.payment_id
-                ? paymentById.get(t.payment_id)
-                : undefined;
-              const netAmount = Number(t.amount || 0);
-              const grossAmount =
-                t.gross_amount != null
-                  ? Number(t.gross_amount)
-                  : linkedPayment?.amount != null
-                    ? Number(linkedPayment.amount)
-                    : netAmount;
-              const commissionPercent =
-                t.commission_percent != null
-                  ? Number(t.commission_percent)
-                  : linkedPayment?.commission_percent != null
-                    ? Number(linkedPayment.commission_percent)
-                    : 0;
-              const commissionAmount =
-                t.commission_amount != null
-                  ? Number(t.commission_amount)
-                  : linkedPayment?.commission_amount != null
-                    ? Number(linkedPayment.commission_amount)
-                    : Math.max(
-                        0,
-                        Math.round((grossAmount - netAmount) * 100) / 100,
-                      );
-
-              return (
-                <Card key={t.id} className="border-border/60 shadow-none">
-                  <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-foreground truncate">
-                        {doctorLabel(t.doctor_id)}
-                      </div>
-                      <div className="text-xs text-muted-foreground truncate space-x-2">
-                        <span>
-                          Transfer ID: {t.razorpay_transfer_id || "Pending"}
-                        </span>
-                        <span>·</span>
-                        <span>Account: {t.razorpay_account_id}</span>
-                        <span>·</span>
-                        <span>
-                          {format(new Date(t.created_at), "d MMM yyyy, h:mm a")}
-                        </span>
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span>
-                          Gross:{" "}
-                          <strong className="text-foreground">
-                            ₹{grossAmount.toLocaleString("en-IN")}
-                          </strong>
-                        </span>
-                        <span>·</span>
-                        <span>
-                          Platform Charge:{" "}
-                          <strong className="text-foreground">
-                            {commissionPercent}% · ₹
-                            {commissionAmount.toLocaleString("en-IN")}
-                          </strong>
-                        </span>
-                        <span>·</span>
-                        <span>
-                          Doctor Net Share:{" "}
-                          <strong className="text-success">
-                            ₹{netAmount.toLocaleString("en-IN")}
-                          </strong>
-                        </span>
-                      </div>
-                      {t.error && (
-                        <div className="text-xs text-destructive mt-1 font-medium">
-                          Error: {t.error}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                      {t.is_mock && <TestModeBadge />}
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] ${style.bg} ${style.text}`}
-                      >
-                        {style.label}
-                      </Badge>
-                      <span className="font-heading font-bold text-foreground">
-                        ₹{netAmount.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })
-          )}
-        </TabsContent>
-
-        <TabsContent value="accounts" className="space-y-3">
-          {Object.values(profiles).length === 0 ? (
-            <EmptyState icon={CheckCircle2} text="No doctors found" />
-          ) : (
-            Object.values(profiles).map((p) => {
-              const isEnabled = p.razorpay_payment_enabled;
-              const status = p.razorpay_account_status || "not_started";
-              return (
-                <Card key={p.id} className="border-border/60 shadow-none">
-                  <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-foreground truncate">
-                        {p.full_name ||
-                          p.clinic_name ||
-                          "Doctor (" + p.id.slice(0, 8) + ")"}
-                      </div>
-                      <div className="text-xs text-muted-foreground truncate space-x-2">
-                        {p.clinic_name && <span>{p.clinic_name} · </span>}
-                        <span>
-                          Account ID: {p.razorpay_account_id || "Not created"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 flex-shrink-0">
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] ${
-                          isEnabled
-                            ? "bg-success/10 text-success"
-                            : status === "processing" || status === "submitted"
-                              ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
-                              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                        }`}
-                      >
-                        {isEnabled
-                          ? "Active & Receiving Payments"
-                          : status === "not_started"
-                            ? "Not Set Up"
-                            : `Status: ${status}`}
-                      </Badge>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })
-          )}
         </TabsContent>
 
         <TabsContent value="payments" className="space-y-3">
@@ -877,54 +635,6 @@ const SAPayments = () => {
                     </div>
                   </div>
                 </DoctorGroupCard>
-              );
-            })
-          )}
-        </TabsContent>
-
-        <TabsContent value="payouts" className="space-y-2">
-          {pendingPayouts.length === 0 ? (
-            <EmptyState
-              icon={Send}
-              text="No pending payouts"
-              sub="Run the monthly calculation above to queue this month's payouts."
-            />
-          ) : (
-            pendingPayouts.map((p) => {
-              const style = payoutStatusStyle[p.status];
-              return (
-                <Card key={p.id} className="border-border/60 shadow-none">
-                  <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-medium text-foreground">
-                        {doctorLabel(p.doctor_id)}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {p.month}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      {p.is_mock && <TestModeBadge />}
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] ${style.bg} ${style.text}`}
-                      >
-                        {style.label}
-                      </Badge>
-                      <span className="font-heading font-bold text-foreground">
-                        ₹{Number(p.total_amount).toLocaleString("en-IN")}
-                      </span>
-                      <Button
-                        size="sm"
-                        className="bg-royal hover:bg-royal/90 h-8 text-xs"
-                        disabled={p.status !== "pending" || payingOut === p.id || !can("payments.payout")}
-                        onClick={() => approvePayout(p.id)}
-                      >
-                        {payingOut === p.id ? "Sending..." : "Approve & Pay"}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
               );
             })
           )}

@@ -1,7 +1,5 @@
-// Mock/live provider abstraction for WhatsApp + SMS delivery, mirroring the
-// exact resolvePaymentMode() pattern already used for Razorpay
-// (_shared/paymentMode.ts) so this codebase has one consistent mock/live
-// convention rather than two different ones.
+// Mock/live provider abstraction for WhatsApp + SMS delivery, following
+// the same mock/live convention this codebase uses elsewhere.
 //
 // NOTIFICATION_MODE=mock  -> always mock, even if provider keys are present.
 // NOTIFICATION_MODE=live  -> always live (still fails per-channel if that

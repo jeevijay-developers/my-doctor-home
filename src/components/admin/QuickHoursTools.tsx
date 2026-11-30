@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Ban, Copy, RotateCcw, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,29 +26,46 @@ const QuickHoursTools = <T extends HoursRow>({ rows, onChange, onReset, disabled
   const none = selected.length === 0;
 
   return (
-    <div className="p-3 rounded-lg border border-border space-y-3" aria-label="Quick hours tools">
-      <p className="text-xs font-medium text-primary">Quick tools</p>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Days to change">
-        {ORDER.map((d) => (
-          <Button
-            key={d}
-            type="button"
-            size="sm"
-            variant={selected.includes(d) ? "default" : "outline"}
-            className="h-7 px-2.5 text-xs"
-            aria-pressed={selected.includes(d)}
-            disabled={disabled}
-            onClick={() => toggle(d)}
-          >
-            {SHORT[d]}
-          </Button>
-        ))}
-        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={disabled} onClick={() => setSelected(WEEKDAYS)}>Mon-Fri</Button>
-        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={disabled} onClick={() => setSelected(ALL_DAYS)}>All days</Button>
+    <div className="rounded-xl border border-border bg-card p-4 space-y-4" aria-label="Quick hours tools">
+      {/* Header: title + selection shortcuts */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <Zap className="h-4 w-4 text-primary" aria-hidden="true" />
+          <p className="text-sm font-semibold text-foreground">Quick tools</p>
+        </div>
+        <div className="flex items-center gap-1">
+          <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-primary" disabled={disabled} onClick={() => setSelected(WEEKDAYS)}>Mon–Fri</Button>
+          <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs text-primary" disabled={disabled} onClick={() => setSelected(ALL_DAYS)}>All days</Button>
+        </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div className="space-y-1">
-          <Label className="text-xs">Apply a common schedule to the selected days</Label>
+
+      {/* Day picker: seven equal chips on one row */}
+      <div className="space-y-1.5">
+        <Label className="text-xs text-muted-foreground">
+          Days to change <span className="text-foreground font-medium">· {selected.length} selected</span>
+        </Label>
+        <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Days to change">
+          {ORDER.map((d) => (
+            <Button
+              key={d}
+              type="button"
+              size="sm"
+              variant={selected.includes(d) ? "default" : "outline"}
+              className="h-8 w-full px-0 text-xs"
+              aria-pressed={selected.includes(d)}
+              disabled={disabled}
+              onClick={() => toggle(d)}
+            >
+              {SHORT[d]}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {/* Actions: one full-width row each so labels and controls always line up */}
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">Apply a common schedule to the selected days</Label>
           <Select
             value=""
             disabled={disabled || none}
@@ -62,24 +80,32 @@ const QuickHoursTools = <T extends HoursRow>({ rows, onChange, onReset, disabled
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1">
-          <Label className="text-xs">Copy one day's hours to the selected days</Label>
-          <div className="flex gap-2">
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">Copy one day's hours to the selected days</Label>
+          <div className="grid grid-cols-[1fr_auto] gap-2">
             <Select value={source} onValueChange={setSource} disabled={disabled}>
               <SelectTrigger className="h-9" aria-label="Copy from day"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {ORDER.map((d) => <SelectItem key={d} value={String(d)}>{SHORT[d]}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Button type="button" size="sm" variant="outline" className="h-9" disabled={disabled || none} onClick={() => onChange(copyDayHours(rows, Number(source), selected))}>
-              Copy
+            <Button type="button" size="sm" variant="outline" className="h-9 px-4 gap-1.5" disabled={disabled || none} onClick={() => onChange(copyDayHours(rows, Number(source), selected))}>
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copy
             </Button>
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onChange(closeAllDays(rows))}>Mark all closed</Button>
-        {onReset && <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onReset}>Reset to saved</Button>}
+
+      {/* Footer actions: equal-width pair, separated from the tools above */}
+      <div className="grid grid-cols-2 gap-2 border-t border-border pt-3">
+        <Button type="button" size="sm" variant="outline" className="h-9 gap-1.5" disabled={disabled} onClick={() => onChange(closeAllDays(rows))}>
+          <Ban className="h-3.5 w-3.5" aria-hidden="true" /> Mark all closed
+        </Button>
+        {onReset && (
+          <Button type="button" size="sm" variant="outline" className="h-9 gap-1.5" disabled={disabled} onClick={onReset}>
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Reset to saved
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -1,8 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { beginPaymentRequest, json } from "../_shared/paymentMode.ts";
 
-const RAZORPAY_KEY_ID = Deno.env.get("RAZORPAY_KEY_ID");
-const RAZORPAY_KEY_SECRET = Deno.env.get("RAZORPAY_KEY_SECRET");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
@@ -44,57 +42,17 @@ Deno.serve(async (req) => {
   const pendingPlan = claimed?.[0];
   if (!pendingPlan) return json(404, { error: "Pending plan not found or already processed" });
 
-  // Put the scheduled plan back if the refund can't be completed, so the doctor
-  // never ends up with a refunded payment AND a plan that still activates.
-  const restore = async () => {
-    await admin.from("pending_plans").insert({
-      id: pendingPlan.id,
-      doctor_id: pendingPlan.doctor_id,
-      target_tier: pendingPlan.target_tier,
-      activation_date: pendingPlan.activation_date,
-      payment_id: pendingPlan.payment_id,
-    });
-  };
-
   let refunded = false;
   if (pendingPlan.payment_id) {
     const { data: payment } = await admin
       .from("plan_upgrade_payments")
-      .select("id, status, is_mock, amount, razorpay_payment_id")
+      .select("id, status, is_mock, amount")
       .eq("id", pendingPlan.payment_id)
       .maybeSingle();
 
     if (payment && payment.status === "captured") {
-      if (!payment.is_mock) {
-        if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET || !payment.razorpay_payment_id) {
-          await restore();
-          return json(501, { error: "Refunds are unavailable right now. Please contact support." });
-        }
-        try {
-          const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(payment.razorpay_payment_id)}/refund`, {
-            method: "POST",
-            headers: {
-              Authorization: "Basic " + btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`),
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              amount: Math.round(Number(payment.amount) * 100),
-              notes: { reason: "Scheduled plan cancelled by doctor", pending_plan_id: pendingPlan.id },
-            }),
-          });
-          const out = await r.json().catch(() => ({}));
-          if (!r.ok) {
-            console.error("cancel-scheduled-plan: razorpay refund failed", out);
-            await restore();
-            return json(502, { error: out?.error?.description || "The refund could not be processed. Your plan was not cancelled." });
-          }
-        } catch (e) {
-          console.error("cancel-scheduled-plan: razorpay refund error", e);
-          await restore();
-          return json(502, { error: "The refund could not be processed. Your plan was not cancelled." });
-        }
-        refunded = true;
-      }
+      // No gateway is connected: the payment is marked refunded in the database only
+      // and no money moves (test payment), so `refunded` stays false.
       // The seat-period cleanup is a DB trigger on this update, so a failed
       // update must not be treated as success.
       let markErr: { message?: string } | null = null;
@@ -107,10 +65,10 @@ Deno.serve(async (req) => {
         if (!error) break;
       }
       if (markErr) {
-        console.error("cancel-scheduled-plan: refund issued but recording it failed", {
+        console.error("cancel-scheduled-plan: recording the cancelled payment failed", {
           payment_id: payment.id, pending_plan_id: pendingPlan.id, refunded, message: markErr.message,
         });
-        return json(502, { error: "Refund was issued; recording it failed - contact support." });
+        return json(502, { error: "The scheduled plan was cancelled but its payment record could not be updated - contact support." });
       }
     }
   }

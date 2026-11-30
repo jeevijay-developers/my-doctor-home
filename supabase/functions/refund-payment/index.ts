@@ -1,18 +1,13 @@
-// Super Admin-triggered refund — with real Razorpay refund API support.
-// For Route payments, Razorpay automatically reverses the linked account
-// transfer when a refund is issued (`reverse_all: 1`).
-// Also synchronizes `doctor_ledger` (`refunded = true, refunded_at = now(), paid = false`)
-// and `invoices` (`status = 'refunded', refunded_at = now()`) so neither Doctor Net
-// Earnings nor Platform Commission are overstated after a refund.
-//
-// Mock mode: flips payment + transfer + ledger + invoice + appointment to
-// refunded state for UI testing.
+// Super Admin-triggered refund — DATABASE ONLY. No payment gateway is connected, so
+// no money moves: every payment is a test payment. The refund flips the payment,
+// `doctor_ledger` (`refunded = true, refunded_at = now(), paid = false`), the
+// appointment and `invoices` (`status = 'refunded', refunded_at = now()`) so neither
+// Doctor Net Earnings nor Platform Commission are overstated. Seat periods bought
+// with a refunded plan payment are removed by the existing DB trigger.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { beginPaymentRequest, json } from "../_shared/paymentMode.ts";
 import { hasSuperadminPermission } from "../_shared/superadminPermissions.ts";
 
-const RAZORPAY_KEY_ID = Deno.env.get("RAZORPAY_KEY_ID")?.trim();
-const RAZORPAY_KEY_SECRET = Deno.env.get("RAZORPAY_KEY_SECRET")?.trim();
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -45,7 +40,7 @@ Deno.serve(async (req) => {
 
   const { data: payment, error: payErr } = await admin
     .from("payments")
-    .select("id, status, appointment_id, razorpay_payment_id, amount, is_mock, transfer_status, raw_response")
+    .select("id, status, appointment_id, amount, is_mock, transfer_status, raw_response")
     .eq("id", payment_id)
     .maybeSingle();
   if (payErr) return json(500, { error: payErr.message });
@@ -78,142 +73,64 @@ Deno.serve(async (req) => {
   const nowIso = new Date().toISOString();
   let bookkeepingWarning: string | null = null;
 
-  // ---- MOCK MODE ----
-  if (payment.is_mock && !isFull) {
-    await admin.from("payments").update({ raw_response: { refunded_paise_total: refundedTotal } }).eq("id", payment.id);
+  // ---- DATABASE-ONLY REFUND (no gateway call; nothing is paid back) ----
+  const noMoneyMoved = "Test payment: no money moved (database-only refund).";
+  if (!isFull) {
+    await admin.from("payments").update({ raw_response: { ...(payment.raw_response as object ?? {}), refunded_paise_total: refundedTotal, note: noMoneyMoved } }).eq("id", payment.id);
     await admin.from("admin_audit_log").insert({
       admin_user_id: uid,
       action: "refund_payment_partial",
       target_table: "payments",
       target_id: payment.id,
-      details: { amount_refunded: refundAmountPaise / 100, total_refunded: refundedTotal / 100, appointment_id: payment.appointment_id, is_mock: true },
+      details: { amount_refunded: refundAmountPaise / 100, total_refunded: refundedTotal / 100, appointment_id: payment.appointment_id, is_mock: payment.is_mock, money_moved: false },
     });
-    return json(200, { ok: true, payment_id: payment.id, status: "captured", partial: true, is_mock: true });
-  }
-  if (payment.is_mock) {
-    await admin.from("payments").update({ status: "refunded", needs_refund: false, transfer_status: "reversed" }).eq("id", payment.id);
-    await admin.from("transfers").update({ status: "reversed", reversed_at: nowIso }).eq("payment_id", payment.id);
-    await admin.from("doctor_ledger").update({ refunded: true, refunded_at: nowIso, paid: false }).eq("payment_id", payment.id);
-    if (payment.appointment_id) {
-      await admin.from("appointments").update({ status: "cancelled", payment_status: "refunded" }).eq("id", payment.appointment_id);
-      const { error: invErr } = await admin.from("invoices").update({ status: "refunded", refunded_at: nowIso }).eq("appointment_id", payment.appointment_id);
-      if (invErr) {
-        console.error("refund-payment: invoice update failed", { payment_id: payment.id, appointment_id: payment.appointment_id, message: invErr.message });
-        bookkeepingWarning = "The refund succeeded but the invoice could not be marked refunded.";
-      }
-    }
-    await admin.from("admin_audit_log").insert({
-      admin_user_id: uid,
-      action: "refund_payment",
-      target_table: "payments",
-      target_id: payment.id,
-      details: {
-        amount: payment.amount,
-        appointment_id: payment.appointment_id,
-        is_mock: true,
-      },
-    });
-    return json(200, { ok: true, payment_id: payment.id, status: "refunded", is_mock: true, ...(bookkeepingWarning ? { bookkeeping_warning: bookkeepingWarning } : {}) });
-  }
-
-  // ---- LIVE MODE ----
-  if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
-    return json(501, { error: "Real Razorpay refunds aren't wired up yet — platform API keys not configured." });
-  }
-  if (!payment.razorpay_payment_id) {
-    return json(400, { error: "No Razorpay payment ID on this record — cannot issue refund." });
-  }
-
-  try {
-    const basicAuth = btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`);
-    const res = await fetch(`https://api.razorpay.com/v1/payments/${payment.razorpay_payment_id}/refund`, {
-      method: "POST",
-      headers: { Authorization: `Basic ${basicAuth}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amount: refundAmountPaise,
-        notes: { refunded_by: uid, payment_id: payment.id },
-        // reverse_all: 1 tells Razorpay to also reverse Route transfers
-        // This is the key flag for Route-based refunds
-        reverse_all: 1,
-      }),
-    });
-
-    const rzRefund = await res.json();
-    if (!res.ok) {
-      return json(502, { error: rzRefund?.error?.description || "Razorpay refund API failed" });
-    }
-
-    if (!isFull) {
-      // Partial refund: the payment stays captured (the remainder can still be refunded),
-      // the appointment stays as it is, and only the running total is recorded.
-      await admin.from("payments").update({ raw_response: { ...rzRefund, refunded_paise_total: refundedTotal } }).eq("id", payment.id);
-      await admin.from("admin_audit_log").insert({
-        admin_user_id: uid,
-        action: "refund_payment_partial",
-        target_table: "payments",
-        target_id: payment.id,
-        details: {
-          razorpay_refund_id: rzRefund.id,
-          amount_refunded: rzRefund.amount / 100,
-          total_refunded: refundedTotal / 100,
-          appointment_id: payment.appointment_id,
-          is_mock: false,
-        },
-      });
-      return json(200, {
-        ok: true,
-        payment_id: payment.id,
-        razorpay_refund_id: rzRefund.id,
-        amount_refunded: rzRefund.amount / 100,
-        status: rzRefund.status,
-        partial: true,
-        remaining: (totalPaise - refundedTotal) / 100,
-      });
-    }
-
-    await admin.from("payments").update({
-      status: "refunded",
-      needs_refund: false,
-      transfer_status: "reversed",
-      raw_response: { ...rzRefund, refunded_paise_total: refundedTotal },
-    }).eq("id", payment.id);
-
-    await admin.from("transfers").update({ status: "reversed", reversed_at: nowIso }).eq("payment_id", payment.id);
-    await admin.from("doctor_ledger").update({ refunded: true, refunded_at: nowIso, paid: false }).eq("payment_id", payment.id);
-
-    if (payment.appointment_id) {
-      await admin.from("appointments").update({ status: "cancelled", payment_status: "refunded" }).eq("id", payment.appointment_id);
-      const { error: invErr } = await admin.from("invoices").update({ status: "refunded", refunded_at: nowIso }).eq("appointment_id", payment.appointment_id);
-      if (invErr) {
-        console.error("refund-payment: invoice update failed", { payment_id: payment.id, appointment_id: payment.appointment_id, message: invErr.message });
-        bookkeepingWarning = "The refund succeeded but the invoice could not be marked refunded.";
-      }
-    }
-
-    await admin.from("admin_audit_log").insert({
-      admin_user_id: uid,
-      action: "refund_payment",
-      target_table: "payments",
-      target_id: payment.id,
-      details: {
-        razorpay_refund_id: rzRefund.id,
-        amount_refunded: rzRefund.amount / 100,
-        appointment_id: payment.appointment_id,
-        is_mock: false,
-      },
-    });
-
     return json(200, {
       ok: true,
       payment_id: payment.id,
-      razorpay_refund_id: rzRefund.id,
-      amount_refunded: rzRefund.amount / 100,
-      status: rzRefund.status,
-      note: "Route transfer reversal is handled automatically by Razorpay.",
-      ...(bookkeepingWarning ? { bookkeeping_warning: bookkeepingWarning } : {}),
+      status: "captured",
+      partial: true,
+      amount_refunded: refundAmountPaise / 100,
+      remaining: (totalPaise - refundedTotal) / 100,
+      is_mock: payment.is_mock,
+      note: noMoneyMoved,
     });
-  } catch (e) {
-    console.error("refund-payment error:", e);
-    return json(500, { error: (e as Error).message || "Refund failed" });
   }
+
+  await admin.from("payments").update({
+    status: "refunded",
+    needs_refund: false,
+    transfer_status: "reversed",
+    raw_response: { ...(payment.raw_response as object ?? {}), refunded_paise_total: refundedTotal, note: noMoneyMoved },
+  }).eq("id", payment.id);
+  await admin.from("doctor_ledger").update({ refunded: true, refunded_at: nowIso, paid: false }).eq("payment_id", payment.id);
+  if (payment.appointment_id) {
+    await admin.from("appointments").update({ status: "cancelled", payment_status: "refunded" }).eq("id", payment.appointment_id);
+    const { error: invErr } = await admin.from("invoices").update({ status: "refunded", refunded_at: nowIso }).eq("appointment_id", payment.appointment_id);
+    if (invErr) {
+      console.error("refund-payment: invoice update failed", { payment_id: payment.id, appointment_id: payment.appointment_id, message: invErr.message });
+      bookkeepingWarning = "The payment was marked refunded but the invoice could not be marked refunded.";
+    }
+  }
+  await admin.from("admin_audit_log").insert({
+    admin_user_id: uid,
+    action: "refund_payment",
+    target_table: "payments",
+    target_id: payment.id,
+    details: {
+      amount: payment.amount,
+      amount_refunded: refundAmountPaise / 100,
+      appointment_id: payment.appointment_id,
+      is_mock: payment.is_mock,
+      money_moved: false,
+    },
+  });
+  return json(200, {
+    ok: true,
+    payment_id: payment.id,
+    status: "refunded",
+    amount_refunded: refundAmountPaise / 100,
+    is_mock: payment.is_mock,
+    note: noMoneyMoved,
+    ...(bookkeepingWarning ? { bookkeeping_warning: bookkeepingWarning } : {}),
+  });
 });

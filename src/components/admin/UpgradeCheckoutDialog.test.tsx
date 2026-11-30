@@ -5,12 +5,14 @@ import UpgradeCheckoutDialog from "./UpgradeCheckoutDialog";
 vi.mock("@/hooks/useCustomPlan", () => ({
   useCustomPlan: () => ({ customPlan: null, requests: [], pendingRequest: null, latestDecided: null, loading: false, refetch: () => {} }),
 }));
-const { invokeMock, practState, toastWarning } = vi.hoisted(() => ({
+const { invokeMock, practState, toastWarning, toastError, modeState } = vi.hoisted(() => ({
+  toastError: vi.fn(),
+  modeState: { value: { mode: "mock", isMock: true, unavailable: false } as { mode: string; isMock: boolean; unavailable: boolean } },
   invokeMock: vi.fn(),
   toastWarning: vi.fn(),
   practState: { value: { active: [] as unknown[], access: null as null | Record<string, unknown> } as { active: unknown[]; access: null | Record<string, unknown>; isMulti?: boolean; loading?: boolean } },
 }));
-vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: toastWarning } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: toastError, warning: toastWarning } }));
 vi.mock("@/hooks/usePractitioners", () => ({ usePractitioners: () => practState.value }));
 
 vi.mock("@/hooks/useProfile", () => ({
@@ -20,7 +22,7 @@ vi.mock("@/hooks/usePlanAccess", () => ({
   usePlanAccess: () => ({ isPremium: false, appointmentsCap: 100, appointmentsUsed: 0, nearCap: false, loading: false }),
 }));
 vi.mock("@/hooks/usePaymentMode", () => ({
-  usePaymentMode: () => ({ mode: "mock", isMock: true }),
+  usePaymentMode: () => modeState.value,
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { functions: { invoke: invokeMock } },
@@ -31,6 +33,8 @@ describe("UpgradeCheckoutDialog", () => {
     invokeMock.mockReset();
     practState.value = { active: [], access: null, isMulti: false, loading: false };
     toastWarning.mockReset();
+    toastError.mockReset();
+    modeState.value = { mode: "mock", isMock: true, unavailable: false };
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -45,47 +49,78 @@ describe("UpgradeCheckoutDialog", () => {
     expect(screen.getByRole("button", { name: /pay .*3999.* upgrade/i })).toBeInTheDocument();
   });
 
-  it("creates an order and verifies a successful mock payment, then reloads the page", async () => {
-    const reloadSpy = vi.fn();
-    vi.stubGlobal("location", { ...window.location, reload: reloadSpy });
-
-    invokeMock.mockImplementation((fn: string) => {
-      if (fn === "create-plan-upgrade-order") {
-        return Promise.resolve({
-          data: { order_id: "order_mock_1", key_id: "mock_key", amount: 399900, currency: "INR", payment_id: "pay-row-1", mode: "mock" },
-          error: null,
-        });
-      }
-      if (fn === "verify-plan-upgrade-payment") {
-        return Promise.resolve({ data: { ok: true, plan_tier: "premium" }, error: null });
-      }
-      return Promise.resolve({ data: null, error: new Error("unexpected function " + fn) });
-    });
-
+  const approve = () => (fn: string) => {
+    if (fn === "create-plan-upgrade-order") {
+      return Promise.resolve({ data: { order_id: "order_mock_1", amount: 399900, currency: "INR", payment_id: "pay-row-1" }, error: null });
+    }
+    if (fn === "mock-simulate-payment") {
+      return Promise.resolve({ data: { razorpay_order_id: "order_mock_1", razorpay_payment_id: "pay_mock_1", razorpay_signature: "sig_mock_1" }, error: null });
+    }
+    if (fn === "verify-plan-upgrade-payment") {
+      return Promise.resolve({ data: { ok: true, plan_tier: "premium" }, error: null });
+    }
+    return Promise.resolve({ data: null, error: new Error("unexpected function " + fn) });
+  };
+  const openAndPay = () => {
     render(<UpgradeCheckoutDialog targetTier="premium" trigger={<button>Request Upgrade</button>} />);
     fireEvent.click(screen.getByRole("button", { name: "Request Upgrade" }));
     fireEvent.click(screen.getByRole("button", { name: /pay .* upgrade/i }));
+  };
+
+  it("orders, approves the test payment and verifies automatically (no modal), then reloads", async () => {
+    const reloadSpy = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload: reloadSpy });
+    invokeMock.mockImplementation(approve());
+    openAndPay();
 
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create-plan-upgrade-order", { body: { target_tier: "premium" } }));
-
-    // Mock mode opens MockCheckoutModal instead of real Razorpay Checkout —
-    // simulate its "Payment Successful" button.
-    await waitFor(() => expect(screen.getByText(/mock payment gateway/i)).toBeInTheDocument());
-
-    invokeMock.mockImplementationOnce((fn: string) => {
-      expect(fn).toBe("mock-simulate-payment");
-      return Promise.resolve({
-        data: { razorpay_order_id: "order_mock_1", razorpay_payment_id: "pay_mock_1", razorpay_signature: "sig_mock_1" },
-        error: null,
-      });
-    });
-    fireEvent.click(screen.getByRole("button", { name: /payment successful/i }));
-
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("verify-plan-upgrade-payment", expect.anything()));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("mock-simulate-payment", { body: { payment_id: "pay-row-1", result: "success" } }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("verify-plan-upgrade-payment", {
+      body: { payment_id: "pay-row-1", razorpay_order_id: "order_mock_1", razorpay_payment_id: "pay_mock_1", razorpay_signature: "sig_mock_1" },
+    }));
+    expect(screen.queryByText(/mock payment gateway/i)).not.toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(1000);
     await waitFor(() => expect(reloadSpy).toHaveBeenCalled());
-
     vi.unstubAllGlobals();
+  });
+
+  it("shows the Test mode badge while test payments are on", () => {
+    render(<UpgradeCheckoutDialog targetTier="premium" trigger={<button>Request Upgrade</button>} />);
+    fireEvent.click(screen.getByRole("button", { name: "Request Upgrade" }));
+    expect(screen.getByText(/test/i, { selector: "span,div" })).toBeInTheDocument();
+  });
+
+  it("does not verify when the test payment cannot be approved", async () => {
+    invokeMock.mockImplementation((fn: string) => fn === "mock-simulate-payment" ? Promise.resolve({ data: null, error: new Error("boom") }) : approve()(fn));
+    openAndPay();
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/could not be approved/i)));
+    expect(invokeMock.mock.calls.some((c) => c[0] === "verify-plan-upgrade-payment")).toBe(false);
+    expect(screen.getByRole("button", { name: /pay .* upgrade/i })).toBeEnabled();
+  });
+
+  it("shows the server's reason and keeps the dialog usable when verification fails", async () => {
+    invokeMock.mockImplementation((fn: string) => fn === "verify-plan-upgrade-payment"
+      ? Promise.resolve({ data: null, error: Object.assign(new Error("x"), { context: { json: async () => ({ error: "Signature mismatch" }) } }) })
+      : approve()(fn));
+    openAndPay();
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Signature mismatch"));
+    expect(screen.getByRole("button", { name: /pay .* upgrade/i })).toBeEnabled();
+  });
+
+  it("disables Pay with a contact-support message when payments are unavailable", () => {
+    modeState.value = { mode: "unavailable", isMock: false, unavailable: true };
+    render(<UpgradeCheckoutDialog targetTier="premium" trigger={<button>Request Upgrade</button>} />);
+    fireEvent.click(screen.getByRole("button", { name: "Request Upgrade" }));
+    expect(screen.getByRole("button", { name: /pay .* upgrade/i })).toBeDisabled();
+    expect(screen.getByText(/online payments are not available right now/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /contact support/i })).toHaveAttribute("href", "/contact");
+  });
+
+  it("switches to the unavailable state when the order answers PAYMENTS_UNAVAILABLE", async () => {
+    invokeMock.mockResolvedValue({ data: null, error: Object.assign(new Error("x"), { context: { json: async () => ({ error: "Online payments are not available right now.", code: "PAYMENTS_UNAVAILABLE" }) } }) });
+    openAndPay();
+    expect(await screen.findByRole("link", { name: /contact support/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /pay .* upgrade/i })).toBeDisabled();
   });
 
   describe("seat-loading gate", () => {
@@ -120,14 +155,12 @@ describe("UpgradeCheckoutDialog", () => {
       vi.stubGlobal("location", { ...window.location, reload: vi.fn() });
       practState.value = { active: [{}, {}], access: { seat_price: 500, seat_max: 6, purchased_seats: 2 }, isMulti: true, loading: false };
       invokeMock.mockImplementation((fn: string) => {
-        if (fn === "create-plan-upgrade-order") return Promise.resolve({ data: { order_id: "o", key_id: "k", amount: 1, currency: "INR", payment_id: "p", mode: "mock" }, error: null });
+        if (fn === "create-plan-upgrade-order") return Promise.resolve({ data: { order_id: "o", amount: 1, currency: "INR", payment_id: "p" }, error: null });
         if (fn === "verify-plan-upgrade-payment") return Promise.resolve({ data: { ok: true, plan_tier: "premium", seats_clamped: true }, error: null });
         return Promise.resolve({ data: { razorpay_order_id: "o", razorpay_payment_id: "pm", razorpay_signature: "s" }, error: null });
       });
       open();
       fireEvent.click(screen.getByRole("button", { name: /pay .* upgrade/i }));
-      await waitFor(() => expect(screen.getByText(/mock payment gateway/i)).toBeInTheDocument());
-      fireEvent.click(screen.getByRole("button", { name: /payment successful/i }));
       await waitFor(() => expect(toastWarning).toHaveBeenCalledWith(expect.stringMatching(/some seats couldn't be added/i), expect.anything()));
       vi.unstubAllGlobals();
     });

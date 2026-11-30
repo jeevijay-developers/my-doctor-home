@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { User, MapPin, Upload, UserCircle, Building2 } from "lucide-react";
-import DoctorPaymentOnboarding from "./DoctorPaymentOnboarding";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -428,23 +427,6 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
               </div>
             )}
           </div>
-
-          {/* Online Payments — Razorpay Route linked account onboarding */}
-          {profile && can("profile.edit") && (
-            <DoctorPaymentOnboarding
-              profile={{
-                id: profile.id,
-                full_name: profile.full_name,
-                phone: profile.phone,
-                clinic_email: profile.clinic_email,
-                razorpay_account_id: profile.razorpay_account_id,
-                razorpay_account_status: profile.razorpay_account_status,
-                razorpay_payment_enabled: profile.razorpay_payment_enabled,
-                razorpay_onboarding_error: profile.razorpay_onboarding_error,
-              }}
-              onStatusChange={refetch}
-            />
-          )}
         </CardContent>
       </Card>
   );

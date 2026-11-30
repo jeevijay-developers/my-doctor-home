@@ -58,7 +58,6 @@ describe("SABilling", () => {
     expect(await screen.findByText(/no subscription payments yet/i)).toBeInTheDocument();
     expect(screen.getAllByText("₹0").length).toBeGreaterThan(0);
     expect(screen.queryByText(/patient billing volume/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/once razorpay is connected/i)).not.toBeInTheDocument();
   });
 
   it("renders a transaction row with the doctor name, tier change, and bucketed status badge", async () => {

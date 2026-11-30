@@ -28,7 +28,7 @@ import VerificationCard from "./VerificationCard";
 import DeleteAccountDialog from "./DeleteAccountDialog";
 import CustomPlanSection from "./CustomPlanSection";
 import { useCustomPlan } from "@/hooks/useCustomPlan";
-import { applyCustomPlanToBullets } from "@/lib/customPlan";
+import { applyCustomPlanToBullets, customPlanApplication } from "@/lib/customPlan";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import MyDoctorDetailsCard from "./MyDoctorDetailsCard";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
@@ -316,7 +316,11 @@ const SettingsPage = () => {
                 <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
                   <div>
                     <Badge variant="secondary" className="capitalize text-sm font-semibold mb-2 bg-royal/10 text-royal">
-                      {profile?.plan_status || "trial"} Plan ({TIER_LABELS[planTier] || planTier})
+                      {profile?.plan_status || "trial"} Plan (
+                      {customPlanApplication(customPlan, planTier) === "applies" && profile?.plan_status === "active"
+                        ? `Custom · based on ${TIER_LABELS[planTier] || planTier}`
+                        : TIER_LABELS[planTier] || planTier}
+                      )
                     </Badge>
                     {profile?.plan_status === "trial" && (
                       <p className="text-sm text-muted-foreground mt-1">{daysLeft} day{daysLeft !== 1 ? "s" : ""} remaining in free trial</p>

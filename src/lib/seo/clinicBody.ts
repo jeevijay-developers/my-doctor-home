@@ -10,7 +10,6 @@ import { doctorPath } from "./blogSeo";
 import { hoursLines, openDaysSummary, type HoursRowLike } from "./clinicHours";
 import { activeTeam, distinctSpecialties, listedTeam } from "./clinicTeam";
 import {
-  acceptsOnlinePayment,
   doctorDisplayName,
   doctorHubPaths,
   formatDoctorName,
@@ -92,8 +91,8 @@ function bookingLink(url: string): string {
 }
 
 /** Plain-language steps; only what the booking widget really does. */
-function howToBookHtml(url: string, onlinePayment: boolean): string {
-  return `<h2>How to book</h2><p>Book an appointment online at ${bookingLink(url)}: choose the service, pick an available date and time slot, enter the patient's details and confirm.${onlinePayment ? " Online payment is available for consultations." : ""}</p>`;
+function howToBookHtml(url: string): string {
+  return `<h2>How to book</h2><p>Book an appointment online at ${bookingLink(url)}: choose the service, pick an available date and time slot, enter the patient's details and confirm.</p>`;
 }
 
 /** Home / (hub crumbs only while the directory is live) / ... as plain links. */
@@ -155,7 +154,7 @@ export function buildClinicBody(args: {
     })
     .join("");
   const reviews = reviewSentence(name, args.reviews);
-  return `<main>${crumbs(profile, escapeHtml(name))}<h1>${escapeHtml(name)}${specs ? ` - ${escapeHtml(specs)}` : ""}</h1><h2>Quick facts</h2><p>${quickFacts}</p><p>${escapeHtml(args.description)}</p>${contactHtml(profile)}${doctors ? `<h2>Our doctors</h2><ul>${doctors}</ul>` : ""}${servicesHtml(args.services, "Services")}${hoursHtml(args.workingHours, "Clinic hours")}${reviews ? `<h2>Patient reviews</h2><p>${escapeHtml(reviews)}</p>` : ""}${howToBookHtml(url, acceptsOnlinePayment(profile))}</main>`;
+  return `<main>${crumbs(profile, escapeHtml(name))}<h1>${escapeHtml(name)}${specs ? ` - ${escapeHtml(specs)}` : ""}</h1><h2>Quick facts</h2><p>${quickFacts}</p><p>${escapeHtml(args.description)}</p>${contactHtml(profile)}${doctors ? `<h2>Our doctors</h2><ul>${doctors}</ul>` : ""}${servicesHtml(args.services, "Services")}${hoursHtml(args.workingHours, "Clinic hours")}${reviews ? `<h2>Patient reviews</h2><p>${escapeHtml(reviews)}</p>` : ""}${howToBookHtml(url)}</main>`;
 }
 
 /** Crawler body of a single-doctor page: the same answer-first facts as a team clinic, for one doctor. */
@@ -191,5 +190,5 @@ export function buildSingleDoctorBody(args: {
     !DIRECTORY_HIDDEN && hubs.specialtyPath ? `<a href="${escapeHtml(hubs.specialtyPath)}">${escapeHtml(hubs.specialtyName ?? "")}</a>` : "",
   ].filter(Boolean).join(" / ");
   const reviews = reviewSentence(name, args.reviews);
-  return `<main><nav aria-label="Breadcrumb">${nav}</nav><h1>${escapeHtml(name)}${spec ? ` - ${escapeHtml(spec)}` : ""}</h1><h2>Quick facts</h2><p>${quickFacts}</p><p>${escapeHtml(args.description)}</p>${contactHtml(profile)}${servicesHtml(args.services, "Services")}${hoursHtml(args.workingHours, "Consulting hours")}${reviews ? `<h2>Patient reviews</h2><p>${escapeHtml(reviews)}</p>` : ""}${howToBookHtml(url, acceptsOnlinePayment(profile))}</main>`;
+  return `<main><nav aria-label="Breadcrumb">${nav}</nav><h1>${escapeHtml(name)}${spec ? ` - ${escapeHtml(spec)}` : ""}</h1><h2>Quick facts</h2><p>${quickFacts}</p><p>${escapeHtml(args.description)}</p>${contactHtml(profile)}${servicesHtml(args.services, "Services")}${hoursHtml(args.workingHours, "Consulting hours")}${reviews ? `<h2>Patient reviews</h2><p>${escapeHtml(reviews)}</p>` : ""}${howToBookHtml(url)}</main>`;
 }

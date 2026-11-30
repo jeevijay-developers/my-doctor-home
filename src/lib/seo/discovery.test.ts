@@ -10,7 +10,6 @@ const profile = {
   specialization: "Psychiatrist", city: "Hyderabad", state: "Telangana", address: "Plot 4, Road 2", phone: "9876543210",
   qualifications: "MBBS, MD (Psychiatry)", registration_number: "TS-12345", experience_years: 6, consultation_fee: 600,
   google_maps_url: "https://www.google.com/maps/place/X/@17.385,78.4867,17z",
-  razorpay_payment_enabled: true, razorpay_account_status: "active",
 };
 const pA: any = { id: "p1", slug: "yash", display_name: "Yash Jangid", specialization: "Psychiatrist", qualifications: "MBBS, MD (Psychiatry)", registration_number: "TS-12345", experience_years: 6, bio: "x".repeat(80), is_active: true, bookable: true, consultation_fee: 600, review_count: 3, avg_rating: 4.7 };
 const pB: any = { id: "p2", slug: "meena", display_name: "Meena Rao", specialization: "Gynecologist", is_active: true, bookable: false, consultation_fee: 900 };
@@ -84,8 +83,6 @@ describe("JSON-LD for AI answers and local search", () => {
     expect(n.areaServed).toEqual({ "@type": "City", name: "Hyderabad" });
     expect(n.geo).toEqual({ "@type": "GeoCoordinates", latitude: 17.385, longitude: 78.4867 });
     expect(n.knowsAbout).toEqual(["Psychiatrist", "Gynecologist", "Therapy session"]);
-    expect(n.paymentAccepted).toBe("Online payment");
-    expect(n.currenciesAccepted).toBe("INR");
     expect(n.isAcceptingNewPatients).toBe(true);
     expect(n.potentialAction.target.urlTemplate).toBe("https://doctylia.com/dr/next-best-clinic#booking");
     // credentials and registration belong to a doctor, not the clinic; no clinic-level rating
@@ -111,8 +108,6 @@ describe("JSON-LD for AI answers and local search", () => {
     for (const k of ["areaServed", "geo", "paymentAccepted", "currenciesAccepted", "isAcceptingNewPatients", "identifier", "hasCredential"]) expect(n[k]).toBeUndefined();
     const closed = graph(buildDoctorJsonLd({ ...(input as any), practitioners: [{ ...pA, bookable: false }, pB] }));
     expect(closed.isAcceptingNewPatients).toBeUndefined();
-    const noPay = graph(buildDoctorJsonLd({ ...(input as any), profile: { ...profile, razorpay_account_status: "pending" } }));
-    expect(noPay.paymentAccepted).toBeUndefined();
     const noGeo = graph(buildDoctorJsonLd({ ...(input as any), profile: { ...profile, google_maps_url: "https://maps.app.goo.gl/abc" } }));
     expect(noGeo.geo).toBeUndefined();
   });
@@ -154,7 +149,7 @@ describe("crawler bodies lead with Quick facts", () => {
     expect(t).toContain("rated 4.7 from 3 reviews");
     expect(t).toContain("next best clinic is rated 4.5 out of 5 from 2 patient reviews");
     expect(html).toContain("<h2>How to book</h2>");
-    expect(t).toContain("Online payment is available");
+    expect(t).not.toContain("Online payment is available");
   });
   it("omits sentences it has no data for (no hours, no fees, no city, no reviews, no online payment)", () => {
     const html = buildClinicBody({ profile: { slug: "c", clinic_name: "Plain Clinic" }, description: "d", practitioners: [{ ...pA, consultation_fee: null, review_count: 0 }, { ...pB, consultation_fee: undefined }] });

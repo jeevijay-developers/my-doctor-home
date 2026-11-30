@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({ doctor: {} as any }));
 
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
 vi.mock("@/contexts/DoctorContext", () => ({ useDoctorData: () => h.doctor }));
-vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "live", isMock: false }) }));
+vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "mock", isMock: true, unavailable: false }) }));
 vi.mock("@/hooks/useSlotAvailability", () => ({
   useSlotAvailability: () => ({ counts: {}, isFull: () => false, bookedIn: () => 0, refresh: vi.fn(async () => ({})) }),
 }));
@@ -19,9 +19,7 @@ vi.mock("./motion/useSplitReveal", () => ({ useSplitReveal: () => {} }));
 vi.mock("./motion/scroll", () => ({ dsScrollTo: vi.fn(), dsScrollToTop: vi.fn() }));
 vi.mock("./AppointmentSlip", () => ({ default: () => null }));
 vi.mock("./PaymentSlip", () => ({ default: () => null }));
-vi.mock("./MockCheckoutModal", () => ({ default: () => null }));
 vi.mock("@/lib/downloadPdfFromNode", () => ({ downloadPdfFromNode: vi.fn() }));
-vi.mock("@/lib/razorpayCheckout", () => ({ loadRazorpayCheckout: vi.fn(async () => undefined) }));
 
 const days = (pid: string) =>
   [0, 1, 2, 3, 4, 5, 6].map((d) => ({

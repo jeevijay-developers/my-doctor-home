@@ -1116,36 +1116,6 @@ const MyWebsite = () => {
                   <Label>Require Online Payment</Label>
                   <Switch checked={settings.require_payment ?? false} onCheckedChange={(v) => updateSetting("require_payment", v)} disabled={!canEditWebsite} />
                 </div>
-                {(!profile?.razorpay_payment_enabled || profile?.razorpay_account_status !== "active") && (
-                  <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning space-y-1.5">
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                      <span>Razorpay Linked Account Not Active</span>
-                    </div>
-                    <p className="text-muted-foreground">
-                      Live online payments require an active Razorpay Linked Account so consultation and service fees can be routed to your bank.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => nav("/admin/settings")}
-                      className="inline-flex items-center gap-1 font-medium text-royal hover:underline"
-                    >
-                      Configure Online Patient Payments in Settings &rarr;
-                    </button>
-                  </div>
-                )}
-                <div>
-                  <Label className="flex items-center gap-2">
-                    Payment Gateway
-                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${profile?.razorpay_payment_enabled && profile?.razorpay_account_status === "active" ? "bg-success/10 text-success" : "bg-warning/10 text-warning"}`}>
-                      {profile?.razorpay_payment_enabled && profile?.razorpay_account_status === "active" ? "Active" : "Not connected yet"}
-                    </span>
-                  </Label>
-                  <p className="mt-1 text-sm font-medium text-foreground">Razorpay Route</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Patient payments are routed directly to your Razorpay Linked Account (settled T+2).
-                  </p>
-                </div>
                 <div className="flex items-center justify-between">
                   <Label>Auto-Confirm Bookings</Label>
                   <Switch checked={settings.auto_confirm ?? true} onCheckedChange={(v) => updateSetting("auto_confirm", v)} />

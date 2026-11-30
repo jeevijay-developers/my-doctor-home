@@ -1,12 +1,9 @@
 project_id = "atmelijhxsjzjixhdfcu"
 
-[functions.create-razorpay-order]
+[functions.create-payment-order]
 verify_jwt = false
 
-[functions.verify-razorpay-payment]
-verify_jwt = false
-
-[functions.razorpay-webhook]
+[functions.verify-payment]
 verify_jwt = false
 
 [functions.mock-simulate-payment]

@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-const CACHE_TTL_MS = 60_000;
-let cachedMode: { value: "mock" | "live"; expiresAt: number } | null = null;
-let inFlightPromise: Promise<"mock" | "live" | null> | null = null;
+export type PaymentMode = "mock" | "unavailable";
 
-// Mirrors supabase/functions/_shared/paymentMode.ts's resolution — fetched
-// once so UI (booking widget, Bank/UPI Setup, Super Admin Payments) can show
-// a "TEST MODE" badge proactively, before any order is ever created.
+const CACHE_TTL_MS = 60_000;
+let cachedMode: { value: PaymentMode; expiresAt: number } | null = null;
+let inFlightPromise: Promise<PaymentMode | null> | null = null;
+
+/**
+ * Whether online payments work right now. There is no payment gateway: "mock" means test payments
+ * are on (the server has PAYMENT_MODE=mock and approves payments automatically, no money moves);
+ * "unavailable" means they are off and every payment is refused. null while it is being read.
+ */
 export const usePaymentMode = () => {
-  const [mode, setMode] = useState<"mock" | "live" | null>(() =>
+  const [mode, setMode] = useState<PaymentMode | null>(() =>
     cachedMode && cachedMode.expiresAt > Date.now() ? cachedMode.value : null
   );
 
@@ -26,10 +30,8 @@ export const usePaymentMode = () => {
         if (res && typeof res.then === "function") {
           inFlightPromise = Promise.resolve(res)
             .then(({ data }: any) => {
-              const resolved = data?.mode === "mock" || data?.mode === "live" ? data.mode : null;
-              if (resolved) {
-                cachedMode = { value: resolved, expiresAt: Date.now() + CACHE_TTL_MS };
-              }
+              const resolved: PaymentMode | null = data?.mode === "mock" ? "mock" : data?.mode === "unavailable" ? "unavailable" : null;
+              if (resolved) cachedMode = { value: resolved, expiresAt: Date.now() + CACHE_TTL_MS };
               return resolved;
             })
             .catch(() => null)
@@ -53,5 +55,5 @@ export const usePaymentMode = () => {
     };
   }, []);
 
-  return { mode, isMock: mode === "mock" };
+  return { mode, isMock: mode === "mock", unavailable: mode === "unavailable" };
 };

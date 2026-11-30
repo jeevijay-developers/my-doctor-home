@@ -1,6 +1,4 @@
-// doctylia-razorpay-design.md §2 — Super Admin triggers this (manually from the
-// Payments & Payouts screen for now; wire to a real cron once the platform
-// Razorpay account is live) to roll up last month's captured-but-unpaid ledger
+// Super Admin triggers this (manually from the Payments screen) to roll up last month's captured-but-unpaid ledger
 // entries into one pending payout per doctor.
 import { createClient } from "npm:@supabase/supabase-js@2";
 

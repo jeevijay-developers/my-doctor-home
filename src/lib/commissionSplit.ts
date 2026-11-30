@@ -11,7 +11,7 @@ export interface CommissionSplitResult {
   grossPaise: number;
   /** Platform charge deducted by Doctylia in integer paise */
   commissionPaise: number;
-  /** Net amount routed to the doctor's Razorpay Linked Account in integer paise */
+  /** Net amount the doctor keeps after the platform charge, in integer paise */
   doctorNetPaise: number;
   /** Gross consultation/service fee in INR (2 decimal places) */
   grossAmount: number;
@@ -47,7 +47,7 @@ export function resolveCommissionPercent(
 
 /**
  * Computes the exact integer-paise split between Doctylia (platform commission)
- * and the Doctor's Razorpay Route Linked Account.
+ * and the Doctor (the doctor's share).
  *
  * Invariant: `commissionPaise + doctorNetPaise === grossPaise`
  */

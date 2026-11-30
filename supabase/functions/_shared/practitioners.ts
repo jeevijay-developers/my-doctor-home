@@ -1,4 +1,4 @@
-// Which doctor (practitioner) a paid public booking is for. Shared by create-razorpay-order
+// Which doctor (practitioner) a paid public booking is for. Shared by create-payment-order
 // (and anything else that books on a patient's behalf). Pure rule + one DB read; no Node imports,
 // so it runs on Deno and is unit-tested by Vitest.
 
@@ -67,8 +67,8 @@ export function phoneOwnsClinic(phoneDigits: string, profileRows: { phone: strin
 }
 
 /** `rows` = the service's `service_practitioners` rows. No rows = offered by every doctor;
- *  otherwise only the mapped doctors offer it. Used by create-razorpay-order only (never by
- *  verify-razorpay-payment: a paid booking is never refused after payment). */
+ *  otherwise only the mapped doctors offer it. Used by create-payment-order only (never by
+ *  verify-payment: a paid booking is never refused after payment). */
 export function serviceOfferedBy(rows: { practitioner_id: string }[] | null | undefined, practitionerId: string): boolean {
   if (!rows || rows.length === 0) return true;
   return rows.some((r) => r.practitioner_id === practitionerId);

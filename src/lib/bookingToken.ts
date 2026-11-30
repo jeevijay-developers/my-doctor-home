@@ -3,7 +3,7 @@
 // 31-letter alphabet is ~27 billion values, drawn from the browser's secure random source.
 // (Older bookings carry short T123-style tokens; lookups still accept them.)
 //
-// supabase/functions/verify-razorpay-payment/index.ts generates tokens the same way on
+// supabase/functions/verify-payment/index.ts generates tokens the same way on
 // Deno; keep the alphabet and length in step.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: easy to read out loud
 const LENGTH = 7;

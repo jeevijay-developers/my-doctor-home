@@ -1,15 +1,13 @@
 // Step 1 of the self-service plan-upgrade flow: Settings/LockedFeatureCard
-// "Upgrade" button -> create-order -> Razorpay Checkout (or the mock
-// checkout in PAYMENT_MODE=mock) -> verify-plan-upgrade-payment. Mirrors
-// create-razorpay-order's shape exactly, but writes to
+// "Upgrade" button -> create-order -> test checkout (mock-simulate-payment,
+// PAYMENT_MODE=mock only; otherwise 503 PAYMENTS_UNAVAILABLE) ->
+// verify-plan-upgrade-payment. Mirrors create-payment-order's shape, but writes to
 // plan_upgrade_payments (a doctor paying the platform) instead of payments
 // (a patient paying a doctor).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { resolvePaymentMode, isExplicitMockMode, mockId, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { isExplicitMockMode, paymentsUnavailable, mockId, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
 import { parseRenewalSeats, quoteErrorResponse, renewalTotalRupees, seatPriceFromSetting } from "../_shared/seatOrder.ts";
 
-const RAZORPAY_KEY_ID = Deno.env.get("RAZORPAY_KEY_ID");
-const RAZORPAY_KEY_SECRET = Deno.env.get("RAZORPAY_KEY_SECRET");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -30,6 +28,8 @@ Deno.serve(async (req) => {
   const preflight = beginPaymentRequest(req);
   if (preflight) return preflight;
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
+  // Fail closed: a test upgrade grants a real tier, so it needs PAYMENT_MODE=mock on purpose.
+  if (!isExplicitMockMode()) return paymentsUnavailable();
 
   const authHeader = req.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) return json(401, { error: "Missing authorization" });
@@ -165,84 +165,27 @@ Deno.serve(async (req) => {
   }
   const seatColumns = seats > 0 ? { seats_quantity: seats, unit_price: seatUnitPrice } : {};
   const amountPaise = Math.round(amountRupees * 100);
-  const hasLiveKeys = Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET);
-  const mode = resolvePaymentMode(hasLiveKeys);
 
-  if (mode === "mock") {
-    // Mock upgrades are free upgrades: require PAYMENT_MODE=mock to be set on
-    // purpose rather than falling into mock because a secret went missing.
-    if (!isExplicitMockMode()) {
-      return json(501, { error: "Online payment isn't active yet. Please try again shortly." });
-    }
-    const orderId = mockId("order");
-    const { data: paymentRow, error: insErr } = await admin.from("plan_upgrade_payments").insert({
-      doctor_id: doctorId,
-      from_tier: fromTier,
-      target_tier: targetTier,
-      amount: amountRupees,
-      currency: "INR",
-      status: "created",
-      razorpay_order_id: orderId,
-      raw_response: { mock: true, order_id: orderId, amount: amountPaise },
-      is_mock: true,
-      ...seatColumns,
-    }).select("id").single();
-    if (insErr) return json(500, { error: insErr.message });
+  const orderId = mockId("order");
+  const { data: paymentRow, error: insErr } = await admin.from("plan_upgrade_payments").insert({
+    doctor_id: doctorId,
+    from_tier: fromTier,
+    target_tier: targetTier,
+    amount: amountRupees,
+    currency: "INR",
+    status: "created",
+    razorpay_order_id: orderId,
+    raw_response: { mock: true, order_id: orderId, amount: amountPaise },
+    is_mock: true,
+    ...seatColumns,
+  }).select("id").single();
+  if (insErr) return json(500, { error: insErr.message });
 
-    return json(200, {
-      order_id: orderId,
-      key_id: "mock_key",
-      amount: amountPaise,
-      currency: "INR",
-      payment_id: paymentRow.id,
-      mode: "mock",
-    });
-  }
-
-  if (!hasLiveKeys) {
-    return json(501, { error: "Online payment isn't active yet. Please try again shortly." });
-  }
-
-  try {
-    const basicAuth = btoa(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`);
-    const res = await fetch("https://api.razorpay.com/v1/orders", {
-      method: "POST",
-      headers: { Authorization: `Basic ${basicAuth}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amount: amountPaise,
-        currency: "INR",
-        notes: seats > 0
-          ? { doctor_id: doctorId, target_tier: targetTier, seats: String(seats) }
-          : { doctor_id: doctorId, target_tier: targetTier },
-      }),
-    });
-    const order = await res.json();
-    if (!res.ok) return json(502, { error: order?.error?.description || "Razorpay order creation failed" });
-
-    const { data: paymentRow, error: insErr } = await admin.from("plan_upgrade_payments").insert({
-      doctor_id: doctorId,
-      from_tier: fromTier,
-      target_tier: targetTier,
-      amount: amountRupees,
-      currency: order.currency || "INR",
-      status: "created",
-      razorpay_order_id: order.id,
-      raw_response: order,
-      is_mock: false,
-      ...seatColumns,
-    }).select("id").single();
-    if (insErr) return json(500, { error: insErr.message });
-
-    return json(200, {
-      order_id: order.id,
-      key_id: RAZORPAY_KEY_ID,
-      amount: order.amount,
-      currency: order.currency,
-      payment_id: paymentRow.id,
-      mode: "live",
-    });
-  } catch (e) {
-    console.error("create-plan-upgrade-order error:", e);
-    return json(500, { error: (e as Error).message || "Internal error" });
-  }
+  return json(200, {
+    order_id: orderId,
+    amount: amountPaise,
+    currency: "INR",
+    payment_id: paymentRow.id,
+    mode: "mock",
+  });
 });

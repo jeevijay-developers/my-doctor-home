@@ -2,8 +2,7 @@
 //
 // Doctors: profiles.slug is set, onboarding_completed is true, and
 // plan_status is not 'cancelled'. Superadmin suspend writes plan_status =
-// 'cancelled'. There is no is_suspended column. razorpay_account_status
-// 'suspended' is a payout-account state, not an account ban, so it is ignored.
+// 'cancelled'. There is no is_suspended column.
 //
 // Blog posts: publication is is_published (not a status enum). The public route
 // is /dr/:slug/blog/:slugOrId; blog_posts.slug (trigger-generated) is preferred

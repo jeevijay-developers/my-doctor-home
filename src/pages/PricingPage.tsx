@@ -38,8 +38,8 @@ const FAQS: { q: string; a: (commission: number | null) => React.ReactNode }[] =
       <>
         <strong className="text-navy">Only on online payments.</strong> Your subscription is a flat monthly price with
         no per-booking fee. When a patient pays online through the platform, a service charge
-        {c != null ? ` (currently ${c}% by default)` : ""} is deducted and the rest is routed to your linked bank
-        account. Pay-at-clinic bookings carry no platform charge.
+        {c != null ? ` (currently ${c}% by default)` : ""} is deducted and the rest is your share.
+        Pay-at-clinic bookings carry no platform charge.
       </>
     ),
   },
@@ -388,7 +388,7 @@ const PricingPage = () => {
               <h3 className="font-heading text-xl font-bold leading-snug text-navy sm:text-2xl md:text-3xl">Automated GST invoices &amp; online payments</h3>
               <p className="text-sm leading-relaxed text-muted-foreground md:text-base">
                 Say goodbye to manual receipts. Doctylia creates GST invoices from the practice dashboard, right next to
-                appointments and patient records, and accepts UPI and card payments through Razorpay.
+                appointments and patient records, and accepts UPI and card payments through our payment partner.
               </p>
               <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap">
                 {["Invoice created when a visit is completed and paid", "Payment tracking in one place"].map((t) => (

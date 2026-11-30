@@ -7,8 +7,8 @@ import LandingFooter from "@/components/landing/LandingFooter";
 // Digital Personal Data Protection Act (DPDP Act), 2023 compliance. Do not
 // treat this as final or publish it as binding without sign-off from a
 // qualified lawyer: this platform collects patient-adjacent health data
-// (appointments, prescriptions, clinical notes), doctor financial/payout
-// details, and processes payments via Razorpay/RazorpayX. Content here was
+// (appointments, prescriptions, clinical notes), doctor financial
+// details, and processes payments through a third-party payment partner. Content here was
 // drafted directly against the current Supabase schema and edge functions
 // (see the sections below) rather than assumed - but the DPDP Act concepts
 // (Grievance Officer, consent, retention, breach notification) still need a
@@ -48,11 +48,6 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
         <ul>
           <li>Account and profile information: name, email, clinic name, specialization, city, qualifications, experience, and profile photo.</li>
           <li>Subscription and billing information: plan tier, subscription payment history.</li>
-          <li>
-            Payout information: bank account holder name, account number, IFSC code, and/or UPI ID, used to
-            settle consultation payments collected on the Practitioner's behalf. This is financial account
-            information and is treated as sensitive.
-          </li>
           <li>Content the Practitioner creates: website content, service and pricing listings, gallery photos, and blog posts (including AI-assisted blog content).</li>
           <li>Staff accounts the Practitioner creates: staff name, username, and the specific permissions granted to that staff member.</li>
         </ul>
@@ -71,7 +66,7 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
           <li>
             Payment records: a record that a consultation payment was made, its amount, and its status.
             Doctylia does not store raw card, UPI, or net-banking credentials - those are handled entirely
-            by Razorpay, which is PCI-DSS compliant.
+            by our payment partner.
           </li>
         </ul>
         <p><strong>Automatically collected:</strong></p>
@@ -96,7 +91,7 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
     body: (
       <ul>
         <li>To provide the Service - operating a Practitioner's branded website, appointment booking, patient records, prescriptions, and billing.</li>
-        <li>To process payments and payouts, via Razorpay and RazorpayX.</li>
+        <li>To process payments, through our payment partner.</li>
         <li>To send appointment confirmations, reminders, and checkup follow-ups, by email, WhatsApp, or SMS depending on what the Practitioner has enabled and the patient's provided contact details.</li>
         <li>To operate account security and access control, including staff permission enforcement.</li>
         <li>To respond to support requests and, where a Practitioner reports it, to moderate blog content for policy compliance.</li>
@@ -150,8 +145,8 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
             relevant permissions to) whose website the booking was made through.
           </li>
           <li>
-            <strong>Razorpay / RazorpayX</strong> - to process consultation payments and Practitioner
-            subscription billing, and to settle payouts to a Practitioner's bank account or UPI ID.
+            <strong>Our payment partner</strong> - to process consultation payments and Practitioner
+            subscription billing.
           </li>
           <li>
             <strong>Supabase</strong> - Doctylia's database, authentication, and file storage
@@ -189,9 +184,9 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
           Access to patient and Practitioner data within the Service is controlled by row-level database
           security rules and, for staff accounts, by the specific permissions a Practitioner has granted
           them (for example, a staff member without billing access cannot view billing data, and a
-          member without patient medical-record access cannot view prescriptions). Doctor bank/payout
-          details are only accessible to the Practitioner who owns them and to Doctylia's platform
-          administrators for the purpose of processing payouts.
+          member without patient medical-record access cannot view prescriptions). Payment and billing
+          records are only accessible to the Practitioner who owns them and to Doctylia's platform
+          administrators for the purpose of operating and supporting the Service.
         </p>
       </>
     ),

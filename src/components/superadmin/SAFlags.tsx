@@ -277,7 +277,7 @@ const SAFlags = () => {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Set the default platform service charge percentage deducted from online patient consultation and service payments before routing the net share to the doctor's Razorpay Linked Account. Doctors with a per-doctor override are unaffected.
+            Set the default platform service charge percentage deducted from online patient consultation and service payments and recorded as the platform's share. Doctors with a per-doctor override are unaffected.
           </p>
 
           <div className="max-w-xs space-y-1.5">
@@ -385,7 +385,7 @@ const SAFlags = () => {
                   </div>
                 </div>
                 <p className="text-amber-600 dark:text-amber-400 text-xs font-medium">
-                  ⚠ This change is logged to the Audit Log and applies to new Razorpay Route orders immediately.
+                  ⚠ This change is logged to the Audit Log and applies to new online payments immediately.
                 </p>
               </div>
             </AlertDialogDescription>

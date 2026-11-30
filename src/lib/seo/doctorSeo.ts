@@ -209,11 +209,6 @@ export function postalAddress(profile: any): Record<string, unknown> | null {
   };
 }
 
-/** Online payment is switched on and the clinic's payout account is live (the BookingWidget's own gate). */
-export function acceptsOnlinePayment(profile: any): boolean {
-  return profile?.razorpay_payment_enabled === true && profile?.razorpay_account_status === "active";
-}
-
 /** "MBBS, MD (Medicine)" -> ["MBBS", "MD (Medicine)"]: commas inside brackets do not split. */
 export function splitQualifications(raw: unknown): string[] {
   const text = String(raw ?? "").trim();
@@ -259,7 +254,6 @@ function discoveryFields(args: {
     ...(city ? { areaServed: { "@type": "City", name: city } } : {}),
     ...(coords ? { geo: { "@type": "GeoCoordinates", latitude: coords.latitude, longitude: coords.longitude } } : {}),
     ...(known.length ? { knowsAbout: known } : {}),
-    ...(acceptsOnlinePayment(profile) ? { paymentAccepted: "Online payment", currenciesAccepted: "INR" } : {}),
     ...(args.acceptingNew ? { isAcceptingNewPatients: true } : {}),
     ...(canonical ? { potentialAction: reserveAction(canonical) } : {}),
   };

@@ -20,7 +20,9 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
 vi.mock("@/contexts/DoctorContext", () => ({ useDoctorData: () => h.doctor }));
-vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "live", isMock: false }) }));
+vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "mock", isMock: true, unavailable: false }) }));
+// The test payment is refused here: these tests only look at the order the widget creates.
+vi.mock("@/lib/testPayment", () => ({ approveTestPayment: async () => ({ ok: false, message: "Test payment refused." }) }));
 vi.mock("@/hooks/useSlotAvailability", () => ({
   useSlotAvailability: (...args: unknown[]) => {
     h.slotArgs.push(args);
@@ -32,9 +34,7 @@ vi.mock("./motion/useSplitReveal", () => ({ useSplitReveal: () => {} }));
 vi.mock("./motion/scroll", () => ({ dsScrollTo: vi.fn(), dsScrollToTop: vi.fn() }));
 vi.mock("./AppointmentSlip", () => ({ default: () => null }));
 vi.mock("./PaymentSlip", () => ({ default: () => null }));
-vi.mock("./MockCheckoutModal", () => ({ default: () => null }));
 vi.mock("@/lib/downloadPdfFromNode", () => ({ downloadPdfFromNode: vi.fn() }));
-vi.mock("@/lib/razorpayCheckout", () => ({ loadRazorpayCheckout: vi.fn(async () => undefined) }));
 
 const days = (pid: string, start: string, end: string) =>
   Array.from({ length: 7 }, (_, d) => ({
@@ -221,23 +221,16 @@ describe("BookingWidget (multi-doctor clinic, pay at clinic)", () => {
 });
 
 describe("BookingWidget (multi-doctor clinic, online payment)", () => {
-  const ORDER = { payment_id: "pay-1", order_id: "order_1", key_id: "rzp_test_x", amount: 120000, currency: "INR", mode: "live" };
-  const rz = { instances: [] as any[], opened: 0 };
-  const orderCalls = () => mock.current.invoke.mock.calls.filter((c: any[]) => c[0] === "create-razorpay-order");
+  const ORDER = { payment_id: "pay-1", order_id: "order_1", amount: 120000, currency: "INR" };
+  const orderCalls = () => mock.current.invoke.mock.calls.filter((c: any[]) => c[0] === "create-payment-order");
 
   beforeEach(() => {
     vi.clearAllMocks();
     h.slotArgs = [];
-    rz.instances = []; rz.opened = 0;
-    (window as any).Razorpay = function (this: any, opts: any) {
-      rz.instances.push(opts);
-      this.on = () => {};
-      this.open = () => { rz.opened++; };
-    };
     setDoctor({ settings: { booking_advance_days: 7, slot_duration_minutes: 30, require_payment: true } });
     mock.current = createTableMock();
     mock.current.invoke.mockImplementation(async (fn: string) =>
-      fn === "create-razorpay-order" ? { data: ORDER, error: null } : { data: null, error: null });
+      fn === "create-payment-order" ? { data: ORDER, error: null } : { data: null, error: null });
   });
 
   const gotoReview = async () => {
@@ -254,9 +247,8 @@ describe("BookingWidget (multi-doctor clinic, online payment)", () => {
     await gotoReview();
     expect(screen.getAllByText("Dr. Vikram Shah").length).toBeGreaterThan(1); // review (and the aside) name the doctor
     fireEvent.click(screen.getByRole("button", { name: "Pay Now" }));
-    await waitFor(() => expect(rz.opened).toBe(1));
+    await waitFor(() => expect(orderCalls()).toHaveLength(1));
     expect(orderCalls()[0][1].body).toMatchObject({ doctor_id: "doc-1", practitioner_id: "pb", amount: 1200, time_slot: "15:00" });
-    expect(rz.instances[0].name).toBe("Dr. Vikram Shah");
   });
 
   it("PRACTITIONER_NOT_BOOKABLE from the order shows the doctor message", async () => {
@@ -268,7 +260,6 @@ describe("BookingWidget (multi-doctor clinic, online payment)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pay Now" }));
     await waitFor(() =>
       expect(h.toastError).toHaveBeenCalledWith("Booking not completed", { description: "This doctor is not taking bookings right now." }));
-    expect(rz.opened).toBe(0);
   });
 
   it("INVALID_SERVICE from the order shows the service message", async () => {
@@ -280,17 +271,15 @@ describe("BookingWidget (multi-doctor clinic, online payment)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pay Now" }));
     await waitFor(() =>
       expect(h.toastError).toHaveBeenCalledWith("Booking not completed", { description: "This doctor doesn't offer that service. Please choose another service or doctor." }));
-    expect(rz.opened).toBe(0);
   });
 
-  it("changing doctor after an abandoned order drops it, and the new order names the new doctor", async () => {
+  it("changing doctor after a failed payment drops the order, and the new order names the new doctor", async () => {
     render(<BookingWidget />);
     await gotoReview();
     fireEvent.click(screen.getByRole("button", { name: "Pay Now" }));
-    await waitFor(() => expect(rz.opened).toBe(1));
-    act(() => rz.instances[0].modal.ondismiss());
+    await screen.findByText("Test payment refused.");
     // Back to details, then When, then change the doctor.
-    fireEvent.click(screen.getAllByRole("button", { name: "Back" })[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Booking Details" }));
     await screen.findByLabelText(/^Full name/);
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await screen.findByRole("heading", { name: "Select Time Slot" });
@@ -304,8 +293,7 @@ describe("BookingWidget (multi-doctor clinic, online payment)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: /Review Booking Summary/ });
     fireEvent.click(screen.getByRole("button", { name: "Pay Now" }));
-    await waitFor(() => expect(rz.opened).toBe(2));
-    expect(orderCalls()).toHaveLength(2);
+    await waitFor(() => expect(orderCalls()).toHaveLength(2));
     expect(orderCalls()[1][1].body).toMatchObject({ practitioner_id: "pa", time_slot: "09:00", amount: 750 });
   });
 });

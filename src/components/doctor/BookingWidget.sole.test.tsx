@@ -18,7 +18,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
 vi.mock("@/contexts/DoctorContext", () => ({ useDoctorData: () => h.doctor }));
-vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "live", isMock: false }) }));
+vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => ({ mode: "mock", isMock: true, unavailable: false }) }));
 vi.mock("@/hooks/useSlotAvailability", () => ({
   useSlotAvailability: (...args: unknown[]) => {
     h.slotArgs.push(args);
@@ -30,9 +30,7 @@ vi.mock("./motion/useSplitReveal", () => ({ useSplitReveal: () => {} }));
 vi.mock("./motion/scroll", () => ({ dsScrollTo: vi.fn(), dsScrollToTop: vi.fn() }));
 vi.mock("./AppointmentSlip", () => ({ default: () => null }));
 vi.mock("./PaymentSlip", () => ({ default: () => null }));
-vi.mock("./MockCheckoutModal", () => ({ default: () => null }));
 vi.mock("@/lib/downloadPdfFromNode", () => ({ downloadPdfFromNode: vi.fn() }));
-vi.mock("@/lib/razorpayCheckout", () => ({ loadRazorpayCheckout: vi.fn(async () => undefined) }));
 
 const days = (pid: string, start: string, end: string) =>
   Array.from({ length: 7 }, (_, d) => ({
@@ -118,7 +116,6 @@ describe("BookingWidget (clinic with several doctors but one bookable)", () => {
   it("sends practitioner_id with the payment order", async () => {
     setDoctor({ settings: { booking_advance_days: 7, slot_duration_minutes: 30, require_payment: true } });
     mock.current.invoke.mockImplementation(async () => ({ data: null, error: null }));
-    (window as any).Razorpay = function (this: any) { this.on = () => {}; this.open = () => {}; };
     render(<BookingWidget />);
     await gotoDetails("03:00 PM");
     fillDetails();
@@ -126,7 +123,7 @@ describe("BookingWidget (clinic with several doctors but one bookable)", () => {
     await screen.findByRole("heading", { name: /Review Booking Summary/ });
     fireEvent.click(screen.getByRole("button", { name: "Pay Now" }));
     await waitFor(() => expect(mock.current.invoke).toHaveBeenCalled());
-    expect(mock.current.invoke.mock.calls[0][0]).toBe("create-razorpay-order");
+    expect(mock.current.invoke.mock.calls[0][0]).toBe("create-payment-order");
     expect(mock.current.invoke.mock.calls[0][1].body).toMatchObject({ practitioner_id: "pb", amount: 1200 });
   });
 

@@ -9,16 +9,16 @@ import { usePlanAccess } from "@/hooks/usePlanAccess";
 import { usePaymentMode } from "@/hooks/usePaymentMode";
 import { toast } from "sonner";
 import { edgeFunctionErrorMessage } from "@/lib/edgeFunctionError";
-import { loadRazorpayCheckout } from "@/lib/razorpayCheckout";
+import { approveTestPayment } from "@/lib/testPayment";
+import { paymentErrorInfo } from "@/lib/paymentErrors";
 import { TIER_LABELS, TIER_PRICES, hasNoActivePlan, getTierFeatures, getDoctorTierPrice, DEFAULT_APPOINTMENT_CAP } from "@/lib/planFeatures";
 import { usePlanPrices, planPricesToRecord } from "@/hooks/usePlanPrices";
 import { applyCustomPlanToBullets } from "@/lib/customPlan";
 import { useCustomPlan } from "@/hooks/useCustomPlan";
-import MockCheckoutModal from "@/components/doctor/MockCheckoutModal";
 import TestModeBadge from "@/components/shared/TestModeBadge";
 import { formatDistanceToNow, parseISO } from "date-fns";
 
-type Order = { order_id: string; key_id: string; amount: number; currency: string; payment_id: string; mode: "mock" | "live" };
+type Order = { order_id: string; amount: number; currency: string; payment_id: string };
 type CheckoutResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 
 const SEATS_GATE_MS = 8000;
@@ -32,13 +32,13 @@ const UpgradeCheckoutDialog = ({
 }) => {
   const { profile } = useProfile();
   const { appointmentsCap, standardCap } = usePlanAccess();
-  const { isMock } = usePaymentMode();
+  const { isMock, unavailable } = usePaymentMode();
+  const [unavailableNow, setUnavailableNow] = useState(false);
+  const paymentsUnavailable = unavailable || unavailableNow;
   const { proPrice, premiumPrice, loading: pricesLoading } = usePlanPrices();
   const livePrices = planPricesToRecord({ proPrice, premiumPrice });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [order, setOrder] = useState<Order | null>(null);
-  const [mockOpen, setMockOpen] = useState(false);
 
   // Optional "Extra doctors" row on a Premium renewal: only for a clinic that already runs more
   // than one doctor or holds purchased seats, and only while a seat price is set. Everyone else
@@ -67,7 +67,7 @@ const UpgradeCheckoutDialog = ({
   // guess "trial" for them (that made the dialog promise an instant upgrade).
   const fromStatus = profile?.plan_status ?? null;
   const noActivePlan = fromStatus !== null && hasNoActivePlan(fromStatus);
-  // The Razorpay amount comes from the server; this only guards a Pay button
+  // The amount comes from the server; this only guards a Pay button
   // showing the default price for a moment before the real one has loaded.
   const verifying = useRef(false);
   const toLabel = TIER_LABELS[targetTier];
@@ -94,9 +94,7 @@ const UpgradeCheckoutDialog = ({
   const checkoutReady = !pricesLoading && !customPlanLoading && !seatsGate;
 
   const handleResult = async (o: Order, response: CheckoutResponse) => {
-    // Razorpay can deliver the success handler and the modal dismissal close
-    // together; only one verification may run, and a dismiss during it must not
-    // re-enable Pay (that allowed a second payment while the first was in flight).
+    // Only one verification may run at a time (a double click must not pay twice).
     if (verifying.current) return;
     verifying.current = true;
     const { data, error } = await supabase.functions.invoke("verify-plan-upgrade-payment", {
@@ -109,13 +107,13 @@ const UpgradeCheckoutDialog = ({
     });
     verifying.current = false;
     if (error || !data?.ok) {
-      const message = await edgeFunctionErrorMessage(error, "Payment verification failed. Please contact support with your payment ID.");
-      toast.error(message);
-      setMockOpen(false);
+      const info = await paymentErrorInfo(error, "Payment verification failed. Please contact support with your payment ID.");
+      if (info.unavailable) setUnavailableNow(true);
+      toast.error(info.message);
       setBusy(false);
       return;
     }
-    
+
     if (data?.seats_clamped) {
       toast.warning("Some seats couldn't be added — the clinic will refund the difference.", { duration: 8000 });
     }
@@ -125,9 +123,7 @@ const UpgradeCheckoutDialog = ({
     } else {
       toast.success(`You're now on ${toLabel}!`);
     }
-    
-    setMockOpen(false);
-    setOrder(null);
+
     setOpen(false);
     // useProfile() has no shared state across components — each caller
     // fetches its own independent copy, so refetching this dialog's own
@@ -140,61 +136,28 @@ const UpgradeCheckoutDialog = ({
     setTimeout(() => window.location.reload(), data?.seats_clamped ? 4000 : willBeScheduled ? 2000 : 900);
   };
 
-  const handleFailed = (message: string) => {
-    toast.error(message);
-    setMockOpen(false);
-    setBusy(false);
-  };
-
-  const handleDismiss = () => {
-    if (verifying.current) return;
-    setMockOpen(false);
-    setBusy(false);
-  };
-
+  // Test payments: order -> automatic approval -> verify, with no popup and no extra click.
   const startCheckout = async () => {
-    if (busy || !checkoutReady) return;
+    if (busy || !checkoutReady || paymentsUnavailable) return;
     setBusy(true);
     const { data, error } = await supabase.functions.invoke("create-plan-upgrade-order", {
       body: extraSeats > 0 ? { target_tier: targetTier, seats: extraSeats } : { target_tier: targetTier },
     });
-    if (error || !data?.order_id) {
-      const message = await edgeFunctionErrorMessage(error, "Couldn't start checkout. Please try again shortly.");
-      toast.error(message);
+    if (error || !data?.payment_id) {
+      const info = await paymentErrorInfo(error, "Couldn't start checkout. Please try again shortly.");
+      if (info.unavailable) setUnavailableNow(true);
+      toast.error(info.message);
       setBusy(false);
       return;
     }
     const o: Order = data;
-    setOrder(o);
-
-    if (o.mode === "mock") {
-      setMockOpen(true);
-      return;
-    }
-
-    try {
-      await loadRazorpayCheckout();
-    } catch {
-      toast.error("Couldn't load the payment gateway. Please try again.");
+    const approved = await approveTestPayment(o.payment_id);
+    if (!("response" in approved)) {
+      toast.error(approved.message);
       setBusy(false);
       return;
     }
-
-    const rzp = new (window as any).Razorpay({
-      key: o.key_id,
-      amount: o.amount,
-      currency: o.currency,
-      order_id: o.order_id,
-      name: "Doctylia",
-      description: `Upgrade to ${toLabel}`,
-      theme: { color: "#1e3a8a" },
-      handler: (response: CheckoutResponse) => handleResult(o, response),
-      modal: { ondismiss: handleDismiss },
-    });
-    rzp.on("payment.failed", (resp: { error?: { description?: string } }) => {
-      handleFailed(resp?.error?.description || "Your payment could not be completed. Please try again.");
-    });
-    rzp.open();
+    await handleResult(o, approved.response);
   };
 
   return (
@@ -247,22 +210,16 @@ const UpgradeCheckoutDialog = ({
           {seatsGateExpired && (
             <p role="alert" className="text-xs text-warning">Your extra doctor seats won't be included in this renewal.</p>
           )}
-          <Button onClick={startCheckout} disabled={busy || !checkoutReady} className="w-full">
+          {paymentsUnavailable && (
+            <p role="alert" className="text-xs text-warning">
+              Online payments are not available right now. Please <a href="/contact" className="underline">contact support</a> to {noActivePlan ? "reactivate" : "change"} your plan.
+            </p>
+          )}
+          <Button onClick={startCheckout} disabled={busy || !checkoutReady || paymentsUnavailable} className="w-full">
             {busy ? "Processing…" : `Pay ₹${price} & ${willBeScheduled ? "Schedule" : noActivePlan ? "Reactivate" : "Upgrade"}`}
           </Button>
         </div>
 
-        {order?.mode === "mock" && (
-          <MockCheckoutModal
-            open={mockOpen}
-            paymentId={order.payment_id}
-            amount={order.amount / 100}
-            doctorName="Doctylia"
-            onResult={(response) => handleResult(order, response)}
-            onFailed={handleFailed}
-            onDismiss={handleDismiss}
-          />
-        )}
       </DialogContent>
     </Dialog>
   );
