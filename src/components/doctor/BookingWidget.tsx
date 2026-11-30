@@ -26,7 +26,6 @@ import { buildAppointmentIcs, downloadIcs } from "@/lib/doctorSite/ics";
 import { dsScrollTo } from "./motion/scroll";
 import DsButton from "./ui/DsButton";
 import DatePicker from "./booking/DatePicker";
-import TimePicker from "./booking/TimePicker";
 import BookingStepper from "./booking/BookingStepper";
 import BookingAside from "./booking/BookingAside";
 import { radioKeyDown } from "./ui/radioKeyDown";
@@ -40,6 +39,7 @@ import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { formatDoctorName } from "@/lib/seo/doctorSeo";
 import { useNextAvailableByDoctor } from "@/hooks/useNextAvailableByDoctor";
 import { doctorSlugFromSearch } from "@/lib/doctorSite/doctorDeepLink";
+import { formatWorkingWindows, withinWorkingWindows } from "@/lib/workingWindows";
 
 const getNextDays = (count: number) => {
   const days = [];
@@ -186,6 +186,12 @@ const BookingWidget = () => {
   const dayOfWeek = selectedDate ? selectedDate.getDay() : -1;
   const wh = bookingHours.find((h) => h.day_of_week === dayOfWeek);
   const slotDuration = sel?.slot_duration_minutes || settings?.slot_duration_minutes || DEFAULT_SLOT_DURATION_MINUTES;
+  // The day's working-hours ranges, for the "Available: ..." hint and for rejecting a typed
+  // time that falls outside them.
+  const workingWindows: [string, string][] = wh?.is_open
+    ? ([[wh.start_time, wh.end_time], [wh.start_time_2, wh.end_time_2]] as [string | null, string | null][])
+        .filter((w): w is [string, string] => Boolean(w[0] && w[1]))
+    : [];
 
   const rawTimeSlots = wh?.is_open
     ? [...generateTimeSlots(wh.start_time, wh.end_time, slotDuration), ...generateTimeSlots(wh.start_time_2, wh.end_time_2, slotDuration)]
@@ -381,14 +387,27 @@ const BookingWidget = () => {
     ? days.find((day) => day.getTime() > selectedDate.getTime() && !isSameDay(day, selectedDate) && Boolean(bookingHours.find((h) => h.day_of_week === day.getDay())?.is_open)) ?? null
     : null;
   const takenTimeSlots = timeSlots.filter((time) => (counts[time] || 0) >= 1).sort();
-  const availableKey = availableTimeSlots.join(",");
+
+  // Whether a (possibly freely typed) "HH:mm" time can still be booked right now: within the
+  // day's working hours, not in the past, and not already taken by someone else.
+  const isPickableTime = (time: string) => {
+    if (!time || !wh?.is_open) return false;
+    if (workingWindows.length && !withinWorkingWindows(time, workingWindows)) return false;
+    if (selectedDate && isSameDay(selectedDate, new Date())) {
+      const [h, m] = time.split(":").map(Number);
+      const slot = new Date(); slot.setHours(h, m, 0, 0);
+      if (slot.getTime() <= Date.now()) return false;
+    }
+    return !isFull(time);
+  };
 
   // Keep the time field on a real free slot: the committed time when coming back, else what the
   // patient had, else the earliest free one (so if the shown time gets booked, it moves on, and the
   // Continue button always names the time that will be booked).
   // A time the widget chose by itself only carries over within the same day (e.g. when the live
   // list refreshes); on another day it resets to that day's earliest free time. A time the patient
-  // picked themselves is kept on the new day when it is free there.
+  // typed themselves (even one off the slot-duration grid) is kept on the new day as long as it's
+  // still pickable there.
   const shownBefore = useRef("");
   const shownDay = useRef("");
   const patientPicked = useRef(false);
@@ -405,16 +424,16 @@ const BookingWidget = () => {
       return;
     }
     const day = format(selectedDate, "yyyy-MM-dd");
-    const slots = availableKey ? availableKey.split(",") : [];
     const carry = shownBefore.current && (day === shownDay.current || patientPicked.current);
     let next = "";
-    if (selectedTime && slots.includes(selectedTime)) next = selectedTime;
-    else if (carry && slots.includes(shownBefore.current)) next = shownBefore.current;
-    else next = slots[0] ?? "";
+    if (selectedTime && isPickableTime(selectedTime)) next = selectedTime;
+    else if (carry && isPickableTime(shownBefore.current)) next = shownBefore.current;
+    else next = availableTimeSlots[0] ?? "";
     shownBefore.current = next;
     shownDay.current = day;
     setPickedTime(next);
-  }, [availableKey, selectedDate, selectedTime]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [counts, selectedDate, selectedTime]);
 
   const wantsOnlinePayment = Boolean(settings?.require_payment) && !paymentsUnavailable;
   // The widget keeps its internal steps (1-3 pick a date and time, 4 details, 5 review),
@@ -619,6 +638,17 @@ const BookingWidget = () => {
   // hold the stale value at the point we check it (classic stale-closure bug).
   const selectTimeSlot = async (slot: string) => {
     if (checkingSlot) return;
+    if (!slot) { toast.error("Please select a time slot"); return; }
+    if (!wh?.is_open) { toast.error("The doctor is closed on this day."); return; }
+    if (workingWindows.length && !withinWorkingWindows(slot, workingWindows)) {
+      toast.error(`The doctor's working hours are ${formatWorkingWindows(workingWindows)}.`);
+      return;
+    }
+    if (selectedDate && isSameDay(selectedDate, new Date())) {
+      const [h, m] = slot.split(":").map(Number);
+      const slotTime = new Date(); slotTime.setHours(h, m, 0, 0);
+      if (slotTime.getTime() <= Date.now()) { toast.error("Please choose a time later than now."); return; }
+    }
 
     // Instant guard from live cached counts.
     if (isFull(slot)) {
@@ -1319,15 +1349,26 @@ const BookingWidget = () => {
               </span>
             )}
           </div>
-          <TimePicker
-            id="bk-time"
-            slots={availableTimeSlots}
-            unavailable={takenTimeSlots}
-            value={pickedTime}
-            disabled={checkingSlot || !selectedDate}
-            emptyLabel={selectedDate ? "No times available on this day" : "Pick a date first to see the times"}
-            onChange={pickTime}
-          />
+          <label
+            htmlFor="bk-time"
+            className="flex h-12 w-full items-center rounded-ds-sm border border-ds-line bg-ds-surface px-4 text-ds-body text-ds-ink transition-colors focus-within:border-ds-accent has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+          >
+            <input
+              id="bk-time"
+              type="time"
+              step={300}
+              aria-label="Time slot"
+              value={pickedTime}
+              disabled={checkingSlot || !selectedDate || availableTimeSlots.length === 0}
+              onChange={(e) => pickTime(e.target.value)}
+              className="ds-tabular min-w-0 flex-1 bg-transparent text-ds-ink outline-none [color-scheme:light] dark:[color-scheme:dark]"
+            />
+          </label>
+          {!selectedDate ? (
+            <p className="mt-1.5 text-ds-label text-ds-ink-3">Pick a date first to see the times.</p>
+          ) : workingWindows.length > 0 ? (
+            <p className="mt-1.5 text-ds-label text-ds-ink-3">Available: {formatWorkingWindows(workingWindows)}</p>
+          ) : null}
         </div>
       </div>}
 

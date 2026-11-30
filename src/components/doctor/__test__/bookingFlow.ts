@@ -1,13 +1,23 @@
 import { fireEvent, screen } from "@testing-library/react";
+import { formatField } from "@/lib/doctorSite/timeColumns";
 
 /** The date field ("Tue, 24 Nov 2026") that opens the calendar. */
 export const dateField = () => screen.getByRole("button", { name: /^[A-Za-z]{3}, \d{1,2} [A-Za-z]{3} \d{4}$/ });
 
-/** The chosen time chip ("09:00 AM") in the time-slot radio group. */
-export const timeField = () => screen.getByRole("radio", { name: /^\d{2}:\d{2} (AM|PM)$/, checked: true });
+/** The native time-slot field. Its value is "HH:mm" (24-hour), same as what the API receives. */
+export const timeField = () => screen.getByLabelText(/^time slot$/i) as HTMLInputElement;
 
-/** A free time chip by its label ("09:30 AM"). */
-export const timeChip = (label: string) => screen.getByRole("radio", { name: label });
+/** The time field's current value, formatted like the old chip label ("09:00 AM"). */
+export const timeLabel = () => (timeField().value ? formatField(timeField().value) : "");
+
+/** Type a specific time into the field, given as a 12-hour label ("11:30 AM") the way a patient reads it. */
+export const setTimeLabel = (label: string) => {
+  const m = label.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
+  if (!m) throw new Error(`Bad time label: ${label}`);
+  let hour = Number(m[1]) % 12;
+  if (m[3] === "PM") hour += 12;
+  fireEvent.change(timeField(), { target: { value: `${String(hour).padStart(2, "0")}:${m[2]}` } });
+};
 
 /** Choose tomorrow in the calendar (always has a full, future day of slots). */
 export const pickTomorrow = async () => {

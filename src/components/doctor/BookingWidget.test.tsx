@@ -1,5 +1,5 @@
 import "./__test__/intersectionObserverVisibleStub";
-import { continueWithTime, dateField, pickTomorrow, timeChip, timeField } from "./__test__/bookingFlow";
+import { continueWithTime, dateField, pickTomorrow, setTimeLabel, timeLabel } from "./__test__/bookingFlow";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import BookingWidget from "./BookingWidget";
@@ -52,7 +52,7 @@ const setDoctor = (over: Record<string, unknown> = {}) => {
 const gotoDetails = async () => {
   await pickTomorrow(); // tomorrow: never has past slots
   await screen.findByRole("heading", { name: "Select Time Slot" });
-  await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM")); // earliest free time is preselected
+  await waitFor(() => expect(timeLabel()).toBe("09:00 AM")); // earliest free time is preselected
   continueWithTime();
   await screen.findByLabelText(/^Full name/);
 };
@@ -119,7 +119,7 @@ describe("BookingWidget (pay at clinic)", () => {
     render(<BookingWidget />);
     expect(await screen.findByRole("heading", { name: "Select Time Slot" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /^[A-Za-z]{3}, \d{1,2} [A-Za-z]{3} \d{4}$/ })).toBeInTheDocument();
-    expect(timeField()).toHaveTextContent(/^\d{2}:\d{2} (AM|PM)$/);
+    expect(timeLabel()).toMatch(/^\d{2}:\d{2} (AM|PM)$/);
     expect(screen.getByRole("button", { name: /^Continue · / })).toBeEnabled();
   });
 
@@ -278,24 +278,24 @@ describe("BookingWidget (pay at clinic)", () => {
     expect(days.some((b) => !b.disabled)).toBe(true);
   });
 
-  it("offers times from the doctor's working hours at their slot length: 09-12 in 30 minutes", async () => {
+  it("shows the doctor's working hours as a hint under the time field", async () => {
     render(<BookingWidget />);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
-    const chips = within(screen.getByRole("radiogroup", { name: "Time slot" })).getAllByRole("radio").map((r) => r.textContent);
-    expect(chips).toEqual(["09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM"]); // nothing from 12:00 on
-    expect(screen.getByText("Morning")).toBeInTheDocument();
-    expect(screen.queryByText("Afternoon")).not.toBeInTheDocument();
+    await waitFor(() => expect(timeLabel()).toBe("09:00 AM"));
+    expect(screen.getByText("Available: 9:00 AM - 12:00 PM")).toBeInTheDocument();
   });
 
-  it("shows booked times greyed out as booked, not choosable, and the count drops", async () => {
+  it("auto-advances past a booked time, and refuses one typed manually", async () => {
     h.counts = { "09:00": 1, "10:30": 1 };
     render(<BookingWidget />);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("09:30 AM")); // 09:00 is taken, so the first free time is 09:30
+    await waitFor(() => expect(timeLabel()).toBe("09:30 AM")); // 09:00 is taken, so the first free time is 09:30
     expect(screen.getByText("4 available")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "10:30 AM, booked" })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "09:00 AM, booked" })).toBeDisabled();
+
+    setTimeLabel("10:30 AM"); // manually pick the other already-booked time
+    continueWithTime();
+    expect(h.toastError).toHaveBeenCalledWith(expect.stringMatching(/just booked by someone else/i));
+    expect(screen.getByRole("button", { name: /^Continue · / })).toBeInTheDocument(); // still on the When step
   });
 
   it("when every time of a day is booked, says so and does not offer Continue", async () => {
@@ -307,11 +307,11 @@ describe("BookingWidget (pay at clinic)", () => {
     expect(screen.queryByRole("button", { name: /^Continue · / })).not.toBeInTheDocument();
   });
 
-  it("picking a different time in the columns changes what Continue will book", async () => {
+  it("typing a different time changes what Continue will book", async () => {
     render(<BookingWidget />);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
-    fireEvent.click(timeChip("11:30 AM"));
+    await waitFor(() => expect(timeLabel()).toBe("09:00 AM"));
+    setTimeLabel("11:30 AM");
     expect(screen.getByRole("button", { name: "Continue · 11:30 AM" })).toBeInTheDocument();
     continueWithTime();
     await screen.findByLabelText(/^Full name/);
@@ -324,7 +324,7 @@ describe("BookingWidget (pay at clinic)", () => {
   it("shows Checking… while the chosen time is re-checked live, then moves on", async () => {
     render(<BookingWidget />);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
+    await waitFor(() => expect(timeLabel()).toBe("09:00 AM"));
     let release!: (counts: Record<string, number>) => void;
     h.refresh.mockImplementationOnce(() => new Promise((res) => { release = res; }));
     continueWithTime();
@@ -352,8 +352,8 @@ describe("BookingWidget (pay at clinic)", () => {
   it("a time the patient picked stays when they switch to another day", async () => {
     render(<BookingWidget />);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
-    fireEvent.click(timeChip("11:30 AM"));
+    await waitFor(() => expect(timeLabel()).toBe("09:00 AM"));
+    setTimeLabel("11:30 AM");
     // Day after tomorrow (next month's page if needed).
     const target = new Date(Date.now() + 2 * 86_400_000);
     fireEvent.click(dateField());
@@ -364,14 +364,14 @@ describe("BookingWidget (pay at clinic)", () => {
       day = find();
     }
     fireEvent.click(day!);
-    await waitFor(() => expect(timeField()).toHaveTextContent("11:30 AM"));
+    await waitFor(() => expect(timeLabel()).toBe("11:30 AM"));
   });
 
   it("going Back keeps the time that was chosen", async () => {
     render(<BookingWidget />);
     await gotoDetails();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
-    await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
+    await waitFor(() => expect(timeLabel()).toBe("09:00 AM"));
   });
 
   it("validates a bad phone number before inserting", async () => {

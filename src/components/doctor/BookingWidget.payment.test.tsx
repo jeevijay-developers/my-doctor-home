@@ -1,5 +1,5 @@
 import "./__test__/intersectionObserverVisibleStub";
-import { continueWithTime, pickTomorrow, timeField } from "./__test__/bookingFlow";
+import { continueWithTime, pickTomorrow, timeLabel } from "./__test__/bookingFlow";
 // Online-payment states of the booking wizard (test payments, no gateway): the automatic
 // order -> approve -> verify flow, approval/verify failures, an order being reused, order-creation
 // errors, "paid but not confirmed", and online payments being unavailable.
@@ -51,7 +51,7 @@ const invokeBy = (handlers: Record<string, () => unknown>) =>
 async function fillDetails() {
   await pickTomorrow();
   await screen.findByRole("heading", { name: "Select Time Slot" });
-  await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
+  await waitFor(() => expect(timeLabel()).toBe("09:00 AM"));
   continueWithTime();
   await screen.findByLabelText(/^Full name/);
   fireEvent.change(screen.getByLabelText(/^Full name/), { target: { value: "Ravi Kumar" } });

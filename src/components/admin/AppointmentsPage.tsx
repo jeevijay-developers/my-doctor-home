@@ -42,14 +42,7 @@ import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { useSlotAvailability } from "@/hooks/useSlotAvailability";
 import { staffSlotsFor } from "@/lib/practitioners/staffSlots";
 import type { HoursRow } from "@/lib/practitioners/hours";
-
-// "14:30" (24-hour) -> "2:30 PM", for showing a doctor's working hours in 12-hour form.
-const fmt12 = (t: string) => format(new Date(`1970-01-01T${t}`), "h:mm a");
-const formatWorkingWindows = (windows: [string, string][]) =>
-  windows.map(([s, e]) => `${fmt12(s)} - ${fmt12(e)}`).join(" and ");
-// `time` is "HH:mm" (no seconds); window bounds come from the DB as "HH:mm:ss".
-const withinWorkingWindows = (time: string, windows: [string, string][]) =>
-  windows.some(([s, e]) => `${time}:00` >= s && `${time}:00` <= e);
+import { formatWorkingWindows, withinWorkingWindows } from "@/lib/workingWindows";
 
 // Escapes characters that would otherwise break PostgREST's .or() filter
 // string syntax (commas/parens are filter-list separators, % and _ are

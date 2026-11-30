@@ -1,5 +1,5 @@
 import "./__test__/intersectionObserverVisibleStub";
-import { continueWithTime, pickTomorrow, timeField } from "./__test__/bookingFlow";
+import { continueWithTime, pickTomorrow, timeLabel } from "./__test__/bookingFlow";
 // Multi-doctor clinics: the patient chooses a doctor first, and everything after
 // (hours, slot length, fee, the booking itself) follows that doctor.
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -90,7 +90,7 @@ const fillDetails = () => {
 
 const gotoDetails = async (expectedTime: string) => {
   await pickTomorrow();
-  await waitFor(() => expect(timeField()).toHaveTextContent(expectedTime));
+  await waitFor(() => expect(timeLabel()).toBe(expectedTime));
   continueWithTime();
   await screen.findByLabelText(/^Full name/);
 };
@@ -127,9 +127,8 @@ describe("BookingWidget (multi-doctor clinic, pay at clinic)", () => {
     render(<BookingWidget />);
     await chooseDoctor(/Vikram Shah/);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("03:00 PM"));
-    const chips = within(screen.getByRole("radiogroup", { name: "Time slot" })).getAllByRole("radio").map((r) => r.textContent);
-    expect(chips).toEqual(["03:00 PM", "04:00 PM"]);
+    await waitFor(() => expect(timeLabel()).toBe("03:00 PM"));
+    expect(screen.getByText("Available: 3:00 PM - 5:00 PM")).toBeInTheDocument();
     expect(h.slotArgs.some((a) => a[0] === "doc-1" && typeof a[1] === "string" && a[3] === "pb")).toBe(true);
   });
 
@@ -150,7 +149,7 @@ describe("BookingWidget (multi-doctor clinic, pay at clinic)", () => {
       window.dispatchEvent(new CustomEvent("doctylia:select-doctor", { detail: { id: "pb" } }));
     });
     expect(await screen.findByRole("heading", { name: "Select Time Slot" })).toBeInTheDocument();
-    await waitFor(() => expect(timeField()).toHaveTextContent(/PM$/));
+    await waitFor(() => expect(timeLabel()).toMatch(/PM$/));
     expect(screen.getAllByText("Dr. Vikram Shah").length).toBeGreaterThan(0);
   });
 
@@ -189,11 +188,11 @@ describe("BookingWidget (multi-doctor clinic, pay at clinic)", () => {
     render(<BookingWidget />);
     await chooseDoctor(/Asha Rao/);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
+    await waitFor(() => expect(timeLabel()).toBe("09:00 AM"));
     fireEvent.click(screen.getByRole("button", { name: "Change doctor" }));
     await chooseDoctor(/Vikram Shah/);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("03:00 PM"));
+    await waitFor(() => expect(timeLabel()).toBe("03:00 PM"));
   });
 
   it("PRACTITIONER_NOT_BOOKABLE from the database shows the doctor message, not a generic failure", async () => {
@@ -286,7 +285,7 @@ describe("BookingWidget (multi-doctor clinic, online payment)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change doctor" }));
     await chooseDoctor(/Asha Rao/);
     await pickTomorrow();
-    await waitFor(() => expect(timeField()).toHaveTextContent("09:00 AM"));
+    await waitFor(() => expect(timeLabel()).toBe("09:00 AM"));
     continueWithTime();
     await screen.findByLabelText(/^Full name/);
     expect(screen.getByLabelText(/^Full name/)).toHaveValue("Ravi Kumar"); // patient details kept
