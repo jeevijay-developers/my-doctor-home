@@ -1,4 +1,4 @@
-import { useEditor, EditorContent, Editor } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent, Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import Link from "@tiptap/extension-link";
@@ -35,6 +35,8 @@ type Props = {
   value: string;
   onChange: (html: string) => void;
   placeholder?: string;
+  /** The page shows its own word count, so the editor footer is left out. */
+  hideStats?: boolean;
 };
 
 const FONTS = ["Inter", "Plus Jakarta Sans", "Arial", "Georgia", "Times New Roman", "Courier New", "Verdana"];
@@ -62,7 +64,7 @@ const ToolbarBtn = ({
 
 const Divider = () => <div className="w-px h-6 bg-border mx-1" />;
 
-const RichTextEditor = ({ value, onChange, placeholder }: Props) => {
+const RichTextEditor = ({ value, onChange, placeholder, hideStats }: Props) => {
   const [fullscreen, setFullscreen] = useState(false);
   const lastExternalValue = useRef(value);
 
@@ -94,6 +96,15 @@ const RichTextEditor = ({ value, onChange, placeholder }: Props) => {
         class: "prose prose-slate dark:prose-invert max-w-none focus:outline-none min-h-[400px] px-4 py-3 text-foreground dark:text-foreground",
       },
     },
+  });
+
+  // Re-reads on every transaction, including content set from outside (an AI draft), which does not call onUpdate.
+  const counts = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({
+      words: e?.storage.characterCount?.words() ?? 0,
+      characters: e?.storage.characterCount?.characters() ?? 0,
+    }),
   });
 
   useEffect(() => {
@@ -272,10 +283,12 @@ const RichTextEditor = ({ value, onChange, placeholder }: Props) => {
         <EditorContent editor={editor} className="text-foreground" />
       </div>
 
-      <div className="flex items-center justify-between px-3 py-1.5 border-t border-border bg-secondary/30 text-xs text-muted-foreground">
-        <span>{editor.storage.characterCount.words()} words</span>
-        <span>{editor.storage.characterCount.characters()} characters</span>
-      </div>
+      {!hideStats && (
+        <div className="flex items-center justify-between px-3 py-1.5 border-t border-border bg-secondary/30 text-xs text-muted-foreground">
+          <span>{counts?.words ?? 0} words</span>
+          <span>{counts?.characters ?? 0} characters</span>
+        </div>
+      )}
     </div>
   );
 };

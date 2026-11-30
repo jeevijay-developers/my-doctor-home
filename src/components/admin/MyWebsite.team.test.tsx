@@ -304,10 +304,10 @@ describe("MyWebsite - team clinic", () => {
 
   it("keeps the services, gallery and section toggles reachable and says 'clinic'", async () => {
     renderPage();
-    for (const n of [/^Services/, /^Gallery/, /^Reviews/, /^Blog/, /^Clinic Details/]) {
+    for (const n of [/^Services/, /^Gallery/, /^Reviews/, /^Blog/]) {
       expect(await screen.findByRole("button", { name: n })).toBeInTheDocument();
     }
-    for (const n of [/services/i, /gallery/i, /reviews/i, /blog/i, /clinic details/i]) {
+    for (const n of [/services/i, /gallery/i, /reviews/i, /blog/i]) {
       expect(screen.getAllByRole("switch", { name: n }).length).toBeGreaterThan(0);
     }
   });

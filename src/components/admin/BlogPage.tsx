@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
-import { FileText, Plus, Search, Pencil, Trash2, Eye, EyeOff, Sparkles, Loader2, Image as ImageIcon, Upload, X } from "lucide-react";
+import { FileText, Plus, Search, Pencil, Trash2, Eye, EyeOff, Sparkles, Loader2, Image as ImageIcon, Upload, X, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +17,7 @@ import { FEATURE_KEYS } from "@/lib/features";
 import { markdownToHtml } from "@/lib/markdown";
 import { nextPublishedAt } from "@/lib/blogPublish";
 import { blogStats, blogGuidanceText } from "@/lib/blogStats";
+import { requestBlogBanner, type BannerResult } from "@/lib/blogBanner";
 import LockedFeatureCard from "./LockedFeatureCard";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 
@@ -55,6 +56,7 @@ const BlogPage = () => {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiTopic, setAiTopic] = useState("");
   const [imageUploading, setImageUploading] = useState(false);
+  const [bannerGenerating, setBannerGenerating] = useState(false);
   const [deleting, setDeleting] = useState<BlogPost | null>(null);
   const [form, setForm] = useState({
     title: "", excerpt: "", content: "", category: "",
@@ -126,6 +128,30 @@ const BlogPage = () => {
   };
 
   const removeFeaturedImage = () => setForm((f) => ({ ...f, featured_image_url: "" }));
+
+  // AI cover image for this article. `quiet` is the automatic run after an AI draft: it never shows an error
+  // toast for "not available", the doctor simply keeps the default cover and can upload one.
+  const generateBanner = async (input: { title: string; category?: string; excerpt?: string }, quiet = false) => {
+    if (bannerGenerating) return;
+    setBannerGenerating(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const result = await requestBlogBanner(input, sessionData.session?.access_token);
+      if (result.ok) {
+        setForm((f) => ({ ...f, featured_image_url: result.url }));
+        toast({ title: "Banner created", description: "Check it, then publish. You can regenerate or upload your own." });
+      } else {
+        const failure = result as Extract<BannerResult, { ok: false }>;
+        if (quiet && failure.reason === "unavailable") {
+          toast({ title: "No banner was created", description: "You can upload a cover image. A default cover is used until then." });
+        } else {
+          toast({ title: "Could not create a banner", description: failure.message, variant: "destructive" });
+        }
+      }
+    } finally {
+      setBannerGenerating(false);
+    }
+  };
 
   const save = async (publish: boolean) => {
     if (!profile || !form.title.trim()) {
@@ -249,6 +275,7 @@ const BlogPage = () => {
       });
       setAiTopic("");
       toast({ title: "AI draft generated! Review and publish." });
+      if (!form.featured_image_url) void generateBanner({ title: data.title || aiTopic, category: data.category || form.category, excerpt: data.excerpt || "" }, true);
     } catch (err) {
       const isTimeout = err instanceof DOMException && err.name === "AbortError";
       toast({
@@ -426,7 +453,12 @@ const BlogPage = () => {
               {form.featured_image_url ? (
                 <div className="relative w-full max-w-xs rounded-xl overflow-hidden border border-border group">
                   <img src={form.featured_image_url} alt="Featured" className="w-full aspect-video object-cover" />
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                  {bannerGenerating && (
+                    <div role="status" className="absolute inset-0 bg-background/70 flex flex-col items-center justify-center gap-2 text-xs font-medium text-foreground">
+                      <Loader2 className="h-5 w-5 animate-spin" /> Creating a new banner…
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center justify-center gap-2">
                     <label className="cursor-pointer">
                       <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className="hidden" onChange={uploadFeaturedImage} disabled={imageUploading} />
                       <span className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded-pill bg-white text-foreground font-medium hover:bg-white/90">
@@ -438,6 +470,11 @@ const BlogPage = () => {
                     </button>
                   </div>
                 </div>
+              ) : bannerGenerating ? (
+                <div role="status" className="flex flex-col items-center justify-center gap-2 w-full max-w-xs aspect-video rounded-xl border-2 border-dashed border-royal/40 text-royal">
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                  <span className="text-xs font-medium">Creating your banner with AI…</span>
+                </div>
               ) : (
                 <label className={`flex flex-col items-center justify-center gap-2 w-full max-w-xs aspect-video rounded-xl border-2 border-dashed border-border text-muted-foreground hover:border-royal/50 hover:text-royal transition-colors ${imageUploading ? "pointer-events-none opacity-60" : "cursor-pointer"}`}>
                   <input type="file" accept="image/jpeg,image/jpg,image/png,image/webp" className="hidden" onChange={uploadFeaturedImage} disabled={imageUploading} />
@@ -445,7 +482,20 @@ const BlogPage = () => {
                   <span className="text-xs font-medium">{imageUploading ? "Uploading..." : "No banner yet. Click to upload a cover image"}</span>
                 </label>
               )}
-              <p className="text-[11px] text-muted-foreground">JPG, PNG or WebP · up to {MAX_IMAGE_MB}MB · shown on your Health Articles section. Without one, a default cover is shown. Banners are not generated automatically.</p>
+              {isPremium && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 text-xs"
+                  disabled={bannerGenerating || imageUploading || !form.title.trim()}
+                  onClick={() => generateBanner({ title: form.title, category: form.category, excerpt: form.excerpt })}
+                >
+                  {bannerGenerating ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5 mr-1.5" />}
+                  {form.featured_image_url ? "Make a new banner with AI" : "Create banner with AI"}
+                </Button>
+              )}
+              <p className="text-[11px] text-muted-foreground">JPG, PNG or WebP · up to {MAX_IMAGE_MB}MB · shown on your Health Articles section. {isPremium ? "A banner is created automatically after an AI draft; you can also generate one from your title or upload your own. " : ""}Without one, a default cover is shown.</p>
             </div>
 
             <div className="space-y-1.5">
@@ -467,6 +517,7 @@ const BlogPage = () => {
                 value={form.content}
                 onChange={(html) => setForm({ ...form, content: html })}
                 placeholder="Write your article content here..."
+                hideStats
               />
               <p data-testid="blog-stats" aria-live="polite" className="text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">{stats.words} words</span> · {stats.characters} characters
