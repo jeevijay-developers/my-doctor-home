@@ -43,7 +43,13 @@ import { useSlotAvailability } from "@/hooks/useSlotAvailability";
 import { staffSlotsFor } from "@/lib/practitioners/staffSlots";
 import type { HoursRow } from "@/lib/practitioners/hours";
 
-const WALK_IN_TIME = "walk-in";
+// "14:30" (24-hour) -> "2:30 PM", for showing a doctor's working hours in 12-hour form.
+const fmt12 = (t: string) => format(new Date(`1970-01-01T${t}`), "h:mm a");
+const formatWorkingWindows = (windows: [string, string][]) =>
+  windows.map(([s, e]) => `${fmt12(s)} - ${fmt12(e)}`).join(" and ");
+// `time` is "HH:mm" (no seconds); window bounds come from the DB as "HH:mm:ss".
+const withinWorkingWindows = (time: string, windows: [string, string][]) =>
+  windows.some(([s, e]) => `${time}:00` >= s && `${time}:00` <= e);
 
 // Escapes characters that would otherwise break PostgREST's .or() filter
 // string syntax (commas/parens are filter-list separators, % and _ are
@@ -135,7 +141,7 @@ const AppointmentsPage = () => {
   const blankNewAppt = () => ({
     patient_name: "", patient_phone: "", service_name: "", appointment_type: "clinic",
     patient_age: "", patient_gender: "", patient_weight: "",
-    date: clinicToday(), time_slot: WALK_IN_TIME,
+    date: clinicToday(), time_slot: "",
     amount: defaultAppointmentAmount(profile?.consultation_fee),
     status: "pending",
   });
@@ -482,12 +488,14 @@ const AppointmentsPage = () => {
       const refProblem = paymentReferenceError(payMethod, payRef);
       if (refProblem) { toast.error(refProblem); return; }
     }
-    const isWalkIn = newAppt.time_slot === WALK_IN_TIME;
-    // Block past date / time for scheduled appointments. Walk-ins have no scheduled time.
-    if (!isWalkIn) {
-      // The clinic runs on Indian time whatever the browser's zone is.
-      const apptTs = new Date(`${newAppt.date}T${newAppt.time_slot}:00+05:30`);
-      if (apptTs.getTime() < Date.now()) { toast.error("Cannot book an appointment for a past date or time slot."); return; }
+    if (!newAppt.time_slot) { toast.error("Please select a time slot"); return; }
+    // The clinic runs on Indian time whatever the browser's zone is.
+    const apptTs = new Date(`${newAppt.date}T${newAppt.time_slot}:00+05:30`);
+    if (apptTs.getTime() < Date.now()) { toast.error("Cannot book an appointment for a past date or time slot."); return; }
+    if (slotPlan.mode === "closed") { toast.error("Doctor is closed on this day."); return; }
+    if (slotPlan.mode === "hours" && !withinWorkingWindows(newAppt.time_slot, slotPlan.windows)) {
+      toast.error(`Doctor's working hours are ${formatWorkingWindows(slotPlan.windows)}.`);
+      return;
     }
     const normalizedPhone = normalizeIndianPhone(newAppt.patient_phone);
 
@@ -497,26 +505,24 @@ const AppointmentsPage = () => {
     addingRef.current = true;
     setAdding(true);
     try {
-      if (!isWalkIn) {
-        let slotCheck = supabase
-          .from("appointments").select("*", { count: "exact", head: true })
-          .eq("doctor_id", profile.id).eq("date", newAppt.date).eq("time_slot", newAppt.time_slot)
-          .eq("appointment_type", "clinic")
-          .neq("status", "cancelled");
-        // Slots are per doctor in a multi-doctor clinic.
-        if (isMulti && newPractitionerId) slotCheck = slotCheck.eq("practitioner_id", newPractitionerId);
-        const { count: taken, error: takenError } = await slotCheck;
-        if (takenError) { toast.error("Could not check that slot. Please try again."); return; }
-        if ((taken ?? 0) >= 1) {
-          setSlotConflict({ time: newAppt.time_slot });
-          return;
-        }
+      let slotCheck = supabase
+        .from("appointments").select("*", { count: "exact", head: true })
+        .eq("doctor_id", profile.id).eq("date", newAppt.date).eq("time_slot", newAppt.time_slot)
+        .eq("appointment_type", "clinic")
+        .neq("status", "cancelled");
+      // Slots are per doctor in a multi-doctor clinic.
+      if (isMulti && newPractitionerId) slotCheck = slotCheck.eq("practitioner_id", newPractitionerId);
+      const { count: taken, error: takenError } = await slotCheck;
+      if (takenError) { toast.error("Could not check that slot. Please try again."); return; }
+      if ((taken ?? 0) >= 1) {
+        setSlotConflict({ time: newAppt.time_slot });
+        return;
       }
 
       const token = generateBookingToken();
       const { status, time_slot, patient_age, patient_gender, patient_weight, ...rest } = newAppt;
       const { error } = await supabase.from("appointments").insert({
-        doctor_id: profile.id, ...practitionerPatch, ...rest, time_slot: isWalkIn ? null : time_slot, service_name: rest.service_name.trim(),
+        doctor_id: profile.id, ...practitionerPatch, ...rest, time_slot, service_name: rest.service_name.trim(),
         patient_name: rest.patient_name.trim(),
         appointment_type: "clinic",
         patient_phone: normalizedPhone,
@@ -598,7 +604,7 @@ const AppointmentsPage = () => {
 
   const todayStr = clinicToday();
   const slotPlan = hoursState.status === "loading"
-    ? { slots: [] as string[], mode: "loading" as const }
+    ? { slots: [] as string[], mode: "loading" as const, windows: [] as [string, string][] }
     : staffSlotsFor({
         // A failed load behaves as "no hours configured": the old list, nothing regresses.
         rows: hoursState.rows,
@@ -608,28 +614,21 @@ const AppointmentsPage = () => {
         primaryId: primary?.id ?? null,
         durationMinutes: (isMulti && newPractitionerId ? byId(newPractitionerId)?.slot_duration_minutes : null) || hoursState.slotMinutes,
       });
-  const timeSlots = [
-    ...(newAppt.date === todayStr
-      ? slotPlan.slots.filter((t) => new Date(`${todayStr}T${t}:00+05:30`).getTime() > Date.now())
-      : slotPlan.slots),
-    WALK_IN_TIME,
-  ];
-
-  // Slots that already hold a booking for this doctor and day are shown but cannot be picked.
+  // Live view of whether the exact chosen time already has a booking, so staff get an early
+  // warning before the submit-time duplicate check runs.
   const slotDoctorId = showNew && clinicId ? clinicId : null;
   const { isFull } = useSlotAvailability(slotDoctorId, newAppt.date, "clinic", isMulti ? newPractitionerId : null);
-  const isTaken = (t: string) => t !== WALK_IN_TIME && isFull(t);
-  const firstFreeSlot = timeSlots.find((t) => !isTaken(t)) ?? WALK_IN_TIME;
+  const chosenSlotTaken = !!newAppt.time_slot && isFull(newAppt.time_slot);
 
-  // Keep the chosen time valid: when the slot list changes (doctor, date, hours) a time that is
-  // no longer offered, or has just been taken, falls back to the first free one.
+  // A time chosen for one doctor/day doesn't carry over when the doctor or date changes the
+  // working hours underneath it, so clear it and make the staff member re-pick.
   useEffect(() => {
     if (!showNew) return;
-    if (!timeSlots.includes(newAppt.time_slot) || isTaken(newAppt.time_slot)) {
-      setNewAppt((prev) => ({ ...prev, time_slot: firstFreeSlot }));
+    if (newAppt.time_slot && slotPlan.mode !== "default" && slotPlan.mode !== "loading") {
+      setNewAppt((prev) => (prev.time_slot ? { ...prev, time_slot: "" } : prev));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showNew, newAppt.date, timeSlots.join(","), firstFreeSlot]);
+  }, [showNew, newAppt.date, newPractitionerId]);
 
   return (
     <div
@@ -691,11 +690,7 @@ const AppointmentsPage = () => {
               {isMulti && (
                 <div className="space-y-1.5">
                   <Label htmlFor="new-appt-doctor">Doctor *</Label>
-                  <PractitionerSelect id="new-appt-doctor" options="bookable" required value={newPractitionerId} onChange={(id) => {
-                    setNewPractitionerId(id);
-                    // A different doctor means different hours: start the time over (not for the legacy list).
-                    if (slotPlan.mode !== "default") setNewAppt((prev) => ({ ...prev, time_slot: WALK_IN_TIME }));
-                  }} />
+                  <PractitionerSelect id="new-appt-doctor" options="bookable" required value={newPractitionerId} onChange={setNewPractitionerId} />
                   {submitAttempted && !newPractitionerId && (
                     <p className="text-[11px] text-destructive">{practitionerErrorMessage("PRACTITIONER_REQUIRED")}</p>
                   )}
@@ -711,25 +706,33 @@ const AppointmentsPage = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="new-appt-date">Date</Label>
-                  <Input id="new-appt-date" type="date" min={todayStr} value={newAppt.date} onChange={(e) => setNewAppt({ ...newAppt, date: e.target.value, ...(slotPlan.mode !== "default" ? { time_slot: WALK_IN_TIME } : {}) })} className="h-10" />
+                  <Input id="new-appt-date" type="date" min={todayStr} value={newAppt.date} onChange={(e) => setNewAppt({ ...newAppt, date: e.target.value })} className="h-10" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Time Slot</Label>
-                  <Select value={newAppt.time_slot} onValueChange={(v) => setNewAppt({ ...newAppt, time_slot: v })}>
-                    <SelectTrigger className="h-10" aria-label="Time slot"><SelectValue /></SelectTrigger>
-                    <SelectContent className="max-h-[200px]">
-                      {timeSlots.map(t => (
-                        <SelectItem key={t} value={t} disabled={isTaken(t)}>
-                          {t === WALK_IN_TIME ? "Walk-in" : isTaken(t) ? `${t} (booked)` : t}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor="new-appt-time">Time Slot</Label>
+                  <Input
+                    id="new-appt-time"
+                    type="time"
+                    value={newAppt.time_slot}
+                    onChange={(e) => setNewAppt({ ...newAppt, time_slot: e.target.value })}
+                    aria-label="Time slot"
+                    aria-invalid={(submitAttempted && !newAppt.time_slot) || chosenSlotTaken}
+                    className="h-10"
+                  />
+                  {submitAttempted && !newAppt.time_slot && (
+                    <p className="text-[11px] text-destructive">Please select a time slot</p>
+                  )}
+                  {chosenSlotTaken && (
+                    <p className="text-[11px] text-destructive" data-testid="slot-taken-hint">That time is already booked.</p>
+                  )}
                   {slotPlan.mode === "closed" && (
-                    <p className="text-[11px] text-muted-foreground" data-testid="slot-closed-hint">Closed on this day, so only a walk-in can be added.</p>
+                    <p className="text-[11px] text-muted-foreground" data-testid="slot-closed-hint">Doctor is closed on this day.</p>
                   )}
                   {slotPlan.mode === "no_doctor" && (
-                    <p className="text-[11px] text-muted-foreground">Choose a doctor to see their times.</p>
+                    <p className="text-[11px] text-muted-foreground">Choose a doctor to see their hours.</p>
+                  )}
+                  {slotPlan.mode === "hours" && slotPlan.windows.length > 0 && (
+                    <p className="text-[11px] text-muted-foreground">Working hours: {formatWorkingWindows(slotPlan.windows)}</p>
                   )}
                 </div>
               </div>

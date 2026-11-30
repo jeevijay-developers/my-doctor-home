@@ -91,10 +91,13 @@ describe("AppointmentsPage - amount autofill", () => {
     ]));
   });
 
-  it("defaults the new appointment time slot to Walk-in", async () => {
+  it("leaves the new appointment time slot blank, requiring an explicit pick", async () => {
     await openNewAppointment();
 
-    expect(within(screen.getByRole("dialog")).getByRole("combobox", { name: /time slot/i })).toHaveTextContent("Walk-in");
+    const dialog = within(screen.getByRole("dialog"));
+    const time = dialog.getByLabelText(/time slot/i) as HTMLInputElement;
+    expect(time).toHaveAttribute("type", "time");
+    expect(time.value).toBe("");
   });
 
   it("pre-fills Amount with the doctor's default consultation fee when adding an appointment", async () => {
