@@ -109,7 +109,7 @@ const LandingFooter = () => {
 
         <div className="flex flex-col items-center justify-between gap-2 border-t border-border pt-5 text-xs text-muted-foreground md:flex-row">
           <div className="text-center md:text-left">
-            © {new Date().getFullYear()} Doctylia by <a href="https://jeevijay.com" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-primary">Jeevijay Technologies Pvt. Ltd.</a> All Rights Reserved.
+            Doctylia is a product of <a href="https://jeevijay.com" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-primary">Jeevijay Technologies Private Limited</a>
           </div>
           <div>Made in India 🇮🇳</div>
         </div>
