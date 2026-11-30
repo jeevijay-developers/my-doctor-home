@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { addDays, format, parseISO } from "date-fns";
 import AppointmentsPage from "@/components/admin/AppointmentsPage";
+import { clinicToday } from "@/lib/queue";
+
+// A fixed future date, so a chosen time slot is never flagged as "in the past" regardless of
+// what time of day this suite happens to run.
+const tomorrow = format(addDays(parseISO(clinicToday()), 1), "yyyy-MM-dd");
 
 const { appointmentRows, insertPayload, profile } = vi.hoisted(() => ({
   appointmentRows: [] as Record<string, unknown>[],
@@ -73,8 +79,8 @@ async function openNewAppointment() {
   await waitFor(() => expect(screen.getByPlaceholderText("0")).toBeInTheDocument());
 }
 
-function openTimeSlotSelect() {
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: /time slot/i }));
+function setTimeSlot(value: string) {
+  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText(/time slot/i), { target: { value } });
 }
 
 function chooseGender(label: "Male" | "Female" | "Other") {
@@ -83,11 +89,11 @@ function chooseGender(label: "Male" | "Female" | "Other") {
 }
 
 type Gender = "Male" | "Female" | "Other";
-type Fill = { name?: string; phone?: string; service?: string; age?: string; gender?: Gender | null; weight?: string };
+type Fill = { name?: string; phone?: string; service?: string; age?: string; gender?: Gender | null; weight?: string; time?: string };
 
-// Fills every required field by default; pass "" / null to leave one empty.
+// Fills every required field by default (including a valid time slot); pass "" / null to leave one empty.
 function fillForm(overrides: Fill = {}) {
-  const defaults: Required<Fill> = { name: "Walk-in Patient", phone: "9876543210", service: "Clinic Visit", age: "34", gender: "Male", weight: "" };
+  const defaults: Required<Fill> = { name: "Ravi Kumar", phone: "9876543210", service: "Clinic Visit", age: "34", gender: "Male", weight: "", time: "10:00" };
   const v = { ...defaults, ...overrides };
   fireEvent.change(screen.getByPlaceholderText("Full name"), { target: { value: v.name } });
   fireEvent.change(screen.getByPlaceholderText("10-digit mobile number"), { target: { value: v.phone } });
@@ -95,6 +101,9 @@ function fillForm(overrides: Fill = {}) {
   fireEvent.change(screen.getByPlaceholderText("Years"), { target: { value: v.age } });
   if (v.gender) chooseGender(v.gender);
   if (v.weight) fireEvent.change(screen.getByPlaceholderText("e.g. 62"), { target: { value: v.weight } });
+  // Always a future date, so the past-time check never makes this suite time-of-day dependent.
+  fireEvent.change(screen.getByLabelText(/^date$/i), { target: { value: tomorrow } });
+  setTimeSlot(v.time);
 }
 
 const submit = () => fireEvent.click(screen.getByRole("button", { name: /^add appointment$/i }));
@@ -104,24 +113,25 @@ beforeEach(() => {
   insertPayload.current = null;
 });
 
-describe("walk-in appointments", () => {
-  it("exposes Walk-in as an Add Appointment time option", async () => {
+describe("time slot", () => {
+  it("is a native time input, required before submitting", async () => {
     await openNewAppointment();
 
-    openTimeSlotSelect();
-
-    expect(screen.getByRole("option", { name: "Walk-in" })).toBeInTheDocument();
-  });
-
-  it("submits a null time_slot when Walk-in is selected", async () => {
-    await openNewAppointment();
-
-    openTimeSlotSelect();
-    fireEvent.click(screen.getByRole("option", { name: "Walk-in" }));
-    fillForm();
+    fillForm({ time: "" });
     submit();
 
-    await waitFor(() => expect(insertPayload.current?.time_slot).toBeNull());
+    expect(await screen.findByText("Please select a time slot")).toBeInTheDocument();
+    await settle();
+    expect(insertPayload.current).toBeNull();
+  });
+
+  it("submits the picked time as a 24-hour HH:mm string", async () => {
+    await openNewAppointment();
+
+    fillForm({ time: "14:30" });
+    submit();
+
+    await waitFor(() => expect(insertPayload.current?.time_slot).toBe("14:30"));
   });
 
   it("stores age, gender and weight with the appointment", async () => {
@@ -132,7 +142,7 @@ describe("walk-in appointments", () => {
 
     await waitFor(() => expect(insertPayload.current).not.toBeNull());
     expect(insertPayload.current).toMatchObject({
-      patient_name: "Walk-in Patient",
+      patient_name: "Ravi Kumar",
       patient_phone: "9876543210",
       service_name: "Clinic Visit",
       patient_age: 34,

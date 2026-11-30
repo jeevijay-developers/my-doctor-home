@@ -34,23 +34,26 @@ export interface StaffSlotInput {
 }
 
 /** Bookable "HH:MM" start times for staff booking, before past times today are removed. */
-export function staffSlotsFor(i: StaffSlotInput): { slots: string[]; mode: StaffSlotMode } {
+export function staffSlotsFor(i: StaffSlotInput): { slots: string[]; mode: StaffSlotMode; windows: [string, string][] } {
   const rows = i.rows.filter((r) => typeof r.day_of_week === "number");
-  if (rows.length === 0) return { slots: LEGACY_STAFF_SLOTS, mode: "default" };
+  if (rows.length === 0) return { slots: LEGACY_STAFF_SLOTS, mode: "default", windows: [] };
   let own: HoursRow[];
   if (i.isMulti) {
-    if (!i.practitionerId) return { slots: [], mode: "no_doctor" };
+    if (!i.practitionerId) return { slots: [], mode: "no_doctor", windows: [] };
     own = hoursFor(rows, i.practitionerId);
   } else {
     const primary = i.primaryId ? hoursFor(rows, i.primaryId) : [];
     own = primary.length > 0 ? primary : rows;
   }
   const wh = own.find((r) => r.day_of_week === weekdayOf(i.date));
-  if (!wh?.is_open) return { slots: [], mode: "closed" };
+  if (!wh?.is_open) return { slots: [], mode: "closed", windows: [] };
+  const windows: [string, string][] = [];
+  if (wh.start_time && wh.end_time) windows.push([wh.start_time, wh.end_time]);
+  if (wh.start_time_2 && wh.end_time_2) windows.push([wh.start_time_2, wh.end_time_2]);
   const step = i.durationMinutes && i.durationMinutes > 0 ? i.durationMinutes : DEFAULT_SLOT_DURATION_MINUTES;
   const slots = [
     ...generateTimeSlots(wh.start_time, wh.end_time, step),
     ...generateTimeSlots(wh.start_time_2, wh.end_time_2, step),
   ];
-  return { slots, mode: slots.length ? "hours" : "closed" };
+  return { slots, mode: windows.length ? "hours" : "closed", windows };
 }
