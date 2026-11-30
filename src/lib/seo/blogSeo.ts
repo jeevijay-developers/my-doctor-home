@@ -40,9 +40,9 @@ export function blogPostPath(doctorSlug: string, post: Pick<BlogPostLike, "id" |
   return `${doctorPath(doctorSlug)}/blog/${encodePathSegment(post.slug || post.id)}`;
 }
 
-/** Percent-encoded `/dr/:clinicSlug/doctor/:doctorSlug` path. */
-export function practitionerPagePath(clinicSlug: string, doctorSlug: string): string {
-  return `${doctorPath(clinicSlug)}/doctor/${encodePathSegment(doctorSlug)}`;
+/** A team clinic's article list filtered to one doctor (`/dr/:clinic/blog?author=:doctor`); there are no per-doctor pages. */
+export function blogAuthorPath(clinicSlug: string, doctorSlug: string): string {
+  return `${doctorPath(clinicSlug)}/blog?author=${encodePathSegment(doctorSlug)}`;
 }
 
 export function stripMarkup(raw: string | null | undefined): string {
@@ -106,7 +106,7 @@ export function buildBlogPostJsonLd(input: PostInput) {
         "@type": "Person",
         name: formatDoctorName(author.display_name).replace(/^dr\.?\s+/i, "").trim(),
         honorificPrefix: "Dr.",
-        url: `${origin}${practitionerPagePath(doctor.slug, author.slug)}`,
+        url: `${doctorUrl}#doctors`,
         ...(author.specialization ? { jobTitle: author.specialization } : {}),
       }
     : {
@@ -168,7 +168,7 @@ export function buildBlogPostHead(input: PostInput): PageHead {
   const base = doctorPath(doctor.slug);
   const author = authorPractitioner(input);
   const byline = author
-    ? `<a href="${practitionerPagePath(doctor.slug, author.slug)}">${escapeHtml(formatDoctorName(author.display_name))}</a>${author.specialization ? `, ${escapeHtml(author.specialization)}` : ""}`
+    ? `<a href="${escapeHtml(blogAuthorPath(doctor.slug, author.slug))}">${escapeHtml(formatDoctorName(author.display_name))}</a>${author.specialization ? `, ${escapeHtml(author.specialization)}` : ""}`
     : `<a href="${base}">${escapeHtml(name)}</a>${doctor.specialization ? `, ${escapeHtml(doctor.specialization)}` : ""}`;
   return {
     title: meta.title,

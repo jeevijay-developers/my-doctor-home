@@ -28,6 +28,7 @@ import { PREVIEW_SETTINGS_MESSAGE, withoutPlatformDefaults } from "@/lib/doctorS
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { clinicDisplayUrl } from "@/lib/clinicSlug";
 import SeoSnippetEditor from "@/components/admin/SeoSnippetEditor";
+import { ClinicSiteItems, TeamBanner } from "@/components/admin/ClinicSiteSections";
 
 // `offeredBy` (multi-doctor clinics only): the doctors this service is limited to; [] = every doctor,
 // undefined = not loaded (never written back).
@@ -245,6 +246,12 @@ const MyWebsite = () => {
     }
 
     const { id: _id, doctor_id: _did, created_at: _ca, updated_at: _ua, quick_stats, ...settingsData } = settings;
+    if (isMulti) {
+      // Blank team-site text is stored as NULL (never an empty string), so the site falls back to its automatic text.
+      for (const k of ["clinic_about", "doctors_title", "doctors_subtitle"]) {
+        if (k in settingsData) (settingsData as any)[k] = String((settingsData as any)[k] ?? "").trim() || null;
+      }
+    }
     if (quick_stats) {
       (settingsData as any).seo_keywords = JSON.stringify(quick_stats);
     }
@@ -318,6 +325,8 @@ const MyWebsite = () => {
   };
 
   const updateSetting = (key: string, value: any) => setSettings((prev) => ({ ...prev, [key]: value }));
+  // Team clinics label the section switches (a screen reader otherwise hears an unnamed switch); single-doctor pages stay as they were.
+  const teamLabel = (label: string) => (isMulti ? { "aria-label": label } : {});
 
   // What the public page uses while the stored title/description is blank: the shared builder, so the
   // preview can never disagree with the page (team clinics get the clinic-level text).
@@ -481,7 +490,20 @@ const MyWebsite = () => {
         <div className="w-full lg:w-[38%] overflow-y-auto border-r border-border bg-card p-4">
           {lastSaved && <p className="text-xs text-muted-foreground mb-3">Last saved: {lastSaved.toLocaleTimeString()}</p>}
 
+          {isMulti && <TeamBanner />}
           <Accordion type="multiple" defaultValue={[]} className="space-y-2">
+            {isMulti ? (
+              <ClinicSiteItems
+                settings={settings}
+                updateSetting={updateSetting}
+                canEdit={canEditWebsite}
+                profile={profile as any}
+                doctors={activeList as any[]}
+                onHeroPhoto={handleHeroPhotoUpload}
+                onAboutPhoto={handleAboutPhotoUpload}
+              />
+            ) : (
+            <>
             {/* Hero Section */}
             <AccordionItem value="hero" className="border rounded-xl px-4">
               <AccordionTrigger className="text-sm font-semibold text-primary">Hero Banner</AccordionTrigger>
@@ -802,12 +824,15 @@ const MyWebsite = () => {
               </AccordionContent>
             </AccordionItem>
 
+            </>
+            )}
+
             {/* Services */}
             <AccordionItem value="services" className="border rounded-xl px-4">
               <AccordionTrigger className="text-sm font-semibold text-primary">
                 <div className="flex items-center justify-between w-full pr-2">
                   Services
-                  <Switch checked={settings.show_services ?? true} onCheckedChange={(v) => updateSetting("show_services", v)} onClick={(e) => e.stopPropagation()} />
+                  <Switch {...teamLabel("Show services section")} checked={settings.show_services ?? true} onCheckedChange={(v) => updateSetting("show_services", v)} onClick={(e) => e.stopPropagation()} />
                 </div>
               </AccordionTrigger>
               <AccordionContent className="space-y-4 pb-4">
@@ -883,7 +908,7 @@ const MyWebsite = () => {
               <AccordionTrigger className="text-sm font-semibold text-primary">
                 <div className="flex items-center justify-between w-full pr-2">
                   Gallery
-                  <Switch checked={settings.show_gallery ?? false} onCheckedChange={(v) => updateSetting("show_gallery", v)} onClick={(e) => e.stopPropagation()} disabled={!canEditWebsite} />
+                  <Switch {...teamLabel("Show gallery section")} checked={settings.show_gallery ?? false} onCheckedChange={(v) => updateSetting("show_gallery", v)} onClick={(e) => e.stopPropagation()} disabled={!canEditWebsite} />
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pb-4">
@@ -1092,7 +1117,7 @@ const MyWebsite = () => {
               <AccordionTrigger className="text-sm font-semibold text-primary">
                 <div className="flex items-center justify-between w-full pr-2">
                   Reviews ({reviews.length})
-                  <Switch checked={settings.show_reviews ?? true} onCheckedChange={(v) => updateSetting("show_reviews", v)} onClick={(e) => e.stopPropagation()} />
+                  <Switch {...teamLabel("Show reviews section")} checked={settings.show_reviews ?? true} onCheckedChange={(v) => updateSetting("show_reviews", v)} onClick={(e) => e.stopPropagation()} />
                 </div>
               </AccordionTrigger>
               <AccordionContent className="space-y-3 pb-4">
@@ -1156,7 +1181,7 @@ const MyWebsite = () => {
               <AccordionTrigger className="text-sm font-semibold text-primary">
                 <div className="flex items-center justify-between w-full pr-2">
                   Blog
-                  <Switch checked={settings.show_blog ?? true} onCheckedChange={(v) => updateSetting("show_blog", v)} onClick={(e) => e.stopPropagation()} />
+                  <Switch {...teamLabel("Show blog section")} checked={settings.show_blog ?? true} onCheckedChange={(v) => updateSetting("show_blog", v)} onClick={(e) => e.stopPropagation()} />
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pb-4 space-y-2">
@@ -1172,7 +1197,7 @@ const MyWebsite = () => {
               <AccordionTrigger className="text-sm font-semibold text-primary">
                 <div className="flex items-center justify-between w-full pr-2">
                   Clinic Details
-                  <Switch checked={settings.show_clinic_details ?? true} onCheckedChange={(v) => updateSetting("show_clinic_details", v)} onClick={(e) => e.stopPropagation()} />
+                  <Switch {...teamLabel("Show clinic details section")} checked={settings.show_clinic_details ?? true} onCheckedChange={(v) => updateSetting("show_clinic_details", v)} onClick={(e) => e.stopPropagation()} />
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pb-4">

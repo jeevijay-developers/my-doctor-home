@@ -114,6 +114,18 @@ describe("Footer in a team clinic", () => {
     expect(scroll.dsScrollTo).toHaveBeenCalledWith("doctors", expect.anything());
   });
 
+  it("show_doctors = false removes the Doctors link", () => {
+    mockContext({ isTeamClinic: true, practitioners: [{ specialization: "ENT" }], settings: { show_doctors: false } });
+    renderAt("/dr/asha");
+    expect(within(screen.getByRole("navigation", { name: "Explore" })).queryByRole("link", { name: "Doctors" })).not.toBeInTheDocument();
+  });
+
+  it("shows the clinic logo (alt = clinic name) in place of the initial when there is one", () => {
+    mockContext({ isTeamClinic: true, practitioners: [], settings: { logo_url: "https://cdn.example/logo.png" } });
+    renderAt("/dr/asha");
+    expect(screen.getByRole("img", { name: "Little Steps logo" })).toHaveAttribute("src", expect.stringContaining("logo.png"));
+  });
+
   it("single-doctor clinics have no Doctors link", () => {
     mockContext();
     renderAt("/dr/asha");

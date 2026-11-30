@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
-import { buildHubHead, hubHeading, hubPath, type DirectoryDoctor, type DirectoryFacet } from "@/lib/seo/directorySeo";
+import { buildHubHead, doctorHref, hubHeading, hubPath, type DirectoryDoctor, type DirectoryFacet } from "@/lib/seo/directorySeo";
 import { formatDoctorName } from "@/lib/seo/doctorSeo";
 import { NOINDEX } from "@/lib/seo/injectHead";
 
@@ -174,7 +174,7 @@ const DoctorDirectory = () => {
           {rows.map((d) => (
             <li key={d.id}>
               <Link
-                to={d.practitioner_slug ? `/dr/${d.slug}/doctor/${d.practitioner_slug}` : `/dr/${d.slug}`}
+                to={doctorHref(d, true)}
                 className="flex gap-3 p-4 rounded-xl border bg-card hover:border-royal hover:shadow-md transition-all h-full"
               >
                 {d.profile_photo_url ? (

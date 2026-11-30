@@ -14,16 +14,14 @@
 // is eligible (listed doctor, not hub_hidden); /health-articles/:category needs
 // >= DIRECTORY_MIN_INDEXABLE eligible posts. Pagination URLs are not listed.
 //
-// Doctor sub-pages: /dr/:slug/doctor/:doctorSlug only for clinics with >= 2 active practitioners,
-// and never for a doctor with directory_listed = false or a bio under 60 characters (both pages are
-// served noindex). The rules live in _shared/practitionerSitemap.ts (a copy of src/lib/seo/clinicTeam.ts).
+// A clinic has ONE website: there are no per-doctor URLs (the old /dr/:slug/doctor/:doctorSlug addresses
+// 301 to the clinic page). Active doctors only move the clinic page's <lastmod>.
 //
 // Marketing URLs have no content timestamp, so they omit <lastmod>.
 // Doctor and post URLs include <lastmod> from updated_at.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { buildCorsHeaders, handleCors, type CorsOptions } from "../_shared/cors.ts";
 import { DIRECTORY_MIN_INDEXABLE, directorySlug } from "../_shared/directorySlug.ts";
-import { practitionerSitemapEntries, type SitemapPractitioner } from "../_shared/practitionerSitemap.ts";
 
 const SITE = "https://doctylia.com";
 const PAGE_SIZE = 1000;
@@ -136,10 +134,6 @@ Deno.serve(async (req) => {
         "0.8",
         (doctorStamp > profileStamp ? doctorStamp : profileStamp) || null,
       ));
-    }
-
-    for (const entry of practitionerSitemapEntries(doctors, practitioners)) {
-      urls.push(urlEntry(entry.path, "weekly", "0.7", lastMod(entry.updated_at)));
     }
 
     // The blog index changes when its newest post does.
@@ -299,27 +293,20 @@ async function fetchPosts(admin: SupabaseClient): Promise<PostRow[]> {
   return rows;
 }
 
-async function fetchPractitioners(admin: SupabaseClient): Promise<SitemapPractitioner[]> {
-  const rows: SitemapPractitioner[] = [];
-  // directory_listed ships in a later migration: fall back to the original columns until it is
-  // applied (every doctor then counts as listed), same pattern as fetchDoctors.
-  let columns = "doctor_id, slug, is_active, updated_at, bio, directory_listed";
+type PractitionerStamp = { doctor_id: string; updated_at: string | null };
+
+async function fetchPractitioners(admin: SupabaseClient): Promise<PractitionerStamp[]> {
+  const rows: PractitionerStamp[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
-    const run = (cols: string) =>
-      admin
-        .from("practitioners")
-        .select(cols)
-        .eq("is_active", true)
-        .order("id", { ascending: true })
-        .range(from, from + PAGE_SIZE - 1);
-    let { data, error } = await run(columns);
-    if (error && columns.includes("directory_listed")) {
-      columns = "doctor_id, slug, is_active, updated_at, bio";
-      ({ data, error } = await run(columns));
-    }
-    // Before the practitioners migration is applied the sitemap simply has no doctor sub-pages.
+    const { data, error } = await admin
+      .from("practitioners")
+      .select("doctor_id, updated_at")
+      .eq("is_active", true)
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    // Before the practitioners migration is applied there are simply no doctor timestamps.
     if (error) return [];
-    const batch = (data ?? []) as unknown as SitemapPractitioner[];
+    const batch = (data ?? []) as unknown as PractitionerStamp[];
     rows.push(...batch);
     if (batch.length < PAGE_SIZE) break;
   }

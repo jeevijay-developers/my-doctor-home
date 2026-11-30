@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  clinicDisplayName, collageDoctors, distinctSpecialties, doctorGridClass, doctorProfilePath, initialsOf,
+  clinicDisplayName, collageDoctors, distinctSpecialties, doctorGridClass, initialsOf,
   longestExperience, reviewsForTab, specialtiesLine,
 } from "./teamClinic";
 
@@ -42,7 +42,6 @@ describe("collageDoctors", () => {
 });
 
 describe("paths and grid", () => {
-  it("builds the doctor page path", () => expect(doctorProfilePath("asha", "dr-ravi")).toBe("/dr/asha/doctor/dr-ravi"));
   it("scales columns with the count", () => {
     expect(doctorGridClass(2)).not.toContain("lg:grid-cols-3");
     expect(doctorGridClass(3)).toContain("lg:grid-cols-3");

@@ -1,4 +1,4 @@
-import { MIN_INDEXABLE_BIO_CHARS, bioLength } from "./profileCompleteness";
+import { MIN_BIO_CHARS, bioLength } from "./profileCompleteness";
 import { isGoogleMapsUrl } from "./googleMapsUrl";
 
 // "Search visibility" for a clinic's public website: a plain-language checklist and a 0-100 score built
@@ -171,7 +171,7 @@ export function computeSeoHealth(input: SeoHealthInput): SeoHealth {
 
   // --- Doctors
   const withPhoto = doctors.filter((d) => has(d.photo_url));
-  const withBio = doctors.filter((d) => bioLength(d.bio) >= MIN_INDEXABLE_BIO_CHARS);
+  const withBio = doctors.filter((d) => bioLength(d.bio) >= MIN_BIO_CHARS);
   const frac = (n: number) => (doctors.length ? n / doctors.length : 0);
   const doctorsRoute = isTeam ? "/admin/doctors" : "/admin/settings?tab=profile";
   const status = (n: number): SeoStatus => (n === doctors.length ? "pass" : n > 0 ? "partial" : "fail");
@@ -179,15 +179,15 @@ export function computeSeoHealth(input: SeoHealthInput): SeoHealth {
     id: "doctor_photos", group: "doctors", label: isTeam ? "Every doctor has a photo" : "Your profile photo", weight: 8,
     status: status(withPhoto.length), credit: frac(withPhoto.length),
     detail: isTeam && withPhoto.length < doctors.length ? `Missing for ${names(doctors.filter((d) => !has(d.photo_url)))}` : undefined,
-    howToFix: "A clear photo of each doctor builds trust, and Google can show it next to your listing.",
+    howToFix: "A clear photo of each doctor builds trust and is shown on your clinic website.",
     route: doctorsRoute,
   });
   add({
     id: "doctor_bios", group: "doctors",
-    label: isTeam ? `Every doctor has a bio (${MIN_INDEXABLE_BIO_CHARS}+ characters)` : `A short bio (${MIN_INDEXABLE_BIO_CHARS}+ characters)`, weight: 12,
+    label: isTeam ? `Every doctor has a bio (${MIN_BIO_CHARS}+ characters)` : `A short bio (${MIN_BIO_CHARS}+ characters)`, weight: 12,
     status: status(withBio.length), credit: frac(withBio.length),
-    detail: isTeam && withBio.length < doctors.length ? `Needs a longer bio: ${names(doctors.filter((d) => bioLength(d.bio) < MIN_INDEXABLE_BIO_CHARS))}` : undefined,
-    howToFix: `Write a few sentences about your training and what you treat (at least ${MIN_INDEXABLE_BIO_CHARS} characters). A doctor page with no bio is kept out of Google.`,
+    detail: isTeam && withBio.length < doctors.length ? `Needs a longer bio: ${names(doctors.filter((d) => bioLength(d.bio) < MIN_BIO_CHARS))}` : undefined,
+    howToFix: `Write a few sentences about your training and what you treat (at least ${MIN_BIO_CHARS} characters). It is shown on your clinic website so patients know who they are booking.`,
     route: doctorsRoute,
   });
 

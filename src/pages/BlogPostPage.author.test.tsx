@@ -54,10 +54,10 @@ describe("BlogPostPage author byline", () => {
     h.rpc.mockResolvedValue({ data: team, error: null });
   });
 
-  it("links the byline to a listed practitioner and passes practitioner + team size to the JSON-LD builder", async () => {
+  it("links the byline to that doctor's articles (there is no doctor page) and passes practitioner + team size to the JSON-LD builder", async () => {
     renderPost("p-1");
     const link = await screen.findByRole("link", { name: /by dr\. asha rao/i });
-    expect(link).toHaveAttribute("href", "/dr/city-clinic/doctor/asha-rao");
+    expect(link).toHaveAttribute("href", "/dr/city-clinic/blog?author=asha-rao");
     await waitFor(() => {
       const last = h.jsonLd.mock.calls.at(-1)?.[0];
       expect(last?.clinicTeamSize).toBe(2);

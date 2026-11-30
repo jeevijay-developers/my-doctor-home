@@ -14,7 +14,7 @@ import { jsonLdScript } from "@/lib/jsonLd";
 import { UUID_RE, blogPostPath, buildBlogPostJsonLd, buildBlogPostMeta } from "@/lib/seo/blogSeo";
 import { markdownToHtml } from "@/lib/markdown";
 import { useClinicTeam } from "@/hooks/useClinicTeam";
-import { authorDisplayName, authorHref, isTeamList, pickRelatedPosts, resolveBlogAuthor, shortBio } from "@/lib/blogAuthor";
+import { authorBookingHref, authorDisplayName, authorHref, isTeamList, pickRelatedPosts, resolveBlogAuthor, shortBio } from "@/lib/blogAuthor";
 import { clinicDisplayName, initialsOf, specialtiesLine } from "@/lib/doctorSite/teamClinic";
 import type { Tables } from "@/integrations/supabase/types";
 import { useOldSlugRedirect } from "@/hooks/useOldSlugRedirect";
@@ -309,7 +309,7 @@ const BlogPostPage = () => {
         photoUrl: author.practitioner.photo_url,
         initials: initialsOf(author.practitioner.display_name),
         specialty: author.practitioner.specialization || "Medical professional",
-        bookingHref: authorLink ? `${authorLink}#booking` : `${clinicHref}#booking`,
+        bookingHref: authorLink ? authorBookingHref(slug!, author.practitioner) : `${clinicHref}#booking`,
       }
     : teamClinic
       ? {
@@ -481,13 +481,7 @@ const BlogPostPage = () => {
                 <div className="min-w-0 flex-1">
                   {author ? (
                     <>
-                      {authorLink ? (
-                        <Link to={authorLink} className="break-words font-heading text-base font-bold text-navy hover:underline">
-                          About {subject.name}
-                        </Link>
-                      ) : (
-                        <p className="break-words font-heading text-base font-bold text-navy">About {subject.name}</p>
-                      )}
+                      <p className="break-words font-heading text-base font-bold text-navy">About {subject.name}</p>
                       <p className="mt-0.5 text-sm text-muted-foreground">{subject.specialty}</p>
                       {shortBio(author.practitioner.bio) && (
                         <p className="mt-2 break-words text-sm leading-relaxed text-muted-foreground">{shortBio(author.practitioner.bio)}</p>
@@ -505,14 +499,6 @@ const BlogPostPage = () => {
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2 sm:flex-col sm:items-stretch">
-                  {authorLink && (
-                    <Link
-                      to={authorLink}
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-                    >
-                      View profile
-                    </Link>
-                  )}
                   <Link
                     to={author ? `/dr/${slug}/blog?author=${encodeURIComponent(author.practitioner.slug)}` : `/dr/${slug}/blog`}
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border px-4 py-2.5 text-sm font-semibold text-navy transition-colors hover:border-primary hover:text-primary"

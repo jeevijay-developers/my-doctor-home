@@ -30,7 +30,8 @@ export function titleCandidates(name: string, specialties: string[], city: strin
   const where = collapse(city) ? ` in ${collapse(city)}` : "";
   const withSpecs = (list: string[]) => `${name}${list.length ? ` - ${list.join(", ")}` : ""}${where}`;
   const out = [withSpecs(specs) + TITLE_SUFFIX, withSpecs(specs)];
-  if (specs.length > 1) out.push(withSpecs(specs.slice(0, 1)));
+  // Shed specialties one at a time (keeping as many as fit) before dropping them all.
+  for (let n = specs.length - 1; n >= 1; n--) out.push(withSpecs(specs.slice(0, n)));
   if (specs.length) out.push(`${name}${where}`);
   out.push(name);
   return [...new Set(out)];

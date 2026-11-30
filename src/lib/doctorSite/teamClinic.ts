@@ -67,10 +67,6 @@ export function collageDoctors(doctors: PublicPractitioner[], max = 4): PublicPr
   return [...withPhoto, ...without].slice(0, max);
 }
 
-/** Path of one doctor's own page. */
-export const doctorProfilePath = (clinicSlug: string, doctorSlug: string) =>
-  `/dr/${encodeURIComponent(clinicSlug)}/doctor/${encodeURIComponent(doctorSlug)}`;
-
 /** Tailwind grid for the doctor cards: more columns only when there are enough cards to fill them. */
 export function doctorGridClass(count: number): string {
   if (count <= 1) return "grid-cols-1";

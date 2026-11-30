@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-// Team-clinic crawler pages, thin-content guard and old-slug 301s on the edge.
+// Team-clinic crawler pages and old-slug / old per-doctor-URL 301s on the edge.
 const TEMPLATE = `<html><head><title>Generic</title></head><body><div id="root"></div></body></html>`;
 const env = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "anon" };
 
@@ -44,7 +44,7 @@ const clinicRoutes = (extra: Record<string, Route> = {}): Record<string, Route> 
 const meta = (html: string, re: RegExp) => html.match(re)?.[1];
 
 describe("clinic page (kind=doctor) for a team clinic", () => {
-  it("serves clinic title, description, og:type website, hero og:image and the doctors as links", async () => {
+  it("serves clinic title, description, og:type website, hero og:image and the doctors (named, with their bios, no links to doctor pages)", async () => {
     const res = await run("kind=doctor&slug=sharma-clinic", clinicRoutes());
     const html = await res.text();
     expect(res.status).toBe(200);
@@ -52,8 +52,10 @@ describe("clinic page (kind=doctor) for a team clinic", () => {
     expect(meta(html, /<meta name="description" content="([^"]*)"/)).toContain("Sharma Clinic in Kota has 2 doctors");
     expect(html).toContain('<meta property="og:type" content="website" />');
     expect(html).toContain('<meta property="og:image" content="https://cdn.example.com/hero.jpg" />');
-    expect(html).toContain('<a href="/dr/sharma-clinic/doctor/anita">Dr. Anita Sharma</a>');
-    expect(html).toContain('<a href="/dr/sharma-clinic/doctor/ravi">Dr. Ravi Kumar</a>');
+    expect(html).toContain("<strong>Dr. Anita Sharma</strong>");
+    expect(html).toContain("<strong>Dr. Ravi Kumar</strong>");
+    expect(html).toContain(`<p>${BIO}</p>`);
+    expect(html).not.toContain("/doctor/");
     expect(html).toContain("Ear wash");
     expect(html).toContain("Monday: 9:00 AM - 1:00 PM");
     expect(html).toContain("Address: 12 Gandhi Marg, Kota");
@@ -98,8 +100,10 @@ describe("clinic page (kind=doctor) for a team clinic", () => {
   it("2 active doctors but one unlisted: still the team layout, the unlisted doctor is not advertised", async () => {
     const html = await (await run("kind=doctor&slug=sharma-clinic", clinicRoutes({ "/get_public_practitioners": () => [pA, { ...pB, directory_listed: false }] }))).text();
     expect(html).toContain("Sharma Clinic - Dentist, ENT in Kota");
-    expect(html).toContain("/dr/sharma-clinic/doctor/anita");
-    expect(html).not.toContain("/dr/sharma-clinic/doctor/ravi");
+    expect(html).toContain("Dr. Anita Sharma");
+    expect(html).not.toContain("Dr. Ravi Kumar");
+    expect(html).not.toContain("physician-ravi");
+    expect(html).not.toContain("/doctor/");
   });
 
   it("one doctor deactivated: the single-doctor layout (hours are read for the body, no gallery lookup)", async () => {
@@ -128,65 +132,47 @@ describe("clinic page (kind=doctor) for a team clinic", () => {
   });
 });
 
-describe("per-doctor page: thin-content guard, body and image", () => {
-  const go = (routes: Record<string, Route>, doctor = "ravi") => run(`kind=practitioner&slug=sharma-clinic&doctor=${doctor}`, clinicRoutes(routes));
+describe("old per-doctor address (kind=practitioner) 301s to the clinic page", () => {
+  const go = (qs: string, routes: Record<string, Route> = {}) => run(qs, clinicRoutes(routes));
+  const slugMoved: Record<string, Route> = {
+    "/profiles": () => [],
+    "/resolve_clinic_slug": (_u, init) => (JSON.parse(String(init?.body)) as { _slug: string })._slug === "old-slug" ? "sharma-clinic" : null,
+  };
 
-  it("is indexable with a real bio (60+ chars)", async () => {
-    const html = await (await go({})).text();
-    expect(html).toContain('<meta name="robots" content="index, follow');
-  });
-  it("is noindex,follow (still 200) with an empty, null or short bio", async () => {
-    for (const bio of ["", null, "Short bio.", "x".repeat(59)]) {
-      const res = await go({ "/get_public_practitioners": () => [pA, { ...pB, bio }] });
-      expect(res.status).toBe(200);
-      expect(await res.text()).toContain('<meta name="robots" content="noindex, follow"');
+  it("any doctor of a known clinic goes to the clinic page, path only, whatever the doctor or its state", async () => {
+    for (const doctor of ["ravi", "anita", "nobody"]) {
+      const res = await go(`kind=practitioner&slug=sharma-clinic&doctor=${doctor}&utm=1`);
+      expect(res.status).toBe(301);
+      expect(res.headers.get("Location")).toBe("https://doctylia.com/dr/sharma-clinic");
+      expect(res.headers.get("Cache-Control")).toContain("s-maxage");
+    }
+    // an unlisted, deactivated or last-remaining doctor makes no difference either
+    for (const team2 of [[pA, { ...pB, directory_listed: false }], [pA, { ...pB, is_active: false }], [pA]]) {
+      const res = await go("kind=practitioner&slug=sharma-clinic&doctor=ravi", { "/get_public_practitioners": () => team2 });
+      expect(res.status).toBe(301);
+      expect(res.headers.get("Location")).toBe("https://doctylia.com/dr/sharma-clinic");
     }
   });
-  it("is indexable at exactly 60 characters", async () => {
-    const html = await (await go({ "/get_public_practitioners": () => [pA, { ...pB, bio: "x".repeat(60) }] })).text();
-    expect(html).toContain('<meta name="robots" content="index, follow');
+  it("needs no doctor lookup at all (one profile read)", async () => {
+    const calls: string[] = [];
+    await go("kind=practitioner&slug=sharma-clinic&doctor=ravi", { "/get_public_practitioners": (u) => { calls.push(u.pathname); return team; } });
+    expect(calls).toEqual([]);
   });
-  it("directory_listed=false stays noindex even with a long bio", async () => {
-    const html = await (await go({ "/get_public_practitioners": () => [pA, { ...pB, directory_listed: false }] })).text();
-    expect(html).toContain('<meta name="robots" content="noindex, follow"');
+  it("an old clinic slug + doctor path is ONE hop to the current clinic page", async () => {
+    const res = await run("kind=practitioner&slug=old-slug&doctor=ravi&utm=1", slugMoved);
+    expect(res.status).toBe(301);
+    expect(res.headers.get("Location")).toBe("https://doctylia.com/dr/sharma-clinic");
   });
-  it("body: clinic breadcrumb, full bio, fee, address, phone, own hours only", async () => {
-    const html = await (await go({})).text();
-    expect(html).toContain('<a href="/dr/sharma-clinic">Sharma Clinic</a> / Dr. Ravi Kumar');
-    expect(html).toContain(`<p>${BIO}</p>`);
-    expect(html).toContain("Consultation fee: &#8377;800");
-    expect(html).toContain("Address: 12 Gandhi Marg");
-    expect(html).toContain("Phone: 9876543210");
-    expect(html).toContain("Tuesday: 10:00 AM - 12:00 PM");
-    expect(html).not.toContain("Monday: 9:00 AM");
+  it("an unknown clinic is a real 404 (noindex); a cancelled clinic too", async () => {
+    const res = await run("kind=practitioner&slug=nobody&doctor=x", { "/profiles": () => [] });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("noindex, nofollow");
+    const cancelled = await go("kind=practitioner&slug=sharma-clinic&doctor=ravi", { "/profiles": () => [{ ...profile, plan_status: "cancelled" }] });
+    expect(cancelled.status).toBe(404);
   });
-  it("lists only the services this doctor offers (service_practitioners)", async () => {
-    const offered = [{ service_id: "s1", practitioner_id: "p1" }];
-    const ravi = await (await go({ "/get_public_service_practitioners": () => offered })).text();
-    expect(ravi).not.toContain("Braces");
-    expect(ravi).toContain("Ear wash");
-    const anita = await (await go({ "/get_public_service_practitioners": () => offered }, "anita")).text();
-    expect(anita).toContain("Braces");
-  });
-  it("shows every service when the service lookup fails", async () => {
-    const html = await (await go({ "/get_public_service_practitioners": () => new Response("x", { status: 500 }) })).text();
-    expect(html).toContain("Braces");
-    expect(html).toContain("Ear wash");
-  });
-  it("image falls back to the clinic's picture, never the owner's portrait", async () => {
-    const html = await (await go({})).text();
-    expect(html).toContain('<meta property="og:image" content="https://cdn.example.com/hero.jpg" />');
-    expect(html).not.toContain("owner.jpg");
-  });
-  it("JSON-LD carries the clinic name on worksFor and the breadcrumb", async () => {
-    const html = await (await go({})).text();
-    expect(html).toContain('"worksFor":{"@type":"MedicalClinic","@id":"https://doctylia.com/dr/sharma-clinic#clinic","name":"Sharma Clinic"');
-    expect(html).toContain('"name":"Sharma Clinic","item":"https://doctylia.com/dr/sharma-clinic"');
-  });
-  it("a deactivated doctor 301s to the clinic, and so does the last remaining one", async () => {
-    const gone = await go({ "/get_public_practitioners": () => [pA, { ...pB, is_active: false }] });
-    expect(gone.status).toBe(301);
-    expect(gone.headers.get("Location")).toBe("https://doctylia.com/dr/sharma-clinic");
+  it("a missing doctor parameter still redirects to the clinic (the rewrite always sends it, but be safe)", async () => {
+    const res = await go("kind=practitioner&slug=sharma-clinic");
+    expect(res.status).toBe(301);
   });
 });
 
@@ -206,11 +192,6 @@ describe("old clinic slug 301s on the edge (keeps the path suffix and the query)
   it("clinic root without a query", async () => {
     const res = await run("kind=doctor&slug=old-slug", moved());
     expect(res.headers.get("Location")).toBe("https://doctylia.com/dr/sharma-clinic");
-  });
-  it("doctor page keeps /doctor/<slug>", async () => {
-    const res = await run("kind=practitioner&slug=old-slug&doctor=ravi&utm=1", moved());
-    expect(res.status).toBe(301);
-    expect(res.headers.get("Location")).toBe("https://doctylia.com/dr/sharma-clinic/doctor/ravi?utm=1");
   });
   it("blog index and post keep /blog and /blog/<post>", async () => {
     const blog = await run("kind=blog&slug=old-slug", moved());
@@ -267,13 +248,5 @@ describe("stored auto-generated SEO text on the edge", () => {
     expect(html.indexOf("Quick facts")).toBeGreaterThan(-1);
     expect(html.indexOf("Quick facts")).toBeLessThan(html.indexOf("Our doctors"));
     expect(html).toContain('"@type":"ReserveAction"');
-  });
-  it("an unlisted doctor's page is noindex but still carries real facts", async () => {
-    const html = await (await run("kind=practitioner&slug=sharma-clinic&doctor=ravi", clinicRoutes({
-      "/get_public_practitioners": () => [pA, { ...pB, directory_listed: false }],
-    }))).text();
-    expect(html).toContain('<meta name="robots" content="noindex, follow"');
-    expect(html).toContain("Quick facts");
-    expect(html).toContain("Consultation fee ₹800.");
   });
 });

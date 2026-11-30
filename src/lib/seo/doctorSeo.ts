@@ -46,7 +46,7 @@ export interface PractitionerSeo {
   is_primary?: boolean;
   /** Online booking is open for this doctor (get_public_practitioners.bookable). */
   bookable?: boolean | null;
-  /** false = the doctor opted out of the directory: their page is served noindex. */
+  /** false = the doctor opted out of the listing: they are left out of the clinic page's doctor cards, crawler body and JSON-LD members. */
   directory_listed?: boolean | null;
   consultation_fee?: number | string | null;
   /** Visible reviews written for this doctor (get_public_practitioners). */
@@ -57,10 +57,6 @@ export interface PractitionerSeo {
 /** Active doctors with a slug, in the order given. */
 export function activePractitioners(list?: PractitionerSeo[] | null): PractitionerSeo[] {
   return activeTeam(list);
-}
-
-function practitionerPath(clinicSlug: string, doctorSlug: string): string {
-  return `/dr/${clinicSlug}/doctor/${doctorSlug}`;
 }
 
 /** "pooja sharma" / "ANITA SHARMA" -> "Pooja Sharma". Mixed-case input is assumed deliberate and left alone. */
@@ -87,6 +83,15 @@ export function doctorDisplayName(profile: any): string {
 /** What a team clinic goes by: its clinic name, else the owner's name (never "Dr. Dr."). */
 export function seoClinicName(profile: any): string {
   return String(profile?.clinic_name ?? "").trim() || doctorDisplayName(profile);
+}
+
+/** A free-text bio as one plain line, cut at a word boundary (no ellipsis in structured data). */
+export function bioSnippet(bio: string | null | undefined, max: number): string {
+  const t = (bio ?? "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const at = cut.lastIndexOf(" ");
+  return (at > max * 0.5 ? cut.slice(0, at) : cut).replace(/[\s,;:.-]+$/, "");
 }
 
 function cleanUrl(v: unknown): string {
@@ -144,8 +149,9 @@ function buildClinicMeta({ origin, profile, settings, practitioners, clinicImage
     title,
     description,
     canonical: profile?.slug ? `${origin}/dr/${profile.slug}` : "",
-    // The clinic's own pictures first; the owner's portrait only when nothing else exists.
-    image: (cleanUrl(settings?.hero_photo_url) || cleanUrl(clinicImage) || profile?.profile_photo_url || "") as string,
+    // The clinic's own pictures first (hero photo, then its logo, then a gallery photo); the owner's
+    // portrait only when nothing else exists.
+    image: (cleanUrl(settings?.hero_photo_url) || cleanUrl(settings?.logo_url) || cleanUrl(clinicImage) || profile?.profile_photo_url || "") as string,
   };
 }
 
@@ -335,7 +341,7 @@ export function buildDoctorJsonLd(input: DoctorSeoInput) {
   );
 
   // Multi-doctor clinic: the main node describes the clinic itself, and the doctors are embedded as
-  // minimal Physician members (same @id as the full node on each doctor's own page).
+  // Physician members of THIS page (one website per clinic; there are no per-doctor pages).
   const team = activePractitioners(input.practitioners);
   const multi = team.length >= 2 && !!profile.slug;
   if (multi) {
@@ -354,10 +360,8 @@ export function buildDoctorJsonLd(input: DoctorSeoInput) {
     else delete physician.knowsAbout;
     // A clinic has no single fee: a range across its doctors, or nothing.
     delete physician.priceRange;
-    // The clinic-level aggregateRating is deliberately dropped: each doctor's page carries that
-    // doctor's own rating (get_public_practitioners.avg_rating), and the clinic figure would double
-    // count the same reviews. It would also be a self-serving rating on the business's own site,
-    // which Google does not accept for review rich results.
+    // The clinic-level aggregateRating is deliberately dropped: it would be a self-serving rating on
+    // the business's own site, which Google does not accept for review rich results.
     delete physician.aggregateRating;
     const fees = team.map((p) => Number(p.consultation_fee)).filter((n) => Number.isFinite(n) && n > 0);
     if (fees.length && Math.min(...fees) < Math.max(...fees)) physician.priceRange = `₹${Math.min(...fees)}-₹${Math.max(...fees)}`;
@@ -366,14 +370,20 @@ export function buildDoctorJsonLd(input: DoctorSeoInput) {
     const logo = cleanUrl(settings?.logo_url);
     if (logo) physician.logo = logo;
     // Doctors who opted out of the directory are not advertised.
-    physician.member = listedTeam(team).map((p) => ({
-      "@type": "Physician",
-      "@id": `${origin}${practitionerPath(profile.slug, p.slug)}#physician`,
-      name: formatDoctorName(p.display_name),
-      url: `${origin}${practitionerPath(profile.slug, p.slug)}`,
-      ...(p.specialization ? { medicalSpecialty: p.specialization } : {}),
-      ...(p.photo_url ? { image: p.photo_url } : {}),
-    }));
+    physician.member = listedTeam(team).map((p) => {
+      const bio = bioSnippet(p.bio, 300);
+      return {
+        "@type": "Physician",
+        "@id": `${canonical}#physician-${p.slug}`,
+        name: formatDoctorName(p.display_name),
+        url: `${canonical}#doctors`,
+        worksFor: { "@id": `${canonical}#clinic` },
+        ...(bio ? { description: bio } : {}),
+        ...(p.specialization ? { medicalSpecialty: p.specialization } : {}),
+        ...(p.photo_url ? { image: p.photo_url } : {}),
+        ...credentialFields(p.registration_number, p.qualifications),
+      };
+    });
   }
 
   const hubs = doctorHubPaths(profile);
@@ -401,108 +411,6 @@ export function buildDoctorJsonLd(input: DoctorSeoInput) {
       {
         "@type": "BreadcrumbList",
         itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
-      },
-    ],
-  };
-}
-
-export interface PractitionerSeoInput {
-  origin: string;
-  profile: any;
-  practitioner: PractitionerSeo;
-  /** Services this doctor offers (name only is used). */
-  services?: Array<{ name: string }>;
-  settings?: any;
-  /** Clinic working_hours rows; only this doctor's rows are used. */
-  workingHours?: HoursRowLike[];
-  /** The clinic's picture, used when the doctor has no photo of their own. */
-  clinicImage?: string | null;
-}
-
-export function buildPractitionerMeta({ origin, profile, practitioner, settings, clinicImage }: PractitionerSeoInput) {
-  const name = formatDoctorName(practitioner?.display_name ?? "");
-  const specialization = practitioner?.specialization?.trim() || "";
-  const city = profile?.city ? ` in ${profile.city}` : "";
-  const title = name ? `${name}${specialization ? ` - ${specialization}` : ""}${city} | Doctylia` : "";
-
-  // The bio is free text the doctor types: newlines and runs of spaces collapse so a meta tag stays one line.
-  let description = practitioner?.bio?.replace(/\s+/g, " ").trim().slice(0, 160) || "";
-  if (!description && name) {
-    const clinicName = String(profile?.clinic_name ?? "").trim();
-    const owner = doctorDisplayName(profile);
-    const where = clinicName ? ` at ${clinicName}` : owner ? ` at ${owner}'s clinic` : "";
-    const exp = practitioner.experience_years ? ` (${practitioner.experience_years}+ years experience)` : "";
-    description = `Book an appointment with ${name}${specialization ? `, ${specialization}` : ""}${city}${exp}${where}. Timings, fees and online booking on Doctylia.`;
-  }
-
-  return {
-    title,
-    description,
-    canonical: profile?.slug && practitioner?.slug ? `${origin}${practitionerPath(profile.slug, practitioner.slug)}` : "",
-    image: (practitioner?.photo_url || cleanUrl(settings?.hero_photo_url) || cleanUrl(clinicImage) || "") as string,
-  };
-}
-
-export function buildPractitionerJsonLd(input: PractitionerSeoInput) {
-  const { origin, profile, practitioner } = input;
-  const name = formatDoctorName(practitioner?.display_name ?? "");
-  if (!profile?.slug || !practitioner?.slug || !name) return null;
-
-  const meta = buildPractitionerMeta(input);
-  const clinicUrl = `${origin}/dr/${profile.slug}`;
-  const clinicName = seoClinicName(profile);
-  const address = postalAddress(profile);
-  const phone = profile.clinic_phone || profile.phone;
-  const fee = Number(practitioner.consultation_fee);
-  const ownHours = (input.workingHours ?? []).filter((r) => practitioner.id && r.practitioner_id === practitioner.id);
-  const hours = openingHoursSpecification(ownHours);
-  const physician: Record<string, unknown> = {
-    "@type": "Physician",
-    "@id": `${meta.canonical}#physician`,
-    name,
-    url: meta.canonical,
-    description: meta.description,
-    ...(practitioner.specialization ? { medicalSpecialty: practitioner.specialization } : {}),
-    ...(meta.image ? { image: meta.image } : {}),
-    // The clinic node lives on another page, so describe it here too instead of leaving a bare @id.
-    worksFor: { "@type": "MedicalClinic", "@id": `${clinicUrl}#clinic`, name: clinicName, url: clinicUrl },
-    ...(phone ? { telephone: phone } : {}),
-    ...(address ? { address } : {}),
-    ...(Number.isFinite(fee) && fee > 0 ? { priceRange: `₹${fee}` } : {}),
-    ...(hours.length ? { openingHoursSpecification: hours } : {}),
-    ...discoveryFields({
-      profile,
-      canonical: meta.canonical,
-      specialties: practitioner.specialization ? [practitioner.specialization.trim()] : [],
-      services: input.services,
-      acceptingNew: practitioner.bookable === true,
-    }),
-    ...credentialFields(practitioner.registration_number, practitioner.qualifications),
-  };
-  // Per-doctor rating, only when this doctor has reviews of their own (never the clinic aggregate).
-  const reviewCount = Number(practitioner.review_count);
-  const avg = practitioner.avg_rating == null ? NaN : Number(practitioner.avg_rating);
-  if (Number.isFinite(reviewCount) && reviewCount > 0 && Number.isFinite(avg)) {
-    physician.aggregateRating = {
-      "@type": "AggregateRating",
-      ratingValue: avg.toFixed(1),
-      reviewCount: String(reviewCount),
-      bestRating: "5",
-      worstRating: "1",
-    };
-  }
-
-  return {
-    "@context": "https://schema.org",
-    "@graph": [
-      physician,
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { name: "Doctylia", item: `${origin}/` },
-          { name: clinicName || "Clinic", item: clinicUrl },
-          { name, item: meta.canonical },
-        ].map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
       },
     ],
   };

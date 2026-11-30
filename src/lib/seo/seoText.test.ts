@@ -3,6 +3,12 @@ import { fitTitle, isAutoSeoDescription, isAutoSeoTitle, parseMapsLatLng, titleC
 import { openDaysSummary } from "./clinicHours";
 
 describe("fitTitle / titleCandidates", () => {
+  it("keeps as many specialties as fit before dropping them all (3 specialties -> 2, not 1)", () => {
+    const t = fitTitle(titleCandidates("next best clinic", ["Psychiatrist", "Gynecologist", "Orthopedic"], "Hyderabad"));
+    expect(t).toBe("next best clinic - Psychiatrist, Gynecologist in Hyderabad");
+    expect(t.length).toBeLessThanOrEqual(60);
+  });
+
   it("keeps a title that already fits (60 chars is fine)", () => {
     expect(fitTitle(titleCandidates("Sharma Dental & ENT Clinic", ["Dentist", "ENT"], "Kota"))).toBe("Sharma Dental & ENT Clinic - Dentist, ENT in Kota | Doctylia");
   });

@@ -1,11 +1,11 @@
-// Doctor bio helpers: a deterministic "fill from my details" draft, a checklist of what helps a bio
-// show up in Google, soft advertising-claim warnings, and a sanitiser. Pure and plain text only:
+// Doctor bio helpers: a deterministic "fill from my details" draft, a checklist of what helps patients
+// find a bio on the clinic website and in Google, soft advertising-claim warnings, and a sanitiser. Pure and plain text only:
 // bios are rendered as text nodes everywhere, so markup and markdown never belong in one.
 
-/** Mirrors MIN_INDEXABLE_BIO_CHARS in src/lib/profileCompleteness.ts (below this a doctor page is noindex). */
-export const BIO_MIN_INDEXABLE = 60;
+/** A sensible minimum (mirrors MIN_BIO_CHARS in src/lib/profileCompleteness.ts). Guidance only, not an indexing threshold. */
+export const BIO_MIN_CHARS = 60;
 export const BIO_MAX = 2000;
-/** A comfortable length for search: enough to mention specialty, place, qualifications and booking. */
+/** A comfortable length for the clinic website: enough to mention specialty, place, qualifications and booking. */
 export const BIO_IDEAL_MIN = 400;
 export const BIO_IDEAL_MAX = 900;
 
@@ -195,9 +195,10 @@ export interface BioWarning {
 export type BioLevel = "empty" | "short" | "fair" | "good";
 
 export interface BioAnalysis {
-  /** Characters after collapsing whitespace (what the indexing rule counts). */
+  /** Characters after collapsing whitespace . */
   length: number;
-  indexable: boolean;
+  /** At least BIO_MIN_CHARS (a sensible minimum, not an indexing rule). */
+  longEnough: boolean;
   level: BioLevel;
   checks: BioCheck[];
   lengthHint: string;
@@ -218,7 +219,7 @@ const RISKY: Array<{ term: string; re: RegExp; message: string }> = [
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9+ ]+/g, " ").replace(/\s+/g, " ").trim();
 
 /**
- * Checks a bio against what helps Google match it to a patient's search, and flags claims that medical
+ * Checks a bio against what helps patients find it (the clinic page shows the bio), and flags claims that medical
  * advertising rules discourage. Flags only; nothing here blocks saving.
  */
 export function analyzeBio(text: string, ctx: BioContext = {}): BioAnalysis {
@@ -256,26 +257,27 @@ export function analyzeBio(text: string, ctx: BioContext = {}): BioAnalysis {
     label: "Invites patients to book or consult",
     ok: /\b(book(?:ing)?|appointments?|consult(?:ation|ations)?)\b/i.test(t),
   });
-  checks.push({ key: "length", label: `At least ${BIO_MIN_INDEXABLE} characters`, ok: t.length >= BIO_MIN_INDEXABLE });
+  checks.push({ key: "length", label: `At least ${BIO_MIN_CHARS} characters`, ok: t.length >= BIO_MIN_CHARS });
 
   const warnings: BioWarning[] = RISKY.filter((r) => r.re.test(t)).map(({ term, message }) => ({ term, message }));
 
-  const indexable = t.length >= BIO_MIN_INDEXABLE;
+  const longEnough = t.length >= BIO_MIN_CHARS;
   const allOk = checks.every((c) => c.ok);
   let level: BioLevel;
   if (!t) level = "empty";
-  else if (!indexable) level = "short";
+  else if (!longEnough) level = "short";
   else if (allOk && t.length >= BIO_IDEAL_MIN) level = "good";
   else level = "fair";
 
+  const good = `A few sentences work best: ${BIO_IDEAL_MIN}-${BIO_IDEAL_MAX} characters is a good length for your clinic website.`;
   let lengthHint: string;
-  if (!t) lengthHint = `Aim for ${BIO_IDEAL_MIN}-${BIO_IDEAL_MAX} characters for search.`;
-  else if (!indexable) lengthHint = `Add ${BIO_MIN_INDEXABLE - t.length} characters to reach the ${BIO_MIN_INDEXABLE} Google needs to list your page. Aim for ${BIO_IDEAL_MIN}-${BIO_IDEAL_MAX}.`;
-  else if (t.length < BIO_IDEAL_MIN) lengthHint = `Long enough to be listed. Aim for ${BIO_IDEAL_MIN}-${BIO_IDEAL_MAX} characters for search.`;
-  else if (t.length > BIO_IDEAL_MAX) lengthHint = `Longer than needed. ${BIO_IDEAL_MIN}-${BIO_IDEAL_MAX} characters reads best in search.`;
-  else lengthHint = "A good length for search.";
+  if (!t) lengthHint = good;
+  else if (!longEnough) lengthHint = `Add ${BIO_MIN_CHARS - t.length} more characters for a sensible minimum. ${good}`;
+  else if (t.length < BIO_IDEAL_MIN) lengthHint = good;
+  else if (t.length > BIO_IDEAL_MAX) lengthHint = `Longer than needed. ${BIO_IDEAL_MIN}-${BIO_IDEAL_MAX} characters reads best on your clinic website.`;
+  else lengthHint = "A good length for your clinic website.";
 
-  return { length: t.length, indexable, level, checks, lengthHint, warnings };
+  return { length: t.length, longEnough, level, checks, lengthHint, warnings };
 }
 
 /**

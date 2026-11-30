@@ -186,31 +186,19 @@ describe("sitemap", () => {
     expect(await res.text()).toContain("sitemap_unavailable");
   });
 
-  it("lists /dr/:slug/doctor/:doctorSlug only for clinics with 2+ active practitioners", async () => {
-    const pr = (o: any) => ({ doctor_id: "d1", slug: "a", is_active: true, updated_at: null, ...o });
+  it("lists no per-doctor URLs, even for a clinic with several active doctors", async () => {
+    const pr = (o: any) => ({ doctor_id: "d1", slug: "a", is_active: true, updated_at: null, directory_listed: true, ...o });
     const { xml } = await run({
       profiles: [doc(), doc({ id: "d2", slug: "dr-solo" })],
       blog_posts: [],
-      practitioners: [pr({}), pr({ slug: "b" }), pr({ doctor_id: "d2", slug: "only" })],
+      practitioners: [pr({}), pr({ slug: "b" }), pr({ slug: "c", directory_listed: false }), pr({ doctor_id: "d2", slug: "only" })],
     });
     const l = locs(xml);
-    expect(l).toContain("/dr/dr-asha/doctor/a");
-    expect(l).toContain("/dr/dr-asha/doctor/b");
-    expect(l.join()).not.toContain("/dr/dr-solo/doctor");
+    expect(l).toContain("/dr/dr-asha");
+    expect(l).toContain("/dr/dr-solo");
+    expect(l.join()).not.toContain("/doctor/");
   });
-
-  it("leaves out doctors with directory_listed=false but still needs 2+ active doctors", async () => {
-    const pr = (o: any) => ({ doctor_id: "d1", slug: "a", is_active: true, updated_at: null, directory_listed: true, ...o });
-    const { xml } = await run({
-      profiles: [doc()],
-      blog_posts: [],
-      practitioners: [pr({}), pr({ slug: "b", directory_listed: false })],
-    });
-    const l = locs(xml);
-    expect(l).toContain("/dr/dr-asha/doctor/a");
-    expect(l).not.toContain("/dr/dr-asha/doctor/b");
-  });
-  it("clinic lastmod is the newest of the profile and its doctors; the doctor pages keep their own", async () => {
+  it("clinic lastmod is the newest of the profile and its doctors; blog posts do not move it", async () => {
     const pr = (o: any) => ({ doctor_id: "d1", slug: "a", is_active: true, updated_at: null, ...o });
     const { xml } = await run({
       profiles: [doc(), doc({ id: "d2", slug: "dr-solo", updated_at: "2026-05-01T00:00:00.000Z" })],

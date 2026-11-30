@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import BioAssistant from "./BioAssistant";
+import { clinicSitePath } from "@/lib/clinicSlug";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import {
-  MIN_INDEXABLE_BIO_CHARS, bioLength, completenessChipLabel, notIndexableNote, practitionerCompleteness, practitionerPublicPath,
+  MIN_BIO_CHARS, bioLength, bioNote, completenessChipLabel, practitionerCompleteness,
 } from "@/lib/profileCompleteness";
 import { Badge } from "@/components/ui/badge";
 
@@ -39,11 +40,10 @@ export const imageFileProblem = (file: File): string | null => {
 
 const MyDoctorDetailsCard = () => {
   const { profile, myPractitionerId, staffName } = useProfile();
-  const { byId, refetch, active } = usePractitioners();
+  const { byId, refetch } = usePractitioners();
   const me = myPractitionerId ? byId(myPractitionerId) : undefined;
-  const activeCount = (active ?? []).length;
   const clinicSlug = (profile as { slug?: string | null } | null)?.slug ?? null;
-  const publicPath = me ? practitionerPublicPath({ clinicSlug, doctorSlug: me.slug, isActive: me.is_active, activeDoctors: activeCount }) : null;
+  const sitePath = clinicSlug ? `${clinicSitePath(clinicSlug)}#doctors` : null;
   const completeness = me ? practitionerCompleteness(me) : null;
   const OWNER_MANAGED = new Set(["specialization", "qualifications", "experience", "fee", "registration"]);
   const youCanAdd = [
@@ -55,7 +55,7 @@ const MyDoctorDetailsCard = () => {
 
   const [bio, setBio] = useState(me?.bio ?? "");
   const bioChars = bioLength(bio);
-  const bioNeeded = Math.max(0, MIN_INDEXABLE_BIO_CHARS - bioChars);
+  const bioNeeded = Math.max(0, MIN_BIO_CHARS - bioChars);
   const [photo, setPhoto] = useState<File | null>(null);
   const [signature, setSignature] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -143,19 +143,19 @@ const MyDoctorDetailsCard = () => {
         {me && completeness && (
           <div className="space-y-3 border-t pt-4">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Your public profile</h3>
-              <Badge variant="outline" className={completeness.hasIndexableBio ? "bg-success/15 text-success border-success/30" : "bg-warning/15 text-warning border-warning/30"}>
+              <h3 className="text-sm font-semibold text-foreground">Your profile on the clinic website</h3>
+              <Badge variant="outline" className={completeness.hasGoodBio ? "bg-success/15 text-success border-success/30" : "bg-warning/15 text-warning border-warning/30"}>
                 {completenessChipLabel(completeness)}
               </Badge>
-              {publicPath && (
-                <a href={publicPath} target="_blank" rel="noopener noreferrer"
+              {sitePath && (
+                <a href={sitePath} target="_blank" rel="noopener noreferrer"
                   className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-royal hover:underline">
-                  View my public page<span className="sr-only"> (opens in a new tab)</span>
+                  View clinic website<span className="sr-only"> (opens in a new tab)</span>
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               )}
             </div>
-            {notIndexableNote(completeness) && <p className="text-xs text-muted-foreground">{notIndexableNote(completeness)}</p>}
+            {bioNote(completeness) && <p className="text-xs text-muted-foreground">{bioNote(completeness)}</p>}
             {youCanAdd.length === 0 && ownerToAdd.length === 0 ? (
               <p className="flex items-center gap-1.5 text-sm text-foreground"><CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" /> Your profile is complete.</p>
             ) : (
@@ -215,9 +215,9 @@ const MyDoctorDetailsCard = () => {
                 onChange={setBio}
                 disabled={saving}
                 rows={4}
-                helpText={`Shown on your public doctor page. ${bioNeeded > 0
-                  ? `Write at least ${MIN_INDEXABLE_BIO_CHARS} characters so Google can list your page (${bioNeeded} more).`
-                  : "Long enough for Google to list your page."}`}
+                helpText={`Shown on your clinic website. A few sentences work best${bioNeeded > 0
+                  ? `; ${MIN_BIO_CHARS} characters is a sensible minimum (${bioNeeded} more).`
+                  : "."}`}
                 context={{
                   name: me.display_name, specialization: me.specialization, qualifications: me.qualifications,
                   experience: me.experience_years, clinicName: profile?.clinic_name,

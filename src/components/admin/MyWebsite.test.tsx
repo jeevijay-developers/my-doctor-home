@@ -162,7 +162,8 @@ describe("MyWebsite - Working Hours and practitioners", () => {
     renderMyWebsite();
     fireEvent.click(screen.getByRole("button", { name: /working hours/i }));
     expect(await screen.findByText((_, el) => el?.tagName === "P" && /each doctor's hours are set on the doctors page/i.test(el.textContent ?? ""))).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /doctors page/i })).toHaveAttribute("href", "/admin/doctors");
+    // The team banner and the hours note both link to the Doctors page.
+    for (const link of screen.getAllByRole("link", { name: /doctors page/i })) expect(link).toHaveAttribute("href", "/admin/doctors");
     expect(screen.queryByText("Monday")).not.toBeInTheDocument();
     // The clinic-wide slot length stays here.
     expect(screen.getByText(/appointment slot duration/i)).toBeInTheDocument();

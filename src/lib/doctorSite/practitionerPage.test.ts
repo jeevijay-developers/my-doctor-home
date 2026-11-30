@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bioParagraphs, doctorPageNoindex, otherDoctors, servicesForDoctor } from "./practitionerPage";
-import type { PublicPractitioner } from "../practitioners/types";
+import { servicesForDoctor } from "./practitionerPage";
 
 const svc = (id: string, type = "clinic") => ({ id, type });
 
@@ -24,31 +23,5 @@ describe("servicesForDoctor", () => {
   });
   it("tolerates missing lists", () => {
     expect(servicesForDoctor(undefined, undefined, "pa", true)).toEqual([]);
-  });
-});
-
-describe("otherDoctors", () => {
-  const d = (id: string, slug: string) => ({ id, slug }) as PublicPractitioner;
-  it("excludes the current doctor and any doctor without a slug, keeping order", () => {
-    expect(otherDoctors([d("a", "a"), d("b", "b"), d("c", ""), d("e", "e")], "b").map((x) => x.id)).toEqual(["a", "e"]);
-    expect(otherDoctors(null, "a")).toEqual([]);
-  });
-});
-
-describe("doctorPageNoindex", () => {
-  const bio = "Dr. Asha has treated families in Kota for over a decade and runs the cardiac clinic.";
-  it("indexable only when listed and the bio is real", () => {
-    expect(doctorPageNoindex({ slug: "a", bio, directory_listed: true })).toBe(false);
-    expect(doctorPageNoindex({ slug: "a", bio, directory_listed: false })).toBe(true);
-    expect(doctorPageNoindex({ slug: "a", bio: "Short.", directory_listed: true })).toBe(true);
-    expect(doctorPageNoindex({ slug: "a", bio: null, directory_listed: true })).toBe(true);
-  });
-});
-
-describe("bioParagraphs", () => {
-  it("splits on blank lines, trims, drops empties and normalises CRLF", () => {
-    expect(bioParagraphs("One\r\n\r\n\r\n  Two line a\nline b \n\n")).toEqual(["One", "Two line a\nline b"]);
-    expect(bioParagraphs("   ")).toEqual([]);
-    expect(bioParagraphs(null)).toEqual([]);
   });
 });

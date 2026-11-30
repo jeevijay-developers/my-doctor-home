@@ -131,18 +131,88 @@ describe("DoctorsSection in a team clinic", () => {
     expect(within(offCard).getByRole("link", { name: /Call the clinic/ })).toHaveAttribute("href", "tel:+919876543210");
   });
 
-  it("links each card to the doctor's own page with a real link", () => {
-    team([DR_A, DR_B]);
+  it("has no link to a doctor page and no 'View profile' (one website per clinic)", () => {
+    team([{ ...DR_A, bio: "Treats children." }, DR_B]);
     renderTeam();
-    expect(screen.getByRole("link", { name: "View profile of Dr. Vikram Shah" })).toHaveAttribute("href", `/dr/little-steps/doctor/${DR_B.slug}`);
+    expect(screen.queryByRole("link", { name: /View profile/ })).not.toBeInTheDocument();
+    expect(document.querySelector('a[href*="/doctor/"]')).toBeNull();
   });
 
-  it("shows the bio as plain text, clamped to two lines", () => {
+  it("shows a short bio as plain text with no toggle", () => {
     team([{ ...DR_A, bio: "Treats <b>children</b>  with care" }, DR_B]);
     const { container } = renderTeam();
     const bio = screen.getByText("Treats <b>children</b> with care");
-    expect(bio).toHaveClass("line-clamp-2");
+    expect(bio).not.toHaveClass("line-clamp-4");
     expect(container.querySelector("b")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Read more/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the doctor's line breaks in the bio", () => {
+    team([{ ...DR_A, bio: "Line one\nLine two\r\n\r\n\r\n\r\nLine three" }, DR_B]);
+    renderTeam();
+    const bio = document.querySelector("p.whitespace-pre-line")!;
+    expect(bio.textContent).toBe("Line one\nLine two\n\nLine three");
+  });
+
+  it("a long bio is clamped to 4 lines behind an accessible Read more / Show less toggle", () => {
+    const long = "A very long bio sentence. ".repeat(30).trim();
+    team([{ ...DR_A, bio: long }, DR_B]);
+    renderTeam();
+    const toggle = screen.getByRole("button", { name: /Read more about Dr\. Asha Rao/ });
+    const bio = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(bio).toHaveClass("line-clamp-4");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(bio).not.toHaveClass("line-clamp-4");
+    expect(toggle).toHaveTextContent("Show less");
+    fireEvent.click(toggle);
+    expect(bio).toHaveClass("line-clamp-4");
+  });
+
+  it("many short lines also count as long", () => {
+    team([{ ...DR_A, bio: "a\nb\nc\nd\ne" }, DR_B]);
+    renderTeam();
+    expect(screen.getByRole("button", { name: /Read more/ })).toBeInTheDocument();
+  });
+
+  it("a doctor with no bio (or only spaces) gets no empty bio block", () => {
+    team([{ ...DR_A, bio: "   \n  " }, { ...DR_B, bio: null }]);
+    renderTeam();
+    expect(document.querySelector("p.whitespace-pre-line")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Read more/ })).not.toBeInTheDocument();
+  });
+
+  it("an unlisted doctor gets no card (but the others stay)", () => {
+    team([DR_A, { ...DR_B, directory_listed: false }]);
+    renderTeam();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText("Dr. Vikram Shah")).not.toBeInTheDocument();
+  });
+
+  it("settings.show_doctors = false hides the whole section; absent or true shows it", () => {
+    team([DR_A, DR_B], { settings: { show_doctors: false } });
+    const { container, unmount } = renderTeam();
+    expect(container).toBeEmptyDOMElement();
+    unmount();
+    team([DR_A, DR_B], { settings: {} });
+    renderTeam();
+    expect(document.getElementById("doctors")).toBeInTheDocument();
+  });
+
+  it("settings.doctors_title / doctors_subtitle replace the heading and intro (plain text)", () => {
+    team([DR_A, DR_B], { settings: { doctors_title: "Our <i>care</i> team", doctors_subtitle: "Who you will meet" } });
+    const { container } = renderTeam();
+    expect(screen.getByRole("heading", { name: "Our <i>care</i> team" })).toBeInTheDocument();
+    expect(screen.getByText("Who you will meet")).toBeInTheDocument();
+    expect(container.querySelector("i")).toBeNull();
+  });
+
+  it("renders nine or more doctors, with search", () => {
+    team(many(12));
+    renderTeam();
+    expect(screen.getAllByRole("listitem")).toHaveLength(12);
+    expect(screen.getByLabelText("Search doctors by name")).toBeInTheDocument();
   });
 
   it("shows initials when a doctor has no photo", () => {

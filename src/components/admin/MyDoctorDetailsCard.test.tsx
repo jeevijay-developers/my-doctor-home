@@ -83,24 +83,18 @@ describe("MyDoctorDetailsCard", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not save/i);
   });
   describe("public profile section", () => {
-    it("single-doctor clinic: no public page link", () => {
+    it("links to the clinic website doctors section, whatever the number of doctors", () => {
       h.activeCount = 1;
       render(<MyDoctorDetailsCard />);
-      expect(screen.queryByRole("link", { name: /view my public page/i })).not.toBeInTheDocument();
-    });
-
-    it("2+ active doctors: links to the doctor's own page", () => {
-      h.activeCount = 2;
-      render(<MyDoctorDetailsCard />);
-      const link = screen.getByRole("link", { name: /view my public page/i });
-      expect(link).toHaveAttribute("href", "/dr/sunrise/doctor/utkarsh");
+      const link = screen.getByRole("link", { name: /view clinic website/i });
+      expect(link).toHaveAttribute("href", "/dr/sunrise#doctors");
       expect(link).toHaveAttribute("target", "_blank");
     });
 
     it("no link when the clinic has no address (slug) yet", () => {
       h.activeCount = 2; h.slug = null;
       render(<MyDoctorDetailsCard />);
-      expect(screen.queryByRole("link", { name: /view my public page/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /view clinic website/i })).not.toBeInTheDocument();
     });
 
     it("splits the checklist into what the doctor can add and what the owner manages", () => {
@@ -113,7 +107,7 @@ describe("MyDoctorDetailsCard", () => {
       expect(screen.getByText("Ask the clinic owner to change these")).toBeInTheDocument();
       expect(screen.getByText("Add a specialization")).toBeInTheDocument();
       expect(screen.getByText("Add qualifications")).toBeInTheDocument();
-      expect(screen.getByText("Add a bio to appear in Google")).toBeInTheDocument();
+      expect(screen.getByText("Add a bio so patients know you")).toBeInTheDocument();
     });
 
     it("bio counter and 60-character guidance follow what is typed (59 vs 60)", () => {
@@ -121,10 +115,11 @@ describe("MyDoctorDetailsCard", () => {
       const bio = screen.getByLabelText(/^bio/i);
       fireEvent.change(bio, { target: { value: "a".repeat(59) } });
       expect(screen.getByTestId("bio-counter")).toHaveTextContent("59/2000");
-      expect(screen.getByText(/1 more/)).toBeInTheDocument();
+      expect(screen.getAllByText(/1 more/).length).toBeGreaterThan(0);
       fireEvent.change(bio, { target: { value: "a".repeat(60) } });
       expect(screen.getByTestId("bio-counter")).toHaveTextContent("60/2000");
-      expect(screen.getByText(/long enough for google/i)).toBeInTheDocument();
+      expect(screen.queryByText(/more\)/)).not.toBeInTheDocument();
+      expect(screen.getAllByText(/shown on your clinic website/i).length).toBeGreaterThan(0);
     });
 
     it("previews the bio as plain text, never as markup", () => {

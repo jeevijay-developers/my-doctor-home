@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildClinicBody, buildPractitionerBody, buildSingleDoctorBody } from "./clinicBody";
+import { buildClinicBody, buildSingleDoctorBody } from "./clinicBody";
 import {
-  buildDoctorJsonLd, buildDoctorMeta, buildPractitionerJsonLd, buildPractitionerMeta, splitQualifications,
+  buildDoctorJsonLd, buildDoctorMeta, splitQualifications,
 } from "./doctorSeo";
 
 const origin = "https://doctylia.com";
@@ -71,9 +71,6 @@ describe("stored auto-generated SEO values", () => {
     const hi = buildDoctorMeta({ origin, profile: { ...profile, clinic_name: "अनीता क्लिनिक" }, practitioners: team } as never).title;
     expect(hi).toBe("अनीता क्लिनिक - Psychiatrist, Gynecologist in Hyderabad");
   });
-  it("the doctor page title keeps the doctor-led shape", () => {
-    expect(buildPractitionerMeta({ origin, profile, practitioner: pA }).title).toBe(AUTO_TITLE);
-  });
 });
 
 const graph = (ld: any) => ld["@graph"][0];
@@ -119,15 +116,15 @@ describe("JSON-LD for AI answers and local search", () => {
     const noGeo = graph(buildDoctorJsonLd({ ...(input as any), profile: { ...profile, google_maps_url: "https://maps.app.goo.gl/abc" } }));
     expect(noGeo.geo).toBeUndefined();
   });
-  it("doctor page node: registration, credentials, booking action, own availability", () => {
-    const n = graph(buildPractitionerJsonLd({ origin, profile, practitioner: pA, services: [{ name: "Therapy session" }] }));
-    expect(n.identifier.value).toBe("TS-12345");
-    expect(n.hasCredential).toHaveLength(2);
-    expect(n.potentialAction.target.urlTemplate).toBe("https://doctylia.com/dr/next-best-clinic/doctor/yash#booking");
-    expect(n.isAcceptingNewPatients).toBe(true);
-    expect(n.knowsAbout).toEqual(["Psychiatrist", "Therapy session"]);
-    expect(n.worksFor["@id"]).toBe("https://doctylia.com/dr/next-best-clinic#clinic");
-    expect(graph(buildPractitionerJsonLd({ origin, profile, practitioner: { ...pB } })).isAcceptingNewPatients).toBeUndefined();
+  it("team members keep registration and credentials and point at the clinic page; the clinic node keeps its booking action", () => {
+    const clinic = graph(buildDoctorJsonLd({ origin, profile, practitioners: [pA, pB] } as never));
+    const m = clinic.member[0];
+    expect(m.identifier.value).toBe("TS-12345");
+    expect(m.hasCredential).toHaveLength(2);
+    expect(m.worksFor["@id"]).toBe("https://doctylia.com/dr/next-best-clinic#clinic");
+    expect(m.url).toBe("https://doctylia.com/dr/next-best-clinic#doctors");
+    expect(clinic.potentialAction.target.urlTemplate).toBe("https://doctylia.com/dr/next-best-clinic#booking");
+    expect(JSON.stringify(clinic)).not.toContain("/doctor/");
   });
   it("splitQualifications keeps commas inside brackets", () => {
     expect(splitQualifications("MBBS, MD (Medicine, Gold Medal); DNB")).toEqual(["MBBS", "MD (Medicine, Gold Medal)", "DNB"]);
@@ -177,24 +174,12 @@ describe("crawler bodies lead with Quick facts", () => {
     expect(t).toContain("Phone: 9876543210");
     expect(t).not.toContain("patient review");
   });
-  it("doctor page: facts are present even with a short bio", () => {
-    const html = buildPractitionerBody({ origin, profile, practitioner: { ...pA, bio: "Short." }, description: "d", services: [{ name: "Therapy", price: 800 }], workingHours: rows });
-    const t = text(html);
-    expect(t).toContain("Dr. Yash Jangid, Psychiatrist, sees patients at next best clinic in Hyderabad and has 6+ years of experience.");
-    expect(t).toContain("Consultation fee ₹600.");
-    expect(t).toContain("Therapy - &#8377;800");
-    expect(t).toContain("Monday: 9:00 AM - 1:00 PM");
-    expect(t).toContain("Address: Plot 4, Road 2");
-    expect(t).toContain("Phone: 9876543210");
-    expect(t).toContain("https://doctylia.com/dr/next-best-clinic/doctor/yash#booking");
-  });
   it("hostile text is escaped everywhere in the bodies", () => {
     const evil = `</p><script>alert(1)</script><img src=x onerror=alert(2)>`;
     const p = { ...profile, clinic_name: evil, city: evil, address: evil, qualifications: evil, registration_number: evil };
     const htmls = [
       buildClinicBody({ origin, profile: p, description: evil, practitioners: [{ ...pA, display_name: evil, qualifications: evil }, pB], services: [{ name: evil, price: evil }], workingHours: rows }),
       buildSingleDoctorBody({ origin, profile: p, description: evil, services: [{ name: evil }], workingHours: rows }),
-      buildPractitionerBody({ origin, profile: p, practitioner: { ...pA, display_name: evil, qualifications: evil, bio: evil }, description: evil, services: [{ name: evil }], workingHours: rows }),
     ];
     for (const h of htmls) {
       expect(h).not.toContain("<script");

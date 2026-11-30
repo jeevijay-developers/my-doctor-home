@@ -221,10 +221,11 @@ describe("DashboardHome", () => {
       expect(mock.current.hasOp(mock.current.opsOf("reviews")[0], "eq", "practitioner_id", "pr-2")).toBe(false);
     });
 
-    it("shares their own doctor page, not the clinic link", async () => {
+    it("shares the clinic link, not a per-doctor page", async () => {
       renderPage();
       const box = (await screen.findByDisplayValue(/Book your appointment online with/)) as HTMLTextAreaElement;
-      expect(box.value).toContain("/dr/asha/doctor/meera");
+      expect(box.value).toContain("/dr/asha");
+      expect(box.value).not.toContain("/doctor/");
       expect(box.value).toContain("Dr. Meera");
     });
 

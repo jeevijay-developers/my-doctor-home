@@ -199,12 +199,8 @@ const DashboardHome = () => {
     },
   ];
 
-  // A doctor login shares THEIR own doctor page when the clinic has one for them; otherwise the clinic link
-  // (still under their name). The owner and reception keep the clinic link.
-  const myDoctor = isDoctorLogin && isMulti && myPractitionerId ? byId(myPractitionerId) : undefined;
-  const myDoctorPath = profile?.slug && myDoctor?.slug && myDoctor.is_active !== false
-    ? `/dr/${profile.slug}/doctor/${myDoctor.slug}` : null;
-  const liveUrl = profile?.slug ? `${window.location.origin}${myDoctorPath ?? `/dr/${profile.slug}`}` : null;
+  // Everyone shares the clinic link: a clinic has one website, no per-doctor pages.
+  const liveUrl = profile?.slug ? `${window.location.origin}/dr/${profile.slug}` : null;
   const defaultShareMessage = liveUrl
     ? `🏥 Book your appointment online with ${ownName || profile?.full_name || "Dr."}\n\n${liveUrl}`
     : "";
@@ -437,7 +433,7 @@ const DashboardHome = () => {
               {liveUrl ? (
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground">
-                    {myDoctorPath ? "Share your own page with patients via WhatsApp to get more bookings!" : "Share your website with patients via WhatsApp to get more bookings!"}
+                    Share your website with patients via WhatsApp to get more bookings!
                   </p>
                   <Textarea
                     value={shareMessage}

@@ -8,7 +8,7 @@ import { dismissProfileNudge, doctorsNeedingProfileWork, isProfileNudgeDismissed
 const MAX_NAMES = 5;
 
 // Dashboard nudge for the clinic owner (or staff allowed to view doctors): in a 2+ doctor clinic, lists
-// the doctors whose public page is not indexable yet or whose profile is under 60%. Dismissed per clinic
+// the doctors whose bio is short or whose profile is under 60%. Dismissed per clinic
 // in this browser. Renders nothing for single-doctor clinics and for doctor logins.
 const DoctorProfilesNudge = () => {
   const { profile, isStaff, role, can } = useProfile();
@@ -32,7 +32,7 @@ const DoctorProfilesNudge = () => {
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-foreground">Complete your doctors' profiles</p>
           <p className="text-xs text-muted-foreground break-words">
-            A doctor page needs a bio of at least 60 characters to appear in Google. Still to finish: {names.join(", ")}
+            Add a bio and photo so patients see you on your clinic website. Still to finish: {names.join(", ")}
             {extra > 0 ? ` and ${extra} more` : ""}.
           </p>
         </div>
