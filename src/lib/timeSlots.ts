@@ -3,7 +3,9 @@
 // working hours.
 export const SLOT_DURATION_OPTIONS = [5, 10, 15, 20, 30, 45, 60] as const;
 export type SlotDurationMinutes = (typeof SLOT_DURATION_OPTIONS)[number];
-export const DEFAULT_SLOT_DURATION_MINUTES: SlotDurationMinutes = 30;
+export const DEFAULT_SLOT_DURATION_MINUTES: SlotDurationMinutes = 5;
+/** How far ahead patients can book until the clinic sets its own limit (matches the website_settings column default). */
+export const DEFAULT_ADVANCE_BOOKING_DAYS = 120;
 
 /**
  * Generates "HH:MM" slot start times between start/end at the given interval.

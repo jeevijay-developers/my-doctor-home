@@ -99,7 +99,9 @@ export const locality = (profile: DoctorProfileLike): string => (profile?.city ?
 // `DEFAULT_QUICK_STATS` saved by the admin editor). They were never typed by the
 // doctor, so they are treated as "not provided" rather than shown as claims.
 export const PLATFORM_DEFAULT_CLAIMS = new Set(["5,000+ patient consultations", "5,000+", "24/7"]);
-const isPlatformDefault = (value: string) => PLATFORM_DEFAULT_CLAIMS.has(value.trim().toLowerCase());
+/** What the "Online Booking" quick stat shows until the doctor types something else. */
+export const ONLINE_BOOKING_DEFAULT = "24/7";
+const isPlatformDefault =(value: string) => PLATFORM_DEFAULT_CLAIMS.has(value.trim().toLowerCase());
 
 export type CustomClaim = { value: string; label: string; icon?: string };
 type QuickStatLike = { id?: string; label?: string; value?: string; active?: boolean; icon?: string };
@@ -138,6 +140,13 @@ export function customClaims(settings: ClaimSettingsLike): CustomClaim[] {
   if (settings?.show_quick_stats !== false) {
     for (const stat of readQuickStats(settings)) {
       const value = (stat.value ?? "").trim();
+      // "Online Booking" is true of every clinic here (patients can book any time), so unlike the other
+      // stock values it is shown by default, even while the doctor's box is blank.
+      if (stat.id === "booking") {
+        if (stat.active === false) continue;
+        claims.push({ value: value || ONLINE_BOOKING_DEFAULT, label: (stat.label ?? "").trim() || "Online Booking", icon: stat.icon || undefined });
+        continue;
+      }
       if (stat.active === false || !value || stat.id === "experience" || isPlatformDefault(value)) continue;
       claims.push({ value, label: (stat.label ?? "").trim(), icon: stat.icon || undefined });
     }

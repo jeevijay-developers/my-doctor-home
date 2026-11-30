@@ -102,8 +102,23 @@ describe("customClaims", () => {
     { id: "booking", label: "Online Booking", value: "24/7", active: true },
   ]);
 
-  it("drops values the platform pre-filled (the doctor never typed them)", () => {
-    expect(customClaims({ hero_stat_text: "5,000+ Patient Consultations", seo_keywords: defaults })).toEqual([]);
+  it("drops values the platform pre-filled (the doctor never typed them), except Online Booking which is true for every clinic", () => {
+    expect(customClaims({ hero_stat_text: "5,000+ Patient Consultations", seo_keywords: defaults })).toEqual([
+      { value: "24/7", label: "Online Booking" },
+    ]);
+  });
+
+  it("shows Online Booking as 24/7 even when its box is blank, and hides it when switched off", () => {
+    const blank = [{ id: "booking", label: "Online Booking", value: "", active: true }];
+    expect(customClaims({ quick_stats: blank })).toEqual([{ value: "24/7", label: "Online Booking" }]);
+    expect(customClaims({ quick_stats: [{ ...blank[0], active: false }] })).toEqual([]);
+  });
+
+  it("does not invent a Success Rate: it appears only once the doctor types a figure", () => {
+    expect(customClaims({ quick_stats: [{ id: "success", label: "Success Rate", value: "", active: true }] })).toEqual([]);
+    expect(customClaims({ quick_stats: [{ id: "success", label: "Success Rate", value: "97%", active: true }] })).toEqual([
+      { value: "97%", label: "Success Rate" },
+    ]);
   });
 
   it("keeps what the doctor actually wrote", () => {

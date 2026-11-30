@@ -20,7 +20,7 @@ import TestModeBadge from "@/components/shared/TestModeBadge";
 import { approveTestPayment } from "@/lib/testPayment";
 import AppointmentSlip from "./AppointmentSlip";
 import PaymentSlip from "./PaymentSlip";
-import { generateTimeSlots, DEFAULT_SLOT_DURATION_MINUTES } from "@/lib/timeSlots";
+import { generateTimeSlots, DEFAULT_SLOT_DURATION_MINUTES, DEFAULT_ADVANCE_BOOKING_DAYS } from "@/lib/timeSlots";
 import { SELECT_SLOT_EVENT, slotLabel, type SelectSlotDetail } from "@/lib/doctorSite/nextAvailable";
 import { buildAppointmentIcs, downloadIcs } from "@/lib/doctorSite/ics";
 import { dsScrollTo } from "./motion/scroll";
@@ -180,7 +180,7 @@ const BookingWidget = () => {
   // Nothing past the Doctor step without a doctor (e.g. a service picked first, or the doctor left the list).
   useEffect(() => { if (needsDoctor && step > 0) setStep(0); }, [needsDoctor, step]);
 
-  const advanceDays = settings?.booking_advance_days || 7;
+  const advanceDays = settings?.booking_advance_days || DEFAULT_ADVANCE_BOOKING_DAYS;
   const days = useMemo(() => getNextDays(advanceDays), [advanceDays]);
 
   const dayOfWeek = selectedDate ? selectedDate.getDay() : -1;
@@ -337,7 +337,7 @@ const BookingWidget = () => {
     id: null as string | null,
     name: type === "online" ? "Online Consultation" : "Clinic Visit",
     price: Number(defaultFee),
-    duration: type === "online" ? Number(settings?.online_duration || 30) : Number(settings?.slot_duration_minutes || 15),
+    duration: type === "online" ? Number(settings?.online_duration || 30) : Number(settings?.slot_duration_minutes || DEFAULT_SLOT_DURATION_MINUTES),
     type,
   }), [type, defaultFee, settings?.online_duration, settings?.slot_duration_minutes]);
 
@@ -960,7 +960,7 @@ const BookingWidget = () => {
             {paid ? "Booking Successful!" : `Appointment ${settings?.auto_confirm ? "Confirmed" : "Requested"}!`}
           </h2>
           <p className="mt-2 text-ds-body text-ds-ink-2">
-            Your booking ID is <strong className="font-semibold text-ds-ink ds-tabular">{token}</strong>. Keep it to manage your appointment.
+            Your booking ID is <strong className="font-semibold text-ds-ink ds-tabular">{token}</strong>. Keep it to look up your appointment.
           </p>
 
           <dl className="mt-7 border-t border-ds-line">
@@ -1022,7 +1022,7 @@ const BookingWidget = () => {
                 href={`/dr/${profile.slug}/manage#token=${encodeURIComponent(token)}&phone=${encodeURIComponent(phone)}`}
                 className="inline-flex min-h-11 items-center font-medium text-ds-accent-ink underline-offset-4 hover:underline"
               >
-                Manage this appointment (cancel or reschedule) →
+                View your appointment & live queue →
               </a>
             )}
             <button type="button" onClick={reset} className="inline-flex min-h-11 items-center font-medium text-ds-ink-2 underline-offset-4 hover:text-ds-ink hover:underline">
@@ -1602,7 +1602,6 @@ const BookingWidget = () => {
               type={type}
               autoConfirm={Boolean(settings?.auto_confirm)}
               payOnline={wantsOnlinePayment}
-              cutoffHours={settings?.cancellation_cutoff_hours ?? 2}
             />
           </div>
 

@@ -8,10 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { format, addDays, differenceInHours, parseISO, isSameDay } from "date-fns";
-import { CalendarCheck, Users, ChevronLeft, XCircle, RefreshCw, Loader2, ArrowRight, BellRing, FileText, Receipt, Download, Eye, MonitorPlay } from "lucide-react";
-import { useSlotAvailability } from "@/hooks/useSlotAvailability";
-import { generateTimeSlots, DEFAULT_SLOT_DURATION_MINUTES } from "@/lib/timeSlots";
+import { format, parseISO } from "date-fns";
+import { CalendarCheck, Users, ChevronLeft, Loader2, BellRing, FileText, Receipt, Download, Eye, MonitorPlay } from "lucide-react";
 import { clinicToday } from "@/lib/queue";
 import VideoConsultationCard from "@/components/VideoConsultationCard";
 import AppointmentSlip from "@/components/doctor/AppointmentSlip";
@@ -20,7 +18,6 @@ import { downloadPdfFromNode } from "@/lib/downloadPdfFromNode";
 import { pdfFileName } from "@/lib/pdfFileName";
 import { PUBLIC_PROFILE_COLUMNS } from "@/lib/publicProfileColumns";
 import { paymentSummary, queueWaitMinutes, slotTimeLabel } from "@/lib/manageAppointment";
-import { hoursFor } from "@/lib/practitioners/hours";
 import { slipDoctor } from "@/lib/practitioners/slipDoctor";
 import type { PublicPractitioner } from "@/lib/practitioners/types";
 import { formatDoctorName } from "@/lib/seo/doctorSeo";
@@ -43,7 +40,6 @@ const ManageAppointment = () => {
   const [params] = useSearchParams();
   const [doctor, setDoctor] = useState<any>(null);
   const [settings, setSettings] = useState<any>(null);
-  const [workingHours, setWorkingHours] = useState<any[]>([]);
   const [practitioners, setPractitioners] = useState<PublicPractitioner[]>([]);
   // Links carry the token and phone in the URL fragment (#), which never reaches servers
   // or Referer headers; older links used the query string, which is still accepted.
@@ -67,10 +63,6 @@ const ManageAppointment = () => {
   const [queueInfo, setQueueInfo] = useState<{
     found: boolean; queue_number?: number; state?: string; ahead?: number | null; now_serving?: number | null; avg_minutes?: number | null;
   } | null>(null);
-  const [rescheduling, setRescheduling] = useState(false);
-  const [newDate, setNewDate] = useState<Date | null>(null);
-  const [newTime, setNewTime] = useState("");
-  const [busy, setBusy] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
 
@@ -84,7 +76,7 @@ const ManageAppointment = () => {
     if (metaDesc) {
       metaDesc.setAttribute(
         "content",
-        "See your appointment, follow the live queue on the day, download your booking slip or payment receipt, and reschedule or cancel using your token number and mobile number."
+        "See your appointment, follow the live queue on the day, and download your booking slip or payment receipt using your token number and mobile number."
       );
     }
     return () => {
@@ -119,21 +111,18 @@ const ManageAppointment = () => {
         return;
       }
       setDoctor(prof);
-      const [s, wh, pr] = await Promise.all([
+      const [s, pr] = await Promise.all([
         supabase.from("website_settings").select("*").eq("doctor_id", prof.id).single(),
-        supabase.from("working_hours").select("*").eq("doctor_id", prof.id).order("day_of_week"),
         // A failed doctor lookup must never break the page: it then works as a single-doctor clinic.
         fetchList(prof.id),
       ]);
       if (cancelled) return;
-      // No settings row is fine (defaults apply); a failed request must not silently
-      // turn into "every day closed" or the wrong cancellation cutoff.
-      if ((s.error && s.error.code !== "PGRST116") || wh.error) {
+      // No settings row is fine (defaults apply); a failed request must not silently use the wrong settings.
+      if (s.error && s.error.code !== "PGRST116") {
         setClinicError("network");
         return;
       }
       setSettings(s.data);
-      setWorkingHours(wh.data || []);
       setPractitioners(pr.list);
       // One quiet retry after a second; the page already works as a single-doctor clinic meanwhile.
       if (pr.error) {
@@ -232,15 +221,6 @@ const ManageAppointment = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appt?.id, appt?.status, doctor?.id]);
 
-  const cutoffHours = settings?.cancellation_cutoff_hours ?? 2;
-  const apptTs = appt?.time_slot ? parseISO(`${appt.date}T${appt.time_slot}`) : null;
-  const hoursUntil = apptTs ? differenceInHours(apptTs, new Date()) : 0;
-  const tooClose = apptTs && hoursUntil < cutoffHours;
-  const isChangeable = appt && (appt.status === "pending" || appt.status === "confirmed") && !tooClose;
-  const canReschedule = isChangeable && (appt?.reschedule_count ?? 0) < 2;
-  const advanceDays = settings?.booking_advance_days || 7;
-  const days = useMemo(() => Array.from({ length: advanceDays }, (_, i) => addDays(new Date(), i)), [advanceDays]);
-  const newDateStr = newDate ? format(newDate, "yyyy-MM-dd") : null;
   // Multi-doctor clinics only: the visit's own doctor decides hours, slot length and slot counts.
   // A single-doctor clinic keeps exactly today's behaviour and requests (no practitioner key).
   const isMulti = practitioners.length >= 2;
@@ -251,58 +231,6 @@ const ManageAppointment = () => {
     () => (apptPractitioner && !apptPractitioner.is_owner ? slipDoctor(doctor, { ...apptPractitioner, signature_url: null }) : doctor),
     [doctor, apptPractitioner],
   );
-  const doctorHours = useMemo(
-    () => (apptPractitionerId ? hoursFor(workingHours, apptPractitionerId) : workingHours),
-    [workingHours, apptPractitionerId],
-  );
-  const { isFull } = useSlotAvailability(doctor?.id, newDateStr, (appt?.appointment_type as "clinic" | "online") || "clinic", apptPractitionerId ?? undefined);
-
-  const dow = newDate ? newDate.getDay() : -1;
-  const wh = doctorHours.find((h) => h.day_of_week === dow);
-  const slotDuration = apptPractitioner?.slot_duration_minutes || settings?.slot_duration_minutes || DEFAULT_SLOT_DURATION_MINUTES;
-  const rawSlots = wh?.is_open
-    ? [...generateTimeSlots(wh.start_time, wh.end_time, slotDuration), ...generateTimeSlots(wh.start_time_2, wh.end_time_2, slotDuration)]
-    : [];
-  const timeSlots = newDate && isSameDay(newDate, new Date())
-    ? rawSlots.filter((t) => {
-        const [h, m] = t.split(":").map(Number);
-        const slot = new Date(); slot.setHours(h, m, 0, 0);
-        return slot.getTime() > Date.now();
-      })
-    : rawSlots;
-
-  const cancel = async () => {
-    if (!appt || !doctor) return;
-    if (!confirm("Are you sure you want to cancel this appointment?")) return;
-    setBusy(true);
-    const { data } = await (supabase as any).rpc("cancel_appointment_by_token", {
-      _doctor_id: doctor.id, _token: appt.token_number, _phone: appt.patient_phone,
-    });
-    setBusy(false);
-    if (data?.ok) {
-      toast.success("Appointment cancelled.");
-      setAppt({ ...appt, status: "cancelled" });
-    } else {
-      toast.error(errorMessage(data?.error));
-    }
-  };
-
-  const submitReschedule = async () => {
-    if (!appt || !doctor || !newDate || !newTime) return;
-    setBusy(true);
-    const { data } = await (supabase as any).rpc("reschedule_appointment_by_token", {
-      _doctor_id: doctor.id, _token: appt.token_number, _phone: appt.patient_phone,
-      _new_date: format(newDate, "yyyy-MM-dd"), _new_time: newTime,
-    });
-    setBusy(false);
-    if (data?.ok) {
-      toast.success("Appointment rescheduled.");
-      setRescheduling(false); setNewDate(null); setNewTime("");
-      lookup();
-    } else {
-      toast.error(errorMessage(data?.error));
-    }
-  };
 
   const apptDate = appt ? parseISO(appt.date) : null;
   const timeLabel = slotTimeLabel(appt?.time_slot);
@@ -377,7 +305,7 @@ const ManageAppointment = () => {
               </form>
             )}
 
-            {appt && !rescheduling && (
+            {appt && (
               <div className="space-y-5">
                 <div className="bg-secondary rounded-xl p-4 space-y-2 text-sm">
                   <div className="flex justify-between items-center">
@@ -542,96 +470,12 @@ const ManageAppointment = () => {
                   />
                 )}
 
-                {tooClose && (appt.status === "pending" || appt.status === "confirmed") && (
-                  <div className="p-3 rounded-xl bg-warning/10 border border-warning/20 text-xs text-warning-foreground/80">
-                    This appointment is too close to be changed online - please call the clinic.
-                  </div>
-                )}
-
-                {(appt.status === "pending" || appt.status === "confirmed") && !tooClose && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {canReschedule ? (
-                      <Button variant="outline" className="h-10" onClick={() => setRescheduling(true)}>
-                        <RefreshCw className="h-4 w-4 mr-1.5" /> Reschedule
-                      </Button>
-                    ) : (
-                      <div className="text-[11px] text-muted-foreground p-2 rounded-lg bg-muted col-span-1">
-                        Maximum reschedules reached. Please contact the clinic.
-                      </div>
-                    )}
-                    <Button variant="outline" className="h-10 text-destructive border-destructive/30 hover:bg-destructive/10" onClick={cancel} disabled={busy}>
-                      <XCircle className="h-4 w-4 mr-1.5" /> Cancel
-                    </Button>
-                  </div>
-                )}
-
                 <button className="text-xs text-muted-foreground hover:underline" onClick={() => { setAppt(null); setQueueInfo(null); setSlipOpen(false); setReceiptOpen(false); setToken(""); setPhone(""); }}>
                   Look up a different appointment
                 </button>
               </div>
             )}
 
-            {appt && rescheduling && (
-              <div className="space-y-5">
-                <button onClick={() => setRescheduling(false)} className="text-sm text-royal hover:underline flex items-center gap-1">
-                  <ChevronLeft className="h-4 w-4" /> Back
-                </button>
-
-                <div>
-                  <h3 className="font-heading font-semibold text-base mb-2">Pick a new date</h3>
-                  <div className="flex gap-2 overflow-x-auto pb-2">
-                    {days.map((d, i) => {
-                      const dwh = doctorHours.find((h) => h.day_of_week === d.getDay());
-                      const closed = !dwh?.is_open;
-                      const selected = newDate?.toDateString() === d.toDateString();
-                      return (
-                        <button key={i} disabled={closed} onClick={() => { setNewDate(d); setNewTime(""); }}
-                          className={`flex-shrink-0 w-20 py-3 rounded-xl border-2 text-center transition-all ${
-                            closed ? "opacity-40 cursor-not-allowed border-border" :
-                            selected ? "border-royal bg-royal/5" : "border-border hover:border-royal/50"
-                          }`}>
-                          <p className="text-xs text-text-gray">{format(d, "EEE")}</p>
-                          <p className="font-heading font-bold text-lg">{d.getDate()}</p>
-                          <p className="text-xs text-text-gray">{format(d, "MMM")}</p>
-                          {closed && <p className="text-[10px] text-destructive mt-1">Closed</p>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {newDate && (
-                  <div>
-                    <h3 className="font-heading font-semibold text-base mb-2">Pick a new time</h3>
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                      {timeSlots.map((t) => {
-                        const full = isFull(t);
-                        return (
-                          <button key={t} disabled={full} onClick={() => setNewTime(t)}
-                            className={`py-3 rounded-lg border-2 text-sm font-medium transition-all ${
-                              full ? "border-border bg-muted text-muted-foreground opacity-60 cursor-not-allowed" :
-                              newTime === t ? "border-royal bg-royal text-primary-foreground" :
-                              "border-border hover:border-royal"
-                            }`}>
-                            {t}
-                            {full ? <span className="block text-[9px] text-destructive font-semibold uppercase">Full</span>
-                              : null}
-                          </button>
-                        );
-                      })}
-                      {timeSlots.length === 0 && <p className="col-span-full text-sm text-muted-foreground">No slots on this day.</p>}
-                    </div>
-                  </div>
-                )}
-
-                <Button disabled={!newDate || !newTime || busy} onClick={submitReschedule} className="w-full h-11 bg-royal hover:bg-royal/90">
-                  {busy ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Rescheduling…</> : <>Confirm New Time <ArrowRight className="h-4 w-4 ml-1.5" /></>}
-                </Button>
-                <p className="text-[11px] text-muted-foreground text-center">
-                  You have {2 - (appt.reschedule_count ?? 0)} reschedule{2 - (appt.reschedule_count ?? 0) === 1 ? "" : "s"} remaining.
-                </p>
-              </div>
-            )}
           </CardContent>
         </Card>
       </div>
@@ -684,20 +528,6 @@ const statusStyle = (s: string) => {
     case "completed": return "bg-royal/10 text-royal border-royal/30";
     case "cancelled": return "bg-destructive/10 text-destructive border-destructive/30";
     default: return "";
-  }
-};
-
-const errorMessage = (code?: string) => {
-  switch (code) {
-    case "NOT_FOUND": return "Appointment not found.";
-    case "NOT_CANCELLABLE": return "This appointment can no longer be cancelled.";
-    case "NOT_RESCHEDULABLE": return "This appointment can no longer be rescheduled.";
-    case "TOO_CLOSE": return "Too close to the appointment time - please call the clinic.";
-    case "TOO_MANY_ATTEMPTS": return "Too many attempts. Please wait 15 minutes and try again, or call the clinic.";
-    case "MAX_RESCHEDULES": return "You've reached the maximum number of reschedules.";
-    case "SLOT_FULL": return "That slot was just taken. Please pick another.";
-    case "SLOT_IN_PAST": return "That time is in the past - please pick a future slot.";
-    default: return "Something went wrong. Please try again.";
   }
 };
 

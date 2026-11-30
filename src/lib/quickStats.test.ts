@@ -63,10 +63,15 @@ describe("quickStatVisibility (mirrors what the public site shows)", () => {
   });
   it("hides placeholder values, blanks, switched-off stats and a switched-off section", () => {
     expect(quickStatVisibility(stat({ id: "patients", value: "5,000+" }), on).shown).toBe(false);
-    expect(quickStatVisibility(stat({ id: "booking", value: "24/7" }), on).shown).toBe(false);
     expect(quickStatVisibility(stat({ id: "x", value: " " }), on).shown).toBe(false);
+    expect(quickStatVisibility(stat({ id: "success", value: "" }), on).shown).toBe(false);
     expect(quickStatVisibility(stat({ id: "x", value: "10", active: false }), on).shown).toBe(false);
     expect(quickStatVisibility(stat({ id: "x", value: "10" }), { ...on, sectionOn: false }).shown).toBe(false);
+  });
+  it("Online Booking is shown by default (24/7), unless switched off", () => {
+    expect(quickStatVisibility(stat({ id: "booking", value: "" }), on).shown).toBe(true);
+    expect(quickStatVisibility(stat({ id: "booking", value: "24/7" }), on).shown).toBe(true);
+    expect(quickStatVisibility(stat({ id: "booking", value: "", active: false }), on).shown).toBe(false);
   });
   it("experience comes from the profile years", () => {
     expect(quickStatVisibility(stat({ id: "experience", value: "" }), on).shown).toBe(true);

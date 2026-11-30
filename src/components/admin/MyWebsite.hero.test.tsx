@@ -147,7 +147,8 @@ describe("My Website quick stats", () => {
     expect(screen.getByText(/shown as "9 yrs" experience/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /add quick stat/i }));
     expect(await screen.findByText("Stat #5")).toBeInTheDocument();
-    expect(screen.getAllByText(/hidden: add a value/i)).toHaveLength(1);
+    // The default Success Rate stat is on but blank (no made-up figure), plus the stat just added.
+    expect(screen.getAllByText(/hidden: add a value/i)).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: /move stat 1 down/i }));
     expect((screen.getAllByPlaceholderText("e.g. Patients Treated")[0] as HTMLInputElement).value).toBe("Years Experience");
   });

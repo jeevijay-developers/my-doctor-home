@@ -1,4 +1,4 @@
-import { BadgeCheck, CalendarClock, CreditCard, IndianRupee, MapPin, RefreshCw, Timer, Video } from "lucide-react";
+import { BadgeCheck, CalendarClock, CreditCard, IndianRupee, MapPin, Timer, Video } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import OptimizedImage from "@/components/shared/OptimizedImage";
 import { doctorName } from "@/lib/doctorSite/doctorFacts";
@@ -18,15 +18,14 @@ type Props = {
   type: "clinic" | "online";
   autoConfirm: boolean;
   payOnline: boolean;
-  cutoffHours: number;
 };
 
 /**
  * "What to expect" beside the booking card. Every line comes from the clinic's own settings
- * (fee, length, address, confirmation, payment, cancellation window): nothing is promised
+ * (fee, length, address, confirmation, payment): nothing is promised
  * that the clinic did not set.
  */
-const BookingAside = ({ profile, service, type, autoConfirm, payOnline, cutoffHours }: Props) => {
+const BookingAside = ({ profile, service, type, autoConfirm, payOnline }: Props) => {
   const name = doctorName(profile);
   const address = [profile?.address, profile?.locality, profile?.city]
     .map((v) => (v ?? "").trim())
@@ -47,7 +46,6 @@ const BookingAside = ({ profile, service, type, autoConfirm, payOnline, cutoffHo
       : { Icon: CalendarClock, title: "The clinic confirms your request", detail: "You get a booking token right away" },
   );
   if (payOnline) facts.push({ Icon: CreditCard, title: "Secure online payment", detail: "Your receipt can be downloaded any time" });
-  facts.push({ Icon: RefreshCw, title: "Change of plans?", detail: `Reschedule or cancel online up to ${cutoffHours} hour${cutoffHours === 1 ? "" : "s"} before` });
 
   return (
     <aside aria-label="About this appointment" className="ds-glass rounded-ds-lg p-5 sm:p-6">

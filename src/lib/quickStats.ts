@@ -15,7 +15,7 @@ import {
   CheckCircle,
   LucideIcon,
 } from "lucide-react";
-import { PLATFORM_DEFAULT_CLAIMS } from "./doctorSite/doctorFacts";
+import { ONLINE_BOOKING_DEFAULT, PLATFORM_DEFAULT_CLAIMS } from "./doctorSite/doctorFacts";
 
 export type QuickStatItem = {
   id: string;
@@ -49,8 +49,9 @@ export const ICON_MAP: Record<string, LucideIcon> = Object.fromEntries(
 export const DEFAULT_QUICK_STATS: QuickStatItem[] = [
   { id: "patients", label: "Patients Treated", value: "5,000+", icon: "Users", active: true },
   { id: "experience", label: "Years Experience", value: "", icon: "Award", active: true },
-  { id: "success", label: "Success Rate", value: "", icon: "ThumbsUp", active: false },
-  { id: "booking", label: "Online Booking", value: "24/7", icon: "Headset", active: true },
+  // Switched on, but there is no honest default for a success rate: it appears once the doctor types their own figure.
+  { id: "success", label: "Success Rate", value: "", icon: "ThumbsUp", active: true },
+  { id: "booking", label: "Online Booking", value: "", icon: "Headset", active: true },
 ];
 
 export function getStatIconComponent(iconName: string): LucideIcon {
@@ -65,6 +66,7 @@ export function resolveStatValue(stat: QuickStatItem, profile?: any): string {
     const exp = profile?.experience_years ?? 0;
     return `${exp}+`;
   }
+  if (stat.id === "booking") return ONLINE_BOOKING_DEFAULT;
   return "";
 }
 
@@ -86,6 +88,9 @@ export function quickStatVisibility(
       : { shown: false, reason: "Hidden: add your years of experience in Profile" };
   }
   const value = (stat.value ?? "").trim();
+  if (stat.id === "booking") {
+    return { shown: true, reason: value ? "Shown on your website" : `Shown as "${ONLINE_BOOKING_DEFAULT}" Online Booking. Type to change it.` };
+  }
   if (!value) return { shown: false, reason: "Hidden: add a value" };
   if (PLATFORM_DEFAULT_CLAIMS.has(value.toLowerCase())) return { shown: false, reason: "Hidden: this is placeholder text, type your own number" };
   return { shown: true, reason: "Shown on your website" };
