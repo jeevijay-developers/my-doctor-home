@@ -244,3 +244,63 @@ describe("BlogPage - draft vs publish intent", () => {
     expect(screen.getByTestId("blog-stats")).toHaveTextContent(/2 words · 11 characters/);
   });
 });
+
+describe("BlogPage - AI banner image", () => {
+  const draft = { ok: true, json: async () => ({ title: "Gum disease", excerpt: "E", content: "C", category: "Dental" }) } as Response;
+  const banner = { ok: true, json: async () => ({ url: "https://cdn.example/banner.png" }) } as Response;
+  const openEditor = async () => {
+    render(<MemoryRouter><BlogPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: /new blog post|new post/i }));
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useFeatureAccess).mockReturnValue({ hasFeature: () => true, sourceOf: () => undefined, loading: false, rows: [], refetch: vi.fn() });
+  });
+
+  it("creates a banner automatically after an AI draft and shows it as the featured image", async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(draft).mockResolvedValueOnce(banner);
+    await openEditor();
+    fireEvent.change(screen.getByPlaceholderText(/top 10 tips/i), { target: { value: "Gum disease" } });
+    fireEvent.click(screen.getByRole("button", { name: /generate/i }));
+
+    const img = await screen.findByAltText("Featured");
+    expect(img).toHaveAttribute("src", "https://cdn.example/banner.png");
+    const calls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls;
+    expect(String(calls[1][0])).toContain("/functions/v1/ai-blog-banner");
+    expect(JSON.parse(calls[1][1].body)).toMatchObject({ title: "Gum disease", category: "Dental" });
+    expect(calls[1][1].headers.Authorization).toBe("Bearer real-doctor-jwt");
+  });
+
+  it("keeps the post and the default cover when the banner service is not available", async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(draft).mockResolvedValueOnce(
+      { ok: false, status: 502, json: async () => ({ error: "n/a", code: "IMAGE_UNAVAILABLE" }) } as Response,
+    );
+    await openEditor();
+    fireEvent.change(screen.getByPlaceholderText(/top 10 tips/i), { target: { value: "Gum disease" } });
+    fireEvent.click(screen.getByRole("button", { name: /generate/i }));
+
+    await waitFor(() => expect((global.fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThanOrEqual(2));
+    expect(await screen.findByText(/no banner yet/i)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Gum disease")).toBeInTheDocument();
+  });
+
+  it("generates a banner on demand from the title, and not without one", async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce(banner);
+    await openEditor();
+    const button = screen.getByRole("button", { name: /create banner with ai/i });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText(/your article title/i), { target: { value: "Healthy gums" } });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(await screen.findByAltText("Featured")).toHaveAttribute("src", "https://cdn.example/banner.png");
+    expect(screen.getByRole("button", { name: /new banner with ai/i })).toBeInTheDocument();
+  });
+
+  it("offers no AI banner on a plan without the AI writer", async () => {
+    vi.mocked(useFeatureAccess).mockReturnValue({ hasFeature: () => false, sourceOf: () => undefined, loading: false, rows: [], refetch: vi.fn() });
+    render(<MemoryRouter><BlogPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: /new blog post|new post/i }));
+    expect(screen.queryByRole("button", { name: /banner with ai/i })).not.toBeInTheDocument();
+  });
+});

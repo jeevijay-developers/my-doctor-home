@@ -1245,23 +1245,6 @@ const MyWebsite = () => {
               </AccordionContent>
             </AccordionItem>
 
-            {/* Clinic Details */}
-            <AccordionItem value="clinic" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">
-                <div className="flex items-center justify-between w-full pr-2">
-                  Clinic Details
-                  <Switch {...teamLabel("Show clinic details section")} checked={settings.show_clinic_details ?? true} onCheckedChange={(v) => updateSetting("show_clinic_details", v)} onClick={(e) => e.stopPropagation()} />
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="pb-4">
-                <p className="text-xs text-muted-foreground">
-                  Your clinic name, address, phone, map link and hours are edited in{" "}
-                  <Link to="/admin/settings" className="font-medium text-royal underline underline-offset-2">Settings &rarr; Profile</Link>.
-                  Use the switch above to show or hide this section on your website.
-                </p>
-              </AccordionContent>
-            </AccordionItem>
-
             {/* Website Settings */}
             <AccordionItem value="websettings" className="border rounded-xl px-4">
               <AccordionTrigger className="text-sm font-semibold text-primary">Website Settings</AccordionTrigger>
