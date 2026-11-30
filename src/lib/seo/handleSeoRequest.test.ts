@@ -354,32 +354,28 @@ describe("handleSeoRequest - static pages", () => {
   });
 });
 
-describe("handleSeoRequest - practitioner", () => {
+describe("handleSeoRequest - team clinic page and old doctor URLs", () => {
   const profile = { id: "d1", slug: "dr-a", full_name: "A Sharma", specialization: "ENT", city: "Kota", plan_status: "active" };
   const practitioners = [
     { id: "p1", slug: "a-sharma", display_name: "A Sharma", specialization: "ENT", is_primary: true },
     { id: "p2", slug: "ravi-kumar", display_name: "Ravi Kumar", specialization: "Orthodontist", qualifications: "BDS", bio: "Ravi treats braces.", is_primary: false },
   ];
 
-  it("renders head, JSON-LD and body for a doctor", async () => {
+  it("old per-doctor URL: 301 to the clinic page (no doctor page is rendered any more)", async () => {
     const handler = await fresh();
     const f = fakeFetch({ "/profiles": () => [profile], "/get_public_practitioners": () => practitioners });
     const res = await handler(req("kind=practitioner&slug=dr-a&doctor=ravi-kumar"), env, f);
-    const html = await res.text();
-    expect(res.status).toBe(200);
-    expect(html).toContain('href="https://doctylia.com/dr/dr-a/doctor/ravi-kumar"');
-    expect(html).toContain("Dr. Ravi Kumar");
-    expect(html).toContain('"worksFor":{"@type":"MedicalClinic","@id":"https://doctylia.com/dr/dr-a#clinic"');
-    expect(html).toContain("Ravi treats braces.");
+    expect(res.status).toBe(301);
+    expect(res.headers.get("Location")).toBe("https://doctylia.com/dr/dr-a");
     expect(res.headers.get("Cache-Control")).toContain("s-maxage=3600");
   });
 
-  it("treats a hostile bio as plain text: escaped in meta and body, '<' escaped in JSON-LD, newlines collapsed", async () => {
+  it("treats a hostile bio as plain text on the clinic page: escaped in body, '<' escaped in JSON-LD, newlines collapsed", async () => {
     const handler = await fresh();
     const bio = `</script><script>alert(1)</script>"><img src=x onerror=alert(2)>\nline two & 'quote'`;
     const team = [practitioners[0], { ...practitioners[1], bio }];
     const f = fakeFetch({ "/profiles": () => [profile], "/get_public_practitioners": () => team });
-    const html = await (await handler(req("kind=practitioner&slug=dr-a&doctor=ravi-kumar"), env, f)).text();
+    const html = await (await handler(req("kind=doctor&slug=dr-a"), env, f)).text();
     // No raw markup from the bio anywhere in the page.
     expect(html).not.toContain("<script>alert(1)");
     expect(html).not.toContain("<img src=x");
@@ -387,44 +383,21 @@ describe("handleSeoRequest - practitioner", () => {
     // Exactly the one JSON-LD script block the page itself writes (open + close), none opened by the bio.
     expect(html.match(/<script/g)?.length ?? 0).toBe(1);
     expect(html.match(/<\/script>/g)?.length ?? 0).toBe(1);
-    // Meta description is one escaped line.
-    const meta = html.match(/<meta name="description" content="([^"]*)" \/>/);
-    expect(meta).not.toBeNull();
-    expect(meta![1]).toContain("&lt;/script&gt;");
-    expect(meta![1]).toContain("line two &amp; &#39;quote&#39;");
-    expect(meta![1]).not.toMatch(/\n/);
+    // The crawler body shows the bio escaped, on one line per paragraph.
+    expect(html).toContain("&lt;/script&gt;");
+    expect(html).toContain("line two &amp; &#39;quote&#39;");
     // JSON-LD keeps the text but never a literal "<".
     const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1];
     expect(ld).not.toContain("<");
-    expect(JSON.parse(ld)["@graph"][0].description).toContain("</script>");
-  });
-
-  it("301s an unknown doctor to the clinic page", async () => {
-    const handler = await fresh();
-    const f = fakeFetch({ "/profiles": () => [profile], "/get_public_practitioners": () => practitioners });
-    const res = await handler(req("kind=practitioner&slug=dr-a&doctor=nobody"), env, f);
-    expect(res.status).toBe(301);
-    expect(res.headers.get("Location")).toBe("https://doctylia.com/dr/dr-a");
-  });
-
-  it("301s to the clinic page for a single-doctor clinic", async () => {
-    const handler = await fresh();
-    const f = fakeFetch({ "/profiles": () => [profile], "/get_public_practitioners": () => [practitioners[0]] });
-    const res = await handler(req("kind=practitioner&slug=dr-a&doctor=a-sharma"), env, f);
-    expect(res.status).toBe(301);
-  });
-
-  it("404s an unknown clinic", async () => {
-    const handler = await fresh();
-    const res = await handler(req("kind=practitioner&slug=nobody&doctor=x"), env, fakeFetch({}));
-    expect(res.status).toBe(404);
+    expect(JSON.parse(ld)["@graph"][0].member[1].description).toContain("</script>");
   });
 
   it("clinic page lists employees when there are 2+ doctors, and is unchanged when the fetch fails", async () => {
     const handler = await fresh();
     const multi = await (await handler(req("kind=doctor&slug=dr-a"), env, fakeFetch({ "/profiles": () => [profile], "/get_public_practitioners": () => practitioners }))).text();
     expect(multi).toContain('"MedicalClinic"');
-    expect(multi).toContain("/dr/dr-a/doctor/ravi-kumar#physician");
+    expect(multi).toContain("/dr/dr-a#physician-ravi-kumar");
+    expect(multi).not.toContain("/doctor/");
     const handler2 = await fresh();
     const failed = await (await handler2(req("kind=doctor&slug=dr-a"), env, fakeFetch({ "/profiles": () => [profile], "/get_public_practitioners": () => new Response("x", { status: 500 }) }))).text();
     expect(failed).toContain('"@type":["Physician","MedicalBusiness"]');
@@ -441,25 +414,11 @@ describe("handleSeoRequest - P3 doctor-aware content", () => {
   const post = { id: "11111111-1111-1111-1111-111111111111", slug: "braces", title: "Braces", content: "Wear them.", is_published: true, practitioner_id: "p2" };
   const run = async (qs: string, routes: Record<string, Route>) => (await fresh())(req(qs), env, fakeFetch(routes));
 
-  it("practitioner page carries that doctor's aggregateRating", async () => {
-    const html = await (await run("kind=practitioner&slug=dr-a&doctor=ravi-kumar", { "/profiles": () => [profile], "/get_public_practitioners": () => team })).text();
-    expect(html).toContain('"ratingValue":"4.7"');
-    expect(html).toContain('"reviewCount":"3"');
-  });
-
-  it("practitioner page is noindex (still 200) when not directory_listed, indexable otherwise", async () => {
-    const hidden = team.map((p) => (p.id === "p2" ? { ...p, directory_listed: false } : p));
-    const res = await run("kind=practitioner&slug=dr-a&doctor=ravi-kumar", { "/profiles": () => [profile], "/get_public_practitioners": () => hidden });
-    expect(res.status).toBe(200);
-    expect(await res.text()).toContain('<meta name="robots" content="noindex, follow"');
-    const ok = await (await run("kind=practitioner&slug=dr-a&doctor=ravi-kumar", { "/profiles": () => [profile], "/get_public_practitioners": () => team })).text();
-    expect(ok).toContain('<meta name="robots" content="index, follow');
-  });
-
   it("blog post by a practitioner in a 2+ doctor clinic is authored by that doctor", async () => {
     const html = await (await run("kind=post&slug=dr-a&post=braces", { "/profiles": () => [profile], "/blog_posts": () => [post], "/get_public_practitioners": () => team })).text();
     expect(html).toContain('"author":{"@type":"Person","name":"Ravi Kumar","honorificPrefix":"Dr."');
-    expect(html).toContain("/dr/dr-a/doctor/ravi-kumar");
+    expect(html).toContain("/dr/dr-a/blog?author=ravi-kumar");
+    expect(html).not.toContain("/doctor/");
   });
 
   it("serves a short cache when the practitioner lookup fails, the long cache otherwise", async () => {

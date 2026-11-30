@@ -35,10 +35,10 @@ export interface HubContext {
   facets: DirectoryFacet[];
 }
 
-/** Clinic page, or the doctor's own page for a polyclinic's per-doctor row. */
-function doctorHref(d: Pick<DirectoryDoctor, "slug" | "practitioner_slug">, encode = false): string {
+/** The clinic page; a polyclinic's per-doctor row adds `?doctor=` so booking preselects that doctor (no per-doctor pages). */
+export function doctorHref(d: Pick<DirectoryDoctor, "slug" | "practitioner_slug">, encode = false): string {
   const e = encode ? encodeURIComponent : (s: string) => s;
-  return d.practitioner_slug ? `/dr/${e(d.slug)}/doctor/${e(d.practitioner_slug)}` : `/dr/${e(d.slug)}`;
+  return d.practitioner_slug ? `/dr/${e(d.slug)}?doctor=${e(d.practitioner_slug)}` : `/dr/${e(d.slug)}`;
 }
 
 export function hubPath(citySlug?: string, specialtySlug?: string): string {

@@ -7,6 +7,7 @@ import { HERO_IMAGE_WIDTH } from "@/lib/seo/imageUrl";
 import { useDoctorData } from "@/contexts/DoctorContext";
 import { getClinicMapsUrl } from "@/lib/clinicLocation";
 import { getClinicStatus } from "@/lib/doctorSite/clinicStatus";
+import { clinicSiteOptions } from "@/lib/doctorSite/clinicSiteOptions";
 import { clinicPhone, customClaims, doctorName, isDefaultDescription, isDefaultHeadline, siteLabels, telHref, trustFacts } from "@/lib/doctorSite/doctorFacts";
 import { getStatIconComponent } from "@/lib/quickStats";
 import { heroPhotoBadge } from "@/lib/doctorSite/heroSettings";
@@ -52,6 +53,8 @@ const SoloHero = ({ subject, backLink }: { subject?: DoctorSubject; backLink?: B
   const facts = subject ? subject.facts : trustFacts(profile, reviews);
   const claims = customClaims(settings);
   const labels = siteLabels(settings);
+  // With the Doctors section switched off the button goes straight to booking, where the patient still picks a doctor.
+  const doctorsTarget = clinicSiteOptions(settings).showDoctors ? "doctors" : "booking";
   const phone = clinicPhone(profile);
   const directions = (profile?.google_maps_url || "").trim() || getClinicMapsUrl(profile);
   const fee = Number(profile?.consultation_fee) > 0 ? Number(profile.consultation_fee) : null;
@@ -163,11 +166,11 @@ const SoloHero = ({ subject, backLink }: { subject?: DoctorSubject; backLink?: B
                   </span>
                 </div>
                 <DsButton
-                  href="#doctors"
+                  href={`#${doctorsTarget}`}
                   size="lg"
                   onClick={(e) => {
                     e.preventDefault();
-                    dsScrollTo("doctors");
+                    dsScrollTo(doctorsTarget);
                   }}
                   className="mt-5 w-full sm:w-auto"
                 >

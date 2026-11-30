@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildClinicBody, buildPractitionerBody } from "./clinicBody";
+import { buildClinicBody } from "./clinicBody";
 import {
-  buildDoctorJsonLd, buildDoctorMeta, buildPractitionerJsonLd, buildPractitionerMeta, seoClinicName,
+  buildDoctorJsonLd, buildDoctorMeta, seoClinicName,
 } from "./doctorSeo";
 import { jsonForScript } from "./injectHead";
 
@@ -110,14 +110,36 @@ describe("team clinic JSON-LD", () => {
     expect(ld()["@graph"][0].logo).toBeUndefined();
     expect(ld({ settings: { logo_url: "https://cdn.example.com/logo.png" } })["@graph"][0].logo).toBe("https://cdn.example.com/logo.png");
   });
-  it("embeds listed doctors only (an opted-out doctor is not advertised), with ids matching the doctor pages", () => {
+  it("embeds listed doctors only (an opted-out doctor is not advertised); ids and urls point at the clinic page, never a doctor page", () => {
     const g = ld({ practitioners: [pA, pB, { id: "p3", slug: "hidden", display_name: "Hidden Doc", is_active: true, directory_listed: false }] })["@graph"][0];
     expect(g.member.map((m: any) => m["@id"])).toEqual([
-      "https://doctylia.com/dr/sharma-clinic/doctor/anita#physician",
-      "https://doctylia.com/dr/sharma-clinic/doctor/ravi#physician",
+      "https://doctylia.com/dr/sharma-clinic#physician-anita",
+      "https://doctylia.com/dr/sharma-clinic#physician-ravi",
     ]);
-    const pageId = (buildPractitionerJsonLd({ origin, profile, practitioner: pA }) as any)["@graph"][0]["@id"];
-    expect(g.member[0]["@id"]).toBe(pageId);
+    for (const m of g.member) {
+      expect(m.url).toBe("https://doctylia.com/dr/sharma-clinic#doctors");
+      expect(m.worksFor).toEqual({ "@id": "https://doctylia.com/dr/sharma-clinic#clinic" });
+    }
+    expect(JSON.stringify(g)).not.toContain("/doctor/");
+  });
+  it("members carry the bio (plain, cut at a word), registration identifier and credentials when present", () => {
+    const long = `${"word ".repeat(120)}end`;
+    const g = ld({ practitioners: [{ ...pA, bio: long, registration_number: "R-9", qualifications: "BDS, MDS (Ortho)" }, pB] })["@graph"][0];
+    const [a, b] = g.member;
+    expect(a.description.length).toBeLessThanOrEqual(300);
+    expect(a.description).toMatch(/^(word ){10,}word$/);
+    expect(a.identifier).toEqual({ "@type": "PropertyValue", name: "Medical registration number", value: "R-9" });
+    expect(a.hasCredential.map((c: any) => c.name)).toEqual(["BDS", "MDS (Ortho)"]);
+    expect(b.description).toBeUndefined();
+    expect(b.identifier).toBeUndefined();
+    expect(b.hasCredential).toBeUndefined();
+  });
+  it("og:image: hero photo, then the clinic logo, then a gallery photo, then the owner's portrait", () => {
+    const img = (settings: any, clinicImage?: string) => buildDoctorMeta({ origin, profile, practitioners: team, settings, clinicImage } as never).image;
+    expect(img({ hero_photo_url: "https://x.test/h.jpg", logo_url: "https://x.test/l.png" }, "https://x.test/g.jpg")).toBe("https://x.test/h.jpg");
+    expect(img({ logo_url: "https://x.test/l.png" }, "https://x.test/g.jpg")).toBe("https://x.test/l.png");
+    expect(img({}, "https://x.test/g.jpg")).toBe("https://x.test/g.jpg");
+    expect(img({})).toBe("https://cdn.example.com/owner.jpg");
   });
   it("no hub crumbs while the directory is hidden; crumb uses the clinic name", () => {
     const crumbs = ld()["@graph"][1].itemListElement.map((c: any) => [c.name, c.item]);
@@ -139,47 +161,15 @@ describe("team clinic JSON-LD", () => {
   });
 });
 
-describe("per-doctor meta and JSON-LD", () => {
-  it("image: own photo, then clinic image, never the owner's portrait", () => {
-    const m = (practitioner: any, extra: object = {}) => buildPractitionerMeta({ origin, profile, practitioner, ...extra }).image;
-    expect(m({ ...pB, photo_url: "https://cdn.example.com/b.jpg" }, { clinicImage: "https://cdn.example.com/c.jpg" })).toBe("https://cdn.example.com/b.jpg");
-    expect(m(pB, { clinicImage: "https://cdn.example.com/c.jpg" })).toBe("https://cdn.example.com/c.jpg");
-    expect(m(pB, { settings: { hero_photo_url: "https://cdn.example.com/h.jpg" } })).toBe("https://cdn.example.com/h.jpg");
-    expect(m(pB)).toBe("");
-  });
-  it("generated description names the clinic (not the owner's possessive) when there is a clinic_name", () => {
-    expect(buildPractitionerMeta({ origin, profile, practitioner: pB }).description).toContain("at Sharma Clinic.");
-    expect(buildPractitionerMeta({ origin, profile: { ...profile, clinic_name: null }, practitioner: pB }).description).toContain("at Dr. Anita Sharma's clinic.");
-  });
-  it("worksFor carries the clinic's name and url; breadcrumb uses the clinic name; address, phone, fee and only own hours", () => {
-    const out: any = buildPractitionerJsonLd({
-      origin, profile, practitioner: { ...pB, consultation_fee: 700 },
-      workingHours: [row("p1", 1, "09:00", "13:00"), row("p2", 2, "10:00", "12:00")],
-    });
-    const doc = out["@graph"][0];
-    expect(doc.worksFor).toEqual({ "@type": "MedicalClinic", "@id": "https://doctylia.com/dr/sharma-clinic#clinic", name: "Sharma Clinic", url: "https://doctylia.com/dr/sharma-clinic" });
-    expect(doc.address.addressLocality).toBe("Kota");
-    expect(doc.telephone).toBe("9876543210");
-    expect(doc.priceRange).toBe("₹700");
-    expect(doc.openingHoursSpecification).toEqual([{ "@type": "OpeningHoursSpecification", dayOfWeek: "Tuesday", opens: "10:00", closes: "12:00" }]);
-    expect(out["@graph"][1].itemListElement.map((c: any) => c.name)).toEqual(["Doctylia", "Sharma Clinic", "Dr. Ravi Kumar"]);
-  });
-  it("omits fee, hours and rating when there is nothing to say", () => {
-    const doc: any = (buildPractitionerJsonLd({ origin, profile, practitioner: { ...pB, consultation_fee: null } }) as any)["@graph"][0];
-    expect(doc.priceRange).toBeUndefined();
-    expect(doc.openingHoursSpecification).toBeUndefined();
-    expect(doc.aggregateRating).toBeUndefined();
-  });
-});
-
 describe("buildClinicBody (crawler HTML)", () => {
   const body = (extra: object = {}) =>
     buildClinicBody({ profile, description: "Desc", practitioners: team, services: [{ name: "Braces", price: 4000 }], workingHours: [row("p1", 1, "09:00", "13:00")], ...extra } as never);
 
-  it("lists every active listed doctor with a link to their page, plus services, hours, address and phone", () => {
+  it("lists every active listed doctor by name (no link to a doctor page), plus services, hours, address and phone", () => {
     const html = body();
-    expect(html).toContain('<a href="/dr/sharma-clinic/doctor/anita">Dr. Anita Sharma</a>');
-    expect(html).toContain('<a href="/dr/sharma-clinic/doctor/ravi">Dr. Ravi Kumar</a>');
+    expect(html).toContain("<strong>Dr. Anita Sharma</strong>");
+    expect(html).toContain("<strong>Dr. Ravi Kumar</strong>");
+    expect(html).not.toContain("/doctor/");
     expect(html).toContain("<h1>Sharma Clinic - Dentist, ENT</h1>");
     expect(html).toContain("Braces - &#8377;4000");
     expect(html).toContain("Monday: 9:00 AM - 1:00 PM");
@@ -191,11 +181,25 @@ describe("buildClinicBody (crawler HTML)", () => {
     expect(html).not.toContain("Gone Doc");
     expect(html).not.toContain("Hid Doc");
   });
-  it("shows a bio snippet (cut at a word) and nothing for an empty bio", () => {
-    const long = `${"word ".repeat(100)}end`;
+  it("shows the full bio (up to 500 characters, cut at a word) and nothing for an empty bio", () => {
+    expect(body()).toContain(`<p>${BIO}</p>`);
+    const long = `${"word ".repeat(200)}end`;
     const html = body({ practitioners: [{ ...pA, bio: long }, pB] });
-    expect(html).toMatch(/<p>(word ){10,}word\.\.\.<\/p>/);
+    const shown = html.match(/<p>((?:word )+word)\.\.\.<\/p>/)![1];
+    expect(shown.length).toBeLessThanOrEqual(500);
+    expect(shown.length).toBeGreaterThan(450);
     expect(body()).not.toContain("<p></p>");
+    expect(body({ practitioners: [{ ...pA, bio: "   " }, pB] })).not.toContain("<p></p>");
+  });
+  it("carries qualifications, experience and fee in the doctor's line", () => {
+    const html = body({ practitioners: [{ ...pA, qualifications: "BDS, MDS", experience_years: 12 }, pB] });
+    expect(html).toContain("Dentist, BDS, MDS, 12+ years of experience, consultation fee ₹500");
+  });
+  it("handles 9+ doctors", () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, slug: `d${i}`, display_name: `Doc ${i}`, specialization: "GP", is_active: true }));
+    const html = body({ practitioners: many });
+    expect(html.match(/<strong>/g)).toHaveLength(12);
+    expect(html).toContain("with 12 doctors");
   });
   it("has no directory (hub) links while the directory is hidden", () => {
     expect(body()).not.toContain("/doctors");
@@ -205,7 +209,7 @@ describe("buildClinicBody (crawler HTML)", () => {
     const html = body({ practitioners: [evil, pB], services: [{ name: "<b>X</b>" }], profile: { ...profile, clinic_name: "<i>Clinic</i>", address: "1 <x> Road" } });
     expect(html).not.toMatch(/<(img|script|b|i|x)[ >]/);
     expect(html).toContain("&lt;script&gt;");
-    expect(html).toContain('href="/dr/sharma-clinic/doctor/a%22b"');
+    expect(html).not.toContain("/doctor/");
   });
   it("renders without optional parts (no hours, services, phone)", () => {
     const html = body({ services: [], workingHours: [], profile: { ...profile, phone: null, address: null, city: null, state: null } });
@@ -213,32 +217,5 @@ describe("buildClinicBody (crawler HTML)", () => {
     expect(html).not.toContain("<h2>Services");
     expect(html).not.toContain("Phone:");
     expect(html).toContain("Our doctors");
-  });
-});
-
-describe("buildPractitionerBody (crawler HTML)", () => {
-  const body = (extra: object = {}) =>
-    buildPractitionerBody({
-      profile, practitioner: { ...pA, qualifications: "BDS", experience_years: 12, registration_number: "R-1" }, description: "Desc",
-      services: [{ name: "Root canal", price: 3000 }],
-      workingHours: [row("p1", 1, "09:00", "13:00"), row("p2", 2, "10:00", "12:00")], ...extra,
-    } as never);
-
-  it("has the clinic breadcrumb, full bio, fee, services by the doctor, own hours, address and phone", () => {
-    const html = body();
-    expect(html).toContain('<a href="/dr/sharma-clinic">Sharma Clinic</a> / Dr. Anita Sharma');
-    expect(html).toContain(`<h2>About Dr. Anita Sharma</h2><p>${BIO}</p>`);
-    expect(html).toContain("Consultation fee: &#8377;500");
-    expect(html).toContain("Services by Dr. Anita Sharma");
-    expect(html).toContain("Monday: 9:00 AM - 1:00 PM");
-    expect(html).not.toContain("Tuesday");
-    expect(html).toContain("Address: 12 Gandhi Marg");
-    expect(html).toContain("Phone: 9876543210");
-    expect(html).toContain("Registration no. R-1");
-  });
-  it("omits the About section for an empty bio and escapes everything", () => {
-    expect(body({ practitioner: pB })).not.toContain("About Dr. Ravi");
-    const html = body({ practitioner: { ...pA, bio: "<script>x</script>", display_name: "<b>Evil</b>" }, services: [{ name: "<u>S</u>" }] });
-    expect(html).not.toMatch(/<(script|b|u)>/);
   });
 });

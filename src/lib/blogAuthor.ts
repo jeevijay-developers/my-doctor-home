@@ -1,5 +1,4 @@
 import type { PublicPractitioner } from "@/lib/practitioners/types";
-import { doctorProfilePath } from "@/lib/doctorSite/teamClinic";
 
 /** "Dr. X" without doubling the prefix (and never mistaking "Drake" for one). */
 export const authorDisplayName = (name: string): string => {
@@ -90,6 +89,10 @@ export function shortBio(bio: string | null | undefined, max = 220): string {
   return `${(at > max * 0.5 ? cut.slice(0, at) : cut).trimEnd()}…`;
 }
 
-/** Link target for the author's own page, only when they are listed. */
+/** The clinic's article list filtered to this author (there is no per-doctor page), only when they are listed. */
 export const authorHref = (clinicSlug: string, p: PublicPractitioner): string | null =>
-  p.directory_listed && p.slug ? doctorProfilePath(clinicSlug, p.slug) : null;
+  p.directory_listed && p.slug ? `/dr/${encodeURIComponent(clinicSlug)}/blog?author=${encodeURIComponent(p.slug)}` : null;
+
+/** Booking deep link on the clinic page that preselects this doctor. */
+export const authorBookingHref = (clinicSlug: string, p: PublicPractitioner): string =>
+  `/dr/${encodeURIComponent(clinicSlug)}${p.slug ? `?doctor=${encodeURIComponent(p.slug)}` : ""}#booking`;

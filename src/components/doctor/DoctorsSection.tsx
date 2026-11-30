@@ -1,11 +1,11 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Phone, Search } from "lucide-react";
+import { ArrowRight, ChevronDown, Phone, Search } from "lucide-react";
 import OptimizedImage from "@/components/shared/OptimizedImage";
 import { useDoctorData } from "@/contexts/DoctorContext";
 import { clinicPhone, formatQualifications, telHref } from "@/lib/doctorSite/doctorFacts";
-import { DOCTOR_FILTER_FROM, DOCTOR_SEARCH_FROM, doctorGridClass, doctorProfilePath, initialsOf } from "@/lib/doctorSite/teamClinic";
+import { DOCTOR_FILTER_FROM, DOCTOR_SEARCH_FROM, doctorGridClass, initialsOf } from "@/lib/doctorSite/teamClinic";
+import { clinicSiteOptions } from "@/lib/doctorSite/clinicSiteOptions";
 import { formatDoctorName } from "@/lib/seo/doctorSeo";
 import type { PublicPractitioner } from "@/lib/practitioners/types";
 import { practitionerFee } from "@/lib/practitioners/fee";
@@ -29,19 +29,35 @@ type CardProps = {
   index: number;
   clinicFee: unknown;
   team: boolean;
-  /** Team clinics: the doctor's own page (omitted when the clinic or doctor has no slug). */
-  profileHref?: string;
   /** Team clinics: the clinic's phone, offered when the doctor cannot be booked online. */
   phone?: string;
   /** The doctor's next free slot ("Next: Today 4:30 pm"); only for doctors that can be booked online. */
   nextAvailable?: ReactNode;
 };
 
-const DoctorCard = ({ doctor, index, clinicFee, team, profileHref, phone, nextAvailable }: CardProps) => {
+/** A bio longer than this (or with many line breaks) starts clamped behind "Read more". */
+const LONG_BIO_CHARS = 240;
+const LONG_BIO_LINES = 4;
+const BIO_NEWLINE = "\n";
+
+/** Plain text with the doctor's own line breaks kept (blank-line runs shrink to one blank line). */
+export const cleanBio = (raw: string | null | undefined): string =>
+  (raw ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+const DoctorCard = ({ doctor, index, clinicFee, team, phone, nextAvailable }: CardProps) => {
+  const bioId = useId();
+  const [bioOpen, setBioOpen] = useState(false);
   const name = formatDoctorName(doctor.display_name);
   const years = Number(doctor.experience_years);
   // Plain text only: the bio is written by the doctor and rendered as a React text node.
-  const bio = (doctor.bio ?? "").replace(/\s+/g, " ").trim();
+  const bio = cleanBio(doctor.bio);
+  const longBio = bio.length > LONG_BIO_CHARS || bio.split(BIO_NEWLINE).length > LONG_BIO_LINES;
   const facts = [
     { term: "Qualifications", detail: formatQualifications(doctor.qualifications) },
     { term: "Experience", detail: Number.isFinite(years) && years > 0 ? `${years} year${years === 1 ? "" : "s"} in practice` : "" },
@@ -89,7 +105,26 @@ const DoctorCard = ({ doctor, index, clinicFee, team, profileHref, phone, nextAv
         </div>
       </div>
 
-      {team && bio && <p className="mt-4 line-clamp-2 text-ds-body text-ds-ink-2">{bio}</p>}
+      {team && bio && (
+        <div className="mt-4">
+          <p id={bioId} className={dsCn("whitespace-pre-line break-words text-ds-body text-ds-ink-2", longBio && !bioOpen && "line-clamp-4")}>
+            {bio}
+          </p>
+          {longBio && (
+            <button
+              type="button"
+              onClick={() => setBioOpen((v) => !v)}
+              aria-expanded={bioOpen}
+              aria-controls={bioId}
+              className="mt-1 inline-flex min-h-11 items-center gap-1 text-ds-small font-medium text-ds-accent-ink underline-offset-4 hover:underline"
+            >
+              {bioOpen ? "Show less" : "Read more"}
+              <span className="sr-only"> about {name}</span>
+              <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform duration-ds-2 ${bioOpen ? "rotate-180" : ""}`} />
+            </button>
+          )}
+        </div>
+      )}
 
       {facts.length > 0 && (
         <dl className="mt-5 border-t border-ds-line">
@@ -105,12 +140,7 @@ const DoctorCard = ({ doctor, index, clinicFee, team, profileHref, phone, nextAv
       {nextAvailable && <div className="mt-4 empty:hidden">{nextAvailable}</div>}
 
       <div className="mt-auto pt-6">
-        <div className={team && profileHref ? "grid gap-2 sm:grid-cols-2" : ""}>
-          {team && profileHref && (
-            <Link to={profileHref} className={secondaryLinkClass} aria-label={`View profile of ${name}`}>
-              View profile
-            </Link>
-          )}
+        <div>
           {doctor.bookable ? (
             <DsButton onClick={book} className="group/btn w-full" aria-label={`Book with ${name}`}>
               Book
@@ -135,18 +165,21 @@ const DoctorCard = ({ doctor, index, clinicFee, team, profileHref, phone, nextAv
 
 /**
  * Doctor cards. Multi-doctor clinics get "Choose your doctor"; a team clinic (2+ active doctors)
- * gets "Meet our doctors" right after the hero, with each doctor's bio, a profile link, a name
- * search from 9 doctors and a specialty filter from 4. A single-doctor clinic gets nothing.
+ * gets "Meet our doctors" right after the hero, with each doctor's full bio (clamped, with Read
+ * more), a name search from 9 doctors and a specialty filter from 4. There are no per-doctor pages.
+ * Doctors who opted out of the listing (directory_listed = false) get no card (they stay bookable).
+ * The section can be hidden (settings.show_doctors = false) and re-worded (doctors_title/subtitle). A single-doctor clinic gets nothing.
  * Each bookable doctor's card shows the next free slot from one shared call (`useNextAvailableByDoctor`);
  * `renderNextAvailable` overrides it.
  */
 const DoctorsSection = ({ renderNextAvailable }: { renderNextAvailable?: (doctor: PublicPractitioner) => ReactNode } = {}) => {
-  const { profile, practitioners, isMultiDoctor, isTeamClinic } = useDoctorData();
+  const { profile, settings, practitioners, isMultiDoctor, isTeamClinic } = useDoctorData();
   const team = isTeamClinic === true;
   const [specialty, setSpecialty] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const list = useMemo(() => practitioners ?? [], [practitioners]);
-  const showing = (isMultiDoctor || team) && list.length > 0;
+  const options = clinicSiteOptions(settings);
+  const list = useMemo(() => (practitioners ?? []).filter((d) => d.directory_listed !== false), [practitioners]);
+  const showing = options.showDoctors && (isMultiDoctor || team) && list.length > 0;
   const { next, now } = useNextAvailableByDoctor(profile?.id, showing && list.some((d) => d.bookable) && !renderNextAvailable);
 
   const specialties = useMemo(
@@ -155,7 +188,7 @@ const DoctorsSection = ({ renderNextAvailable }: { renderNextAvailable?: (doctor
     [list],
   );
 
-  if (!(isMultiDoctor || team) || list.length === 0) return null;
+  if (!options.showDoctors || !(isMultiDoctor || team) || list.length === 0) return null;
 
   const showFilter = list.length >= DOCTOR_FILTER_FROM && specialties.length > 1;
   const showSearch = team && list.length >= DOCTOR_SEARCH_FROM;
@@ -186,11 +219,12 @@ const DoctorsSection = ({ renderNextAvailable }: { renderNextAvailable?: (doctor
         <SectionHeader
           id="doctors-heading"
           eyebrow="Our doctors"
-          title={team ? "Meet our doctors" : "Choose your doctor"}
+          title={options.doctorsTitle || (team ? "Meet our doctors" : "Choose your doctor")}
           intro={
-            team
-              ? "See each doctor's profile, or book straight away and choose a time that suits you."
-              : "Pick the doctor you would like to see, then choose a time that suits you."
+            options.doctorsSubtitle ||
+            (team
+              ? "Read about each doctor, or book straight away and choose a time that suits you."
+              : "Pick the doctor you would like to see, then choose a time that suits you.")
           }
         />
 
@@ -251,7 +285,6 @@ const DoctorsSection = ({ renderNextAvailable }: { renderNextAvailable?: (doctor
                 clinicFee={profile?.consultation_fee}
                 team={team}
                 phone={phone}
-                profileHref={team && profile?.slug && d.slug ? doctorProfilePath(profile.slug, d.slug) : undefined}
                 nextAvailable={renderNextAvailable ? renderNextAvailable(d) : d.bookable ? <NextAvailableChip slot={next[d.id]} now={now} /> : undefined}
               />
             ))}

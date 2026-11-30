@@ -6,15 +6,13 @@
 // NOTE: keep relative imports only - Vercel's bundler does not resolve "@/".
 import { PUBLIC_PROFILE_COLUMNS } from "../publicProfileColumns";
 import { directorySlug } from "../directory/slug";
-import { buildClinicBody, buildPractitionerBody, buildSingleDoctorBody } from "./clinicBody";
-import { activeTeam, isMultiDoctorClinic, isPractitionerIndexable } from "./clinicTeam";
+import { buildClinicBody, buildSingleDoctorBody } from "./clinicBody";
+import { activeTeam, isMultiDoctorClinic } from "./clinicTeam";
 import { redirectForOldSlug, resolveOldSlug } from "./slugRedirect";
 import { buildHubHead, isHubIndexable, type DirectoryDoctor, type DirectoryFacet } from "./directorySeo";
 import {
   buildDoctorJsonLd,
   buildDoctorMeta,
-  buildPractitionerJsonLd,
-  buildPractitionerMeta,
   type PractitionerSeo,
 } from "./doctorSeo";
 import { buildBlogListHead, buildBlogPostHead, blogPostPath, doctorPath, encodePathSegment, UUID_RE } from "./blogSeo";
@@ -235,65 +233,22 @@ async function doctorPage(up: Upstream, template: string, origin: string, slug: 
   );
 }
 
-async function practitionerPage(up: Upstream, template: string, origin: string, slug: string, doctorSlug: string, reqUrl: URL): Promise<Response> {
-  const path = `${doctorPath(slug)}/doctor/${encodePathSegment(doctorSlug)}`;
-  const profiles = await up.select("profiles", `select=${PUBLIC_PROFILE_COLUMNS}&slug=eq.${enc(slug)}&onboarding_completed=eq.true&limit=1`);
-  const profile = profiles?.[0];
-  if (!profile) return (await oldSlugRedirect(up, origin, reqUrl, slug, `/doctor/${encodePathSegment(doctorSlug)}`)) ?? notFound(template, origin, path);
-  if (profile.plan_status === "cancelled") return notFound(template, origin, path);
-
-  const team = activeTeam<PractitionerSeo>(await up.rpc("get_public_practitioners", { _doctor_id: profile.id }));
-  const practitioner = team.find((p) => p.slug === doctorSlug);
-  // Unknown or inactive doctor, or a clinic with one doctor (its page is the clinic page): back to the clinic.
-  if (!practitioner || !isMultiDoctorClinic(team)) {
-    return new Response(null, {
+/**
+ * The old per-doctor address (/dr/:slug/doctor/:doctorSlug). A clinic has one website, so it is a
+ * permanent redirect to the clinic page (path only; an old clinic slug is resolved here so there is
+ * one hop, not two). Unknown clinic: 404.
+ */
+async function practitionerPage(up: Upstream, template: string, origin: string, slug: string): Promise<Response> {
+  const redirect = (clinicSlug: string) =>
+    new Response(null, {
       status: 301,
-      headers: { Location: `${origin}${doctorPath(profile.slug)}`, "Cache-Control": "public, max-age=0, s-maxage=3600" },
+      headers: { Location: `${origin}${doctorPath(clinicSlug)}`, "Cache-Control": "public, max-age=0, s-maxage=3600" },
     });
-  }
-
-  // Best-effort extras (any failure just leaves that section out): the clinic's hours, this doctor's
-  // services, and a clinic picture for doctors without a photo.
-  const id = enc(profile.id);
-  const [hours, services, offered, settingsRows, gallery] = await Promise.all([
-    up.select("working_hours", `select=${HOURS_COLUMNS}&doctor_id=eq.${id}&limit=500`).catch(() => []),
-    up.select("services", `select=id,name,description,price,duration&doctor_id=eq.${id}&active=eq.true&order=sort_order&limit=12`).catch(() => []),
-    up.rpc("get_public_service_practitioners", { _doctor_id: profile.id }).catch(() => []),
-    up.select("website_settings", `select=hero_photo_url&doctor_id=eq.${id}&limit=1`).catch(() => []),
-    up.select("gallery_photos", `select=photo_url&doctor_id=eq.${id}&order=sort_order&limit=1`).catch(() => []),
-  ]);
-  const workingHours = Array.isArray(hours) ? hours : [];
-  // service_practitioners: a service with no rows is offered by every doctor; with rows, only by those.
-  const restricted = new Map<string, Set<string>>();
-  for (const r of Array.isArray(offered) ? offered : []) {
-    if (!restricted.has(r.service_id)) restricted.set(r.service_id, new Set());
-    restricted.get(r.service_id)!.add(r.practitioner_id);
-  }
-  const ownServices = (Array.isArray(services) ? services : []).filter((s: any) => {
-    const only = restricted.get(s.id);
-    return !only || only.has(practitioner.id);
-  });
-
-  const input = { origin, profile, practitioner, services: ownServices, settings: settingsRows?.[0] ?? {}, workingHours, clinicImage: firstHttpsPhoto(gallery) };
-  const meta = buildPractitionerMeta(input);
-  const jsonLd = buildPractitionerJsonLd(input);
-
-  return htmlResponse(
-    renderPage(template, {
-      title: meta.title,
-      description: meta.description,
-      canonical: meta.canonical,
-      // Not indexed until the doctor has a real bio (thin content), nor when they opted out of the directory.
-      robots: isPractitionerIndexable(practitioner) ? INDEXABLE : NOINDEX,
-      ogType: "profile",
-      image: meta.image,
-      preconnect: up.origin ? [up.origin] : [],
-      jsonLd: jsonLd ? [jsonLd] : [],
-      bodyHtml: buildPractitionerBody({ origin, profile, practitioner, description: meta.description, services: ownServices, workingHours }),
-    }),
-    200,
-    SITE_CACHE,
-  );
+  const profiles = await up.select("profiles", `select=slug,plan_status&slug=eq.${enc(slug)}&onboarding_completed=eq.true&limit=1`);
+  const profile = profiles?.[0];
+  if (profile) return profile.plan_status === "cancelled" ? notFound(template, origin, doctorPath(slug)) : redirect(profile.slug);
+  const current = await resolveOldSlug(up.slugUpstream, slug, up.fetcher);
+  return current ? redirect(current) : notFound(template, origin, doctorPath(slug));
 }
 
 async function blogPage(up: Upstream, template: string, origin: string, slug: string, reqUrl: URL, postKey?: string): Promise<Response> {
@@ -430,10 +385,8 @@ export async function handleSeoRequest(
     }
     if (kind === "practitioner") {
       const slug = url.searchParams.get("slug")?.trim();
-      const doctorSlug = url.searchParams.get("doctor")?.trim();
       if (!slug) return notFound(template, origin, "/");
-      if (!doctorSlug) return notFound(template, origin, doctorPath(slug));
-      return await practitionerPage(up, template, origin, slug, doctorSlug, url);
+      return await practitionerPage(up, template, origin, slug);
     }
     if (kind === "blog" || kind === "post") {
       const slug = url.searchParams.get("slug")?.trim();

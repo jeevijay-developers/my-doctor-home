@@ -122,9 +122,9 @@ describe("shortBio", () => {
 
 describe("authorHref", () => {
   it("links listed doctors only, and encodes unusual slugs", () => {
-    expect(authorHref("c", doc("a"))).toBe("/dr/c/doctor/dr-a");
+    expect(authorHref("c", doc("a"))).toBe("/dr/c/blog?author=dr-a");
     expect(authorHref("c", doc("a", { directory_listed: false }))).toBeNull();
-    expect(authorHref("c l", doc("a", { slug: "o'neil &x" }))).toBe("/dr/c%20l/doctor/o'neil%20%26x");
+    expect(authorHref("c l", doc("a", { slug: "o'neil &x" }))).toBe("/dr/c%20l/blog?author=o'neil%20%26x");
   });
 });
 

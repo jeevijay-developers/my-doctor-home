@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
-  MIN_INDEXABLE_BIO_CHARS, bioLength, clinicCompleteness, completenessChipLabel, dismissProfileNudge,
-  doctorsNeedingProfileWork, isProfileNudgeDismissed, notIndexableNote, practitionerCompleteness,
-  practitionerPublicPath,
+  MIN_BIO_CHARS, bioLength, bioNote, clinicCompleteness, completenessChipLabel, dismissProfileNudge,
+  doctorsNeedingProfileWork, isProfileNudgeDismissed, practitionerCompleteness,
 } from "./profileCompleteness";
-import { MIN_INDEXABLE_BIO_CHARS as SEO_MIN } from "./seo/clinicTeam";
 
 const full = {
   display_name: "Dr. A", photo_url: "x.jpg", bio: "b".repeat(80), specialization: "ENT", qualifications: "MS",
@@ -12,60 +10,38 @@ const full = {
 };
 
 describe("profileCompleteness", () => {
-  it("keeps the bio threshold in step with the SEO module", () => {
-    expect(MIN_INDEXABLE_BIO_CHARS).toBe(SEO_MIN);
+  it("the good-minimum bio length is 60", () => {
+    expect(MIN_BIO_CHARS).toBe(60);
   });
 
-  it("a full profile is 100% and indexable", () => {
+  it("a full profile is 100%", () => {
     const c = practitionerCompleteness(full);
     expect(c.percent).toBe(100);
     expect(c.missing).toEqual([]);
-    expect(c.indexable).toBe(true);
+    expect(c.hasGoodBio).toBe(true);
     expect(completenessChipLabel(c)).toBe("Profile 100%");
-    expect(notIndexableNote(c)).toBeNull();
+    expect(bioNote(c)).toBeNull();
   });
 
   it("an empty profile lists everything and asks for a bio", () => {
     const c = practitionerCompleteness({});
     expect(c.percent).toBe(0);
     expect(c.missing).toHaveLength(7);
-    expect(c.indexable).toBe(false);
-    expect(completenessChipLabel(c)).toBe("Add a bio to appear in Google");
-    expect(notIndexableNote(c)).toMatch(/at least 60/);
+    expect(c.hasGoodBio).toBe(false);
+    expect(completenessChipLabel(c)).toBe("Add a bio so patients know you");
+    expect(bioNote(c)).toBe("This bio is shown on your clinic website.");
   });
 
-  it("bio of 59 characters is not indexable, 60 is", () => {
-    expect(practitionerCompleteness({ ...full, bio: "a".repeat(59) }).indexable).toBe(false);
-    expect(practitionerCompleteness({ ...full, bio: "a".repeat(60) }).indexable).toBe(true);
+  it("bio of 59 characters is short, 60 is good", () => {
+    expect(practitionerCompleteness({ ...full, bio: "a".repeat(59) }).hasGoodBio).toBe(false);
+    expect(practitionerCompleteness({ ...full, bio: "a".repeat(60) }).hasGoodBio).toBe(true);
     const short = practitionerCompleteness({ ...full, bio: "a".repeat(59) });
     expect(short.missing.find((m) => m.key === "bio")?.label).toContain("59 of 60");
   });
 
   it("counts whitespace-padded bios by their collapsed length", () => {
     expect(bioLength("  a   b \n c ")).toBe(5);
-    expect(practitionerCompleteness({ ...full, bio: " ".repeat(100) }).hasIndexableBio).toBe(false);
-  });
-
-  it("a good bio but opted out of the directory is not indexable, with its own reason", () => {
-    const c = practitionerCompleteness({ ...full, directory_listed: false });
-    expect(c.indexable).toBe(false);
-    expect(c.notIndexableReason).toBe("not_listed");
-    expect(notIndexableNote(c)).toMatch(/not listed/);
-    expect(completenessChipLabel(c)).toBe("Profile 100%");
-  });
-
-  it("null directory_listed counts as listed", () => {
-    expect(practitionerCompleteness({ ...full, directory_listed: null }).indexable).toBe(true);
-  });
-
-  it("builds the doctor page path only for active doctors of a 2+ doctor clinic with both slugs", () => {
-    const base = { clinicSlug: "sunrise", doctorSlug: "asha", isActive: true, activeDoctors: 2 };
-    expect(practitionerPublicPath(base)).toBe("/dr/sunrise/doctor/asha");
-    expect(practitionerPublicPath({ ...base, activeDoctors: 1 })).toBeNull();
-    expect(practitionerPublicPath({ ...base, isActive: false })).toBeNull();
-    expect(practitionerPublicPath({ ...base, doctorSlug: "" })).toBeNull();
-    expect(practitionerPublicPath({ ...base, clinicSlug: null })).toBeNull();
-    expect(practitionerPublicPath({ ...base, doctorSlug: "a b/c" })).toBe("/dr/sunrise/doctor/a%20b%2Fc");
+    expect(practitionerCompleteness({ ...full, bio: " ".repeat(100) }).hasGoodBio).toBe(false);
   });
 
   it("scores the clinic", () => {

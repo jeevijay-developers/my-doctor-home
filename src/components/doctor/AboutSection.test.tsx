@@ -77,7 +77,41 @@ describe("AboutSection for a clinic with several doctors", () => {
     expect(screen.queryByText(/Meet /)).not.toBeInTheDocument();
     expect(screen.queryByText(/OWNER-QUAL|OWNER-REG/)).not.toBeInTheDocument();
     expect(container.querySelector('img[src*="owner.jpg"]')).toBeNull();
-    expect(screen.getByText("We care for families.")).toBeInTheDocument();
+    // the owner's personal bio is never the clinic story any more
+    expect(screen.queryByText("We care for families.")).not.toBeInTheDocument();
+  });
+
+  it("shows settings.clinic_about as plain-text paragraphs (blank-line separated)", () => {
+    team({}, { clinic_about: ["First <b>para</b>.", "Still first.", "", "Second para."].join("\n") });
+    const { container } = renderAbout();
+    expect(screen.getByText(/First <b>para<\/b>\./)).toBeInTheDocument();
+    expect(screen.getByText("Second para.")).toBeInTheDocument();
+    expect(container.querySelector("b")).toBeNull();
+    expect(screen.queryByText("We care for families.")).not.toBeInTheDocument();
+  });
+
+  it("without clinic_about builds a factual paragraph from real data (name, city, specialties, doctors, services)", () => {
+    vi.mocked(useDoctorData).mockReturnValue({
+      isTeamClinic: true,
+      profile: { clinic_name: "Little Steps Clinic", bio: "We care for families.", city: "Pune", address: "12 MG Road" },
+      settings: {},
+      practitioners: [{ specialization: "Cardiology" }, { specialization: "ENT" }],
+      services: [{ id: "s1" }, { id: "s2" }, { id: "s3" }],
+    } as never);
+    renderAbout();
+    expect(screen.getByText("Little Steps Clinic is a clinic in Pune with 2 doctors across Cardiology, ENT. Patients can book 3 services online.")).toBeInTheDocument();
+    expect(screen.queryByText("We care for families.")).not.toBeInTheDocument();
+  });
+
+  it("a long clinic story is collapsed to its first paragraph behind an aria-expanded toggle", () => {
+    team({}, { clinic_about: [("Long story sentence. ".repeat(30)).trim(), "", "Second part."].join("\n") });
+    renderAbout();
+    expect(screen.queryByText("Second part.")).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: /Read the full story/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Second part.")).toBeInTheDocument();
   });
 
   it("shows clinic facts: doctor count, specialties and address", () => {

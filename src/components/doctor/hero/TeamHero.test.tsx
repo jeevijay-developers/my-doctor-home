@@ -75,6 +75,40 @@ describe("HeroBanner for a team clinic", () => {
     expect(scroll.dsScrollTo).toHaveBeenCalledWith("doctors");
   });
 
+  it("show_doctors = false removes the Meet our doctors button but keeps Book appointment", () => {
+    mockTeam({ settings: { show_doctors: false } });
+    renderHero();
+    expect(screen.queryByRole("link", { name: /Meet our doctors/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Book appointment/ })).toBeInTheDocument();
+  });
+
+  it("uses the clinic's own primary button label, but not the platform default", () => {
+    mockTeam({ settings: { hero_primary_button_label: "Reserve a visit" } });
+    const { unmount } = renderHero();
+    expect(screen.getByRole("button", { name: /Reserve a visit/ })).toBeInTheDocument();
+    unmount();
+    mockTeam({ settings: { hero_primary_button_label: "Book Appointment" } });
+    renderHero();
+    expect(screen.getByRole("button", { name: /^Book appointment/ })).toBeInTheDocument();
+  });
+
+  it("without a hero photo or doctor portraits, the clinic logo replaces a wall of initials", () => {
+    mockTeam({ settings: { logo_url: "https://cdn.example/logo.png" } });
+    renderHero();
+    expect(screen.getByRole("img", { name: "Little Steps Clinic" })).toHaveAttribute("src", expect.stringContaining("logo.png"));
+    expect(screen.queryByTestId("team-collage")).not.toBeInTheDocument();
+  });
+
+  it("doctor portraits still win over the logo; unlisted doctors are not in the collage", () => {
+    mockTeam({
+      settings: { logo_url: "https://cdn.example/logo.png" },
+      practitioners: [doc("a", { photo_url: "https://x/a.jpg" }), doc("b", { directory_listed: false })],
+    });
+    renderHero();
+    const collage = screen.getByTestId("team-collage");
+    expect(within(collage).getAllByRole("listitem")).toHaveLength(1);
+  });
+
   it("never looks up a next free slot", () => {
     mockTeam();
     renderHero();

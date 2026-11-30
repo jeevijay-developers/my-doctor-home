@@ -118,15 +118,15 @@ describe("SPECIALTY_TOPICS", () => {
 
 describe("analyzeBio", () => {
   const ctx = { specialization: "Dermatologist", city: "Kota", qualifications: "MBBS, MD", experienceYears: 12 };
-  it("an empty bio is empty and not indexable", () => {
+  it("an empty bio is empty and not long enough", () => {
     const a = analyzeBio("", ctx);
-    expect(a).toMatchObject({ length: 0, indexable: false, level: "empty" });
+    expect(a).toMatchObject({ length: 0, longEnough: false, level: "empty" });
     expect(a.lengthHint).toMatch(/400-900/);
   });
-  it("59 vs 60 characters flips indexable", () => {
-    expect(analyzeBio("a".repeat(59)).indexable).toBe(false);
+  it("59 vs 60 characters flips longEnough", () => {
+    expect(analyzeBio("a".repeat(59)).longEnough).toBe(false);
     expect(analyzeBio("a".repeat(59)).level).toBe("short");
-    expect(analyzeBio("a".repeat(60)).indexable).toBe(true);
+    expect(analyzeBio("a".repeat(60)).longEnough).toBe(true);
     expect(analyzeBio(`a${" ".repeat(30)}${"b".repeat(30)}`).length).toBe(32); // whitespace collapsed
   });
   it("checks each keyword with words, and reaches 'good' on a full bio", () => {

@@ -255,7 +255,7 @@ describe("blog author = practitioner (multi-doctor clinic)", () => {
   it("uses the doctor as author when the clinic has 2+ doctors", () => {
     const a = author({ practitioner: pr, clinicTeamSize: 2 }).author;
     expect(a).toEqual({
-      "@type": "Person", name: "Ravi Kumar", honorificPrefix: "Dr.", url: "https://doctylia.com/dr/dr-a/doctor/ravi-kumar",
+      "@type": "Person", name: "Ravi Kumar", honorificPrefix: "Dr.", url: "https://doctylia.com/dr/dr-a#doctors",
       jobTitle: "Orthodontist", image: "https://img/ravi.png",
       worksFor: { "@type": "MedicalBusiness", name: "Sharma Clinic", address: { "@type": "PostalAddress", addressLocality: "Kota", addressCountry: "IN" } },
     });
@@ -266,7 +266,7 @@ describe("blog author = practitioner (multi-doctor clinic)", () => {
   });
   it("reviewedBy follows the doctor when ai_assisted", () => {
     const g = author({ practitioner: pr, clinicTeamSize: 2 }, true);
-    expect(g.reviewedBy).toMatchObject({ name: "Ravi Kumar", url: "https://doctylia.com/dr/dr-a/doctor/ravi-kumar" });
+    expect(g.reviewedBy).toMatchObject({ name: "Ravi Kumar", url: "https://doctylia.com/dr/dr-a#doctors" });
     expect(g.reviewedBy.worksFor).toBeUndefined();
   });
   it("omits optional fields when absent", () => {
@@ -286,6 +286,6 @@ describe("blog author = practitioner (multi-doctor clinic)", () => {
     const crumbs = (x: any) => x["@graph"][1];
     expect(crumbs(buildBlogPostJsonLd(withP))).toEqual(crumbs(buildBlogPostJsonLd({ origin, doctor: clinic, post: post() })));
     const body = buildBlogPostHead(withP).bodyHtml;
-    expect(body).toContain('By <a href="/dr/dr-a/doctor/ravi-kumar">Dr. Ravi Kumar</a>, Orthodontist');
+    expect(body).toContain('By <a href="/dr/dr-a/blog?author=ravi-kumar">Dr. Ravi Kumar</a>, Orthodontist');
   });
 });

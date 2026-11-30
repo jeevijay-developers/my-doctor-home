@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import OptimizedImage from "@/components/shared/OptimizedImage";
 import { useDoctorData } from "@/contexts/DoctorContext";
+import { clinicSiteOptions, storyParagraphs } from "@/lib/doctorSite/clinicSiteOptions";
 import { clinicDisplayName, distinctSpecialties } from "@/lib/doctorSite/teamClinic";
 import DsButton from "./ui/DsButton";
 import SectionHeader from "./ui/SectionHeader";
@@ -12,23 +13,36 @@ import { DUR, EASE, staggerDelay } from "./motion/tokens";
 const STORY_PREVIEW = 420;
 
 /**
- * "About the clinic" for a clinic with several doctors. The story is the clinic's; if no
- * clinic-level text exists the owner's about text stands in, but never the owner's credentials,
- * and the owner's portrait is not used (the page is about the clinic). Each doctor's own
- * credentials live on their card and profile page.
+ * "About the clinic" for a clinic with several doctors. The story is the clinic's own text
+ * (website_settings.clinic_about). It never falls back to the owner's personal bio: without a
+ * clinic text a short factual paragraph is built from real data (name, city, specialties, number
+ * of doctors, number of services). The owner's portrait is not used (the page is about the clinic);
+ * each doctor's bio lives on their card in the Doctors section.
  */
 const TeamAbout = () => {
-  const { profile, settings, practitioners } = useDoctorData();
+  const { profile, settings, practitioners, services } = useDoctorData();
   const reduce = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const storyId = useId();
 
   const clinicName = clinicDisplayName(profile);
-  const story = (profile?.bio ?? "").trim();
-  const isLong = story.length > STORY_PREVIEW;
+  const { clinicAbout } = clinicSiteOptions(settings);
   const photo = settings?.about_photo_url || "";
   const doctors = practitioners ?? [];
   const specialties = distinctSpecialties(doctors);
+  const city = (profile?.city ?? "").trim();
+  const serviceCount = (services ?? []).length;
+  // Only facts that exist; nothing is invented.
+  const autoStory = [
+    `${clinicName} is a clinic${city ? ` in ${city}` : ""} with ${doctors.length} doctors${specialties.length ? ` across ${specialties.slice(0, 6).join(", ")}` : ""}.`,
+    serviceCount > 0 ? `Patients can book ${serviceCount} service${serviceCount === 1 ? "" : "s"} online.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const ownStory = storyParagraphs(clinicAbout);
+  const paragraphs = ownStory.length > 0 ? ownStory : doctors.length > 0 ? [autoStory] : [];
+  const isLong = ownStory.length > 0 && clinicAbout.length > STORY_PREVIEW;
+  const shown = isLong && !expanded ? paragraphs.slice(0, 1) : paragraphs;
   const address = [profile?.address, profile?.locality, profile?.city, profile?.state]
     .map((v: string | null | undefined) => (v ?? "").trim())
     .filter(Boolean)
@@ -61,11 +75,15 @@ const TeamAbout = () => {
         <div className={photo ? "order-1 lg:order-2 lg:col-span-7 lg:pt-6" : "lg:col-span-8 lg:col-start-3"}>
           <SectionHeader id="about-heading" eyebrow="About the clinic" title={`About ${clinicName}`} />
 
-          {story && (
+          {paragraphs.length > 0 && (
             <div className="mt-6 max-w-[62ch]">
-              <p id={storyId} className={`whitespace-pre-line break-words text-ds-lead text-ds-ink-2 ${expanded || !isLong ? "" : "line-clamp-6"}`}>
-                {story}
-              </p>
+              <div id={storyId} className="space-y-4">
+                {shown.map((text, i) => (
+                  <p key={i} className={`whitespace-pre-line break-words text-ds-lead text-ds-ink-2 ${isLong && !expanded ? "line-clamp-6" : ""}`}>
+                    {text}
+                  </p>
+                ))}
+              </div>
               {isLong && (
                 <button
                   type="button"

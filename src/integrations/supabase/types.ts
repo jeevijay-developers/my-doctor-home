@@ -3604,9 +3604,12 @@ export type Database = {
           booking_advance_days: number
           buffer_minutes: number
           cancellation_cutoff_hours: number
+          clinic_about: string | null
           clinical_visibility: string
           created_at: string
           doctor_id: string
+          doctors_subtitle: string | null
+          doctors_title: string | null
           google_analytics_id: string | null
           hero_description: string
           hero_directions_label: string
@@ -3620,6 +3623,7 @@ export type Database = {
           hero_stat_icon: string
           hero_stat_text: string
           id: string
+          logo_url: string | null
           max_per_slot: number
           online_duration: number | null
           online_fee: number | null
@@ -3633,6 +3637,7 @@ export type Database = {
           show_blog: boolean
           show_clinic_details: boolean
           show_doctor_earnings: boolean
+          show_doctors: boolean
           show_gallery: boolean
           show_hero_stat_badge: boolean
           show_online_consultation: boolean
@@ -3658,9 +3663,12 @@ export type Database = {
           booking_advance_days?: number
           buffer_minutes?: number
           cancellation_cutoff_hours?: number
+          clinic_about?: string | null
           clinical_visibility?: string
           created_at?: string
           doctor_id: string
+          doctors_subtitle?: string | null
+          doctors_title?: string | null
           google_analytics_id?: string | null
           hero_description?: string
           hero_directions_label?: string
@@ -3674,6 +3682,7 @@ export type Database = {
           hero_stat_icon?: string
           hero_stat_text?: string
           id?: string
+          logo_url?: string | null
           max_per_slot?: number
           online_duration?: number | null
           online_fee?: number | null
@@ -3687,6 +3696,7 @@ export type Database = {
           show_blog?: boolean
           show_clinic_details?: boolean
           show_doctor_earnings?: boolean
+          show_doctors?: boolean
           show_gallery?: boolean
           show_hero_stat_badge?: boolean
           show_online_consultation?: boolean
@@ -3712,9 +3722,12 @@ export type Database = {
           booking_advance_days?: number
           buffer_minutes?: number
           cancellation_cutoff_hours?: number
+          clinic_about?: string | null
           clinical_visibility?: string
           created_at?: string
           doctor_id?: string
+          doctors_subtitle?: string | null
+          doctors_title?: string | null
           google_analytics_id?: string | null
           hero_description?: string
           hero_directions_label?: string
@@ -3728,6 +3741,7 @@ export type Database = {
           hero_stat_icon?: string
           hero_stat_text?: string
           id?: string
+          logo_url?: string | null
           max_per_slot?: number
           online_duration?: number | null
           online_fee?: number | null
@@ -3741,6 +3755,7 @@ export type Database = {
           show_blog?: boolean
           show_clinic_details?: boolean
           show_doctor_earnings?: boolean
+          show_doctors?: boolean
           show_gallery?: boolean
           show_hero_stat_badge?: boolean
           show_online_consultation?: boolean

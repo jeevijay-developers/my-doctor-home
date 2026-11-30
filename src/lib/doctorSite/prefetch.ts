@@ -56,9 +56,9 @@ export function startDoctorPrefetch(slug: string) {
   pending = { slug, startedAt: Date.now(), promise };
 }
 
-/** Pages that render a doctor site from the URL: /dr/:slug and /dr/:slug/doctor/:doctorSlug. */
+/** Pages that render a doctor site from the URL: /dr/:slug (the old /doctor/ addresses only redirect). */
 export function prefetchForPath(pathname: string) {
-  const m = /^\/dr\/([^/]+)(?:\/doctor\/[^/]+)?\/?$/.exec(pathname);
+  const m = /^\/dr\/([^/]+)\/?$/.exec(pathname);
   if (!m) return;
   try {
     startDoctorPrefetch(decodeURIComponent(m[1]));

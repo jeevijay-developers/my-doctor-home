@@ -65,17 +65,18 @@ describe("BlogPostPage in a team clinic", () => {
     const box = (await screen.findByRole("region", { name: "About the author" }));
     await within(box).findByText("About Dr. Asha Rao");
     expect(within(box).getByText("Cardiology")).toBeInTheDocument();
-    expect(within(box).getByRole("link", { name: "View profile" })).toHaveAttribute("href", "/dr/city-clinic/doctor/a-slug");
+    expect(within(box).queryByRole("link", { name: "View profile" })).not.toBeInTheDocument();
+    expect(within(box).queryByRole("link", { name: /About Dr\. Asha Rao/ })).not.toBeInTheDocument();
     expect(within(box).getByRole("link", { name: /Their articles/ })).toHaveAttribute("href", "/dr/city-clinic/blog?author=a-slug");
     expect(within(box).getByRole("img", { name: "Dr. Asha Rao" })).toHaveAttribute("src", "https://cdn.example/asha.jpg");
     // the byline names the author, and nothing credits the owner's name or photo
-    expect(screen.getByRole("link", { name: /By Dr\. Asha Rao/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /By Dr\. Asha Rao/ })).toHaveAttribute("href", "/dr/city-clinic/blog?author=a-slug");
     expect(screen.queryByText(/Owner Person/)).not.toBeInTheDocument();
     expect(document.querySelector('img[src="https://cdn.example/owner.jpg"]')).toBeNull();
-    // the booking card is the author's, and goes to their page
+    // the booking card is the author's: the clinic page's booking with that doctor preselected
     const bookLinks = screen.getAllByRole("link", { name: /Book appointment/ });
     expect(bookLinks.length).toBeGreaterThan(0);
-    bookLinks.forEach((l) => expect(l).toHaveAttribute("href", "/dr/city-clinic/doctor/a-slug#booking"));
+    bookLinks.forEach((l) => expect(l).toHaveAttribute("href", "/dr/city-clinic?doctor=a-slug#booking"));
   });
 
   it("shows the author's short bio as plain text, never markup", async () => {
@@ -147,7 +148,7 @@ describe("BlogPostPage in a team clinic", () => {
     const box = await screen.findByRole("region", { name: "About the author" });
     await within(box).findByText("About Dr. Asha Rao");
     expect(within(box).getByRole("link", { name: /Their articles/ })).toHaveAttribute("href", "/dr/city-clinic/blog?author=o'neil%20%26%20co");
-    expect(within(box).getByRole("link", { name: "View profile" })).toHaveAttribute("href", "/dr/city-clinic/doctor/o'neil%20%26%20co");
+    expect(screen.getAllByRole("link", { name: /Book appointment/ })[0]).toHaveAttribute("href", "/dr/city-clinic?doctor=o'neil%20%26%20co#booking");
   });
 
   it("names the author in the AI disclosure", async () => {

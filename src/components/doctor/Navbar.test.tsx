@@ -84,6 +84,32 @@ describe("Navbar", () => {
       expect(sectionLinks()).toEqual(["Doctors", "Contact"]);
     });
 
+    it("shows the clinic logo (fixed box, alt = clinic name) instead of the initials mark; initials without one", () => {
+      team({ logo_url: "https://cdn.example/logo.png" });
+      const { unmount } = renderNav();
+      const logo = document.querySelector('img[src*="logo.png"]')!;
+      expect(logo).toHaveAttribute("alt", "Little Steps Clinic logo");
+      expect(logo.className).toContain("object-contain");
+      expect(logo.className).toContain("h-10 w-10");
+      unmount();
+      team();
+      renderNav();
+      expect(document.querySelector('img[src*="logo.png"]')).toBeNull();
+      expect(screen.getByText("LS")).toBeInTheDocument();
+    });
+
+    it("ignores a logo URL that is not http(s)", () => {
+      team({ logo_url: "javascript:alert(1)" });
+      renderNav();
+      expect(document.querySelector("img")).toBeNull();
+    });
+
+    it("settings.show_doctors = false removes the Doctors link", () => {
+      team({ show_doctors: false });
+      renderNav();
+      expect(sectionLinks()).toEqual(["Services", "Reviews", "Articles", "Contact"]);
+    });
+
     it("keeps the My appointment link", () => {
       team();
       renderNav();

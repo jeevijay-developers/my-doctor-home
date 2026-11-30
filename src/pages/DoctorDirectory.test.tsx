@@ -59,7 +59,7 @@ describe("DoctorDirectory", () => {
         : { data: [], error: null },
     );
     renderAt("/doctors/kota");
-    expect(await screen.findByRole("link", { name: /Dr\. Ravi Kumar/ })).toHaveAttribute("href", "/dr/doc-1/doctor/ravi-kumar");
+    expect(await screen.findByRole("link", { name: /Dr\. Ravi Kumar/ })).toHaveAttribute("href", "/dr/doc-1?doctor=ravi-kumar");
     expect(screen.getByRole("link", { name: /Dr\. Asha 2/ })).toHaveAttribute("href", "/dr/doc-2");
   });
 

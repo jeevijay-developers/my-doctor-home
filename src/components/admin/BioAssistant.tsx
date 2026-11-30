@@ -34,7 +34,7 @@ interface Props {
 type Pending = "fill" | "ai" | null;
 type Tone = "professional" | "warm";
 
-const ADVICE = "Mention your specialty, city and qualifications so patients searching on Google find you.";
+const ADVICE = "Mention your specialty, city and qualifications so patients searching on Google find you. Your clinic page shows this bio.";
 const AI_TIMEOUT_MS = 35_000;
 
 const aiErrorMessage = (status: number, serverMessage?: string): string => {
@@ -49,7 +49,7 @@ const aiErrorMessage = (status: number, serverMessage?: string): string => {
 /**
  * One bio editor for the owner's Profile, the Doctors form and a doctor login's own card: a plain-text
  * box, a deterministic "Fill from my details", an AI draft, Undo, and a live checklist of what helps a
- * bio show up in Google. Drafts only ever land in the box; saving stays with the caller.
+ * bio help patients find you. Drafts only ever land in the box; saving stays with the caller.
  */
 const BioAssistant = ({ value, onChange, context, disabled = false, idPrefix, helpText, rows = 5 }: Props) => {
   const uid = useId();

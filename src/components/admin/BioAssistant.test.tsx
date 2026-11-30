@@ -209,12 +209,13 @@ describe("BioAssistant: search checklist", () => {
     expect(within(list).getAllByText(/^done:/i).length).toBe(6);
   });
 
-  it("the 60-character rule flips at 59/60", () => {
+  it("the 60-character minimum hint flips at 59/60", () => {
     render(<Harness context={{}} />);
     fireEvent.change(box(), { target: { value: "a".repeat(59) } });
-    expect(screen.getByText(/add 1 characters to reach the 60/i)).toBeInTheDocument();
+    expect(screen.getByText(/add 1 more characters for a sensible minimum/i)).toBeInTheDocument();
     fireEvent.change(box(), { target: { value: "a".repeat(60) } });
-    expect(screen.getByText(/long enough to be listed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/sensible minimum/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/a few sentences work best: 400-900 characters is a good length for your clinic website/i)).toBeInTheDocument();
   });
 
   it("no longer shows an advertising caution box, and never blocks typing", () => {

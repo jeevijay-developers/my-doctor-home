@@ -6,6 +6,7 @@ import { HERO_IMAGE_WIDTH } from "@/lib/seo/imageUrl";
 import { useDoctorData } from "@/contexts/DoctorContext";
 import { getClinicMapsUrl } from "@/lib/clinicLocation";
 import { getClinicStatus } from "@/lib/doctorSite/clinicStatus";
+import { clinicSiteOptions } from "@/lib/doctorSite/clinicSiteOptions";
 import { clinicPhone, isDefaultDescription, ratingSummary, siteLabels, telHref } from "@/lib/doctorSite/doctorFacts";
 import {
   clinicDisplayName, collageDoctors, distinctSpecialties, initialsOf, longestExperience, specialtiesLine,
@@ -41,6 +42,7 @@ const TeamHero = () => {
   const rating = ratingSummary(reviews ?? []);
   const status = getClinicStatus(workingHours, now);
   const labels = siteLabels(settings);
+  const { logoUrl, showDoctors } = clinicSiteOptions(settings);
   const phone = clinicPhone(profile);
   const directions = (profile?.google_maps_url || "").trim() || getClinicMapsUrl(profile);
 
@@ -60,7 +62,10 @@ const TeamHero = () => {
     ...(specialtyCount > 1 ? [{ key: "specialties", value: String(specialtyCount), label: "Specialties" }] : []),
   ];
 
-  const collage = collageDoctors(doctors, 4);
+  // Doctors who opted out of the listing are not shown on the clinic site (they stay bookable).
+  const collage = collageDoctors(doctors.filter((d) => d.directory_listed !== false), 4);
+  // No hero photo and nobody has a portrait: the clinic's logo beats a wall of initials.
+  const showLogoPanel = !heroPhoto && !!logoUrl && !collage.some((d) => (d.photo_url ?? "").trim());
 
   return (
     <section id="top" aria-labelledby="hero-heading" className="ds-grain relative overflow-hidden">
@@ -98,20 +103,22 @@ const TeamHero = () => {
           <motion.div {...rise(0.18)} className="mt-7 flex flex-col gap-3 sm:flex-row">
             <DsButton size="lg" onClick={bookNow}>
               <CalendarCheck2 aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={1.75} />
-              Book appointment
+              {labels.book}
             </DsButton>
-            <DsButton
-              size="lg"
-              variant="secondary"
-              href="#doctors"
-              onClick={(e) => {
-                e.preventDefault();
-                dsScrollTo("doctors");
-              }}
-            >
-              <Users aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={1.75} />
-              Meet our doctors
-            </DsButton>
+            {showDoctors && (
+              <DsButton
+                size="lg"
+                variant="secondary"
+                href="#doctors"
+                onClick={(e) => {
+                  e.preventDefault();
+                  dsScrollTo("doctors");
+                }}
+              >
+                <Users aria-hidden="true" className="h-[18px] w-[18px]" strokeWidth={1.75} />
+                Meet our doctors
+              </DsButton>
+            )}
           </motion.div>
 
           <motion.dl {...rise(0.22)} aria-label="Clinic at a glance" className="ds-glass mt-8 flex max-w-[34rem] flex-wrap overflow-hidden rounded-ds-md">
@@ -160,7 +167,11 @@ const TeamHero = () => {
                   className="h-full w-full object-cover object-top"
                 />
               </div>
-            ) : (
+            ) : showLogoPanel ? (
+              <div className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-ds-lg bg-ds-paper-2 p-10 shadow-ds-2 ring-1 ring-ds-line">
+                <OptimizedImage src={logoUrl} alt={clinicName} width={440} height={550} decoding="async" className="max-h-full max-w-full object-contain" />
+              </div>
+            ) : collage.length === 0 ? null : (
               <ul
                 aria-label="Our doctors"
                 data-testid="team-collage"

@@ -5,6 +5,7 @@ import { useDoctorData } from "@/contexts/DoctorContext";
 import OptimizedImage from "@/components/shared/OptimizedImage";
 import { clinicPhone, doctorName as formatName, telHref, siteLabels } from "@/lib/doctorSite/doctorFacts";
 import { getClinicMapsUrl } from "@/lib/clinicLocation";
+import { clinicSiteOptions } from "@/lib/doctorSite/clinicSiteOptions";
 import { clinicDisplayName, specialtiesLine } from "@/lib/doctorSite/teamClinic";
 import type { Tables } from "@/integrations/supabase/types";
 import DsButton from "./ui/DsButton";
@@ -35,6 +36,7 @@ const Footer = ({ profileOverride }: FooterProps) => {
   const profile = profileOverride ?? doctorData.profile;
   const settings = profileOverride ? null : doctorData.settings;
   const labels = siteLabels(settings);
+  const { logoUrl, showDoctors } = clinicSiteOptions(settings);
   const services = profileOverride ? [] : doctorData.services;
   const gallery = profileOverride ? [] : doctorData.gallery;
 
@@ -59,7 +61,7 @@ const Footer = ({ profileOverride }: FooterProps) => {
   ].filter((item) => Boolean(item.url));
 
   const quickLinks = [
-    { label: "Doctors", target: "doctors", show: team },
+    { label: "Doctors", target: "doctors", show: team && showDoctors },
     { label: team ? "About the clinic" : "About", target: "about", show: settings?.show_about !== false },
     { label: "Gallery", target: "gallery", show: settings?.show_gallery === true },
     { label: "Services", target: "services", show: settings?.show_services !== false },
@@ -149,8 +151,10 @@ const Footer = ({ profileOverride }: FooterProps) => {
 
         <div className="flex flex-col gap-8 pt-10 md:flex-row md:items-end md:justify-between">
           <Link to={base} className="inline-flex items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/10 ring-1 ring-white/20">
-              {!team && profile?.profile_photo_url ? (
+            <span className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-white/20 ${logoUrl ? "bg-white p-1" : "bg-white/10"}`}>
+              {logoUrl ? (
+                <OptimizedImage src={logoUrl} alt={`${name} logo`} width={96} height={96} className="h-full w-full object-contain" loading="lazy" decoding="async" />
+              ) : !team && profile?.profile_photo_url ? (
                 <OptimizedImage src={profile.profile_photo_url} alt="" width={96} height={96} className="h-full w-full object-cover" loading="lazy" decoding="async" />
               ) : (
                 <span aria-hidden="true" className="font-ds-display text-xl">{name.replace(/^Dr\.?\s*/i, "").charAt(0)}</span>

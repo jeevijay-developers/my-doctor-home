@@ -4,6 +4,7 @@ import { CalendarCheck2, Phone, Users } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { useDoctorData } from "@/contexts/DoctorContext";
 import { clinicPhone, telHref, whatsappHref, siteLabels } from "@/lib/doctorSite/doctorFacts";
+import { clinicSiteOptions } from "@/lib/doctorSite/clinicSiteOptions";
 import { clinicDisplayName } from "@/lib/doctorSite/teamClinic";
 import { dsScrollTo } from "./motion/scroll";
 import DsButton from "./ui/DsButton";
@@ -46,6 +47,7 @@ const iconAction =
 const BottomActionBar = () => {
   const { profile, settings, isTeamClinic } = useDoctorData();
   const team = isTeamClinic === true;
+  const { showDoctors } = clinicSiteOptions(settings);
   const regionLabel = team ? `Quick actions for ${clinicDisplayName(profile)}` : "Quick actions";
   const labels = siteLabels(settings);
   const phone = clinicPhone(profile);
@@ -54,7 +56,7 @@ const BottomActionBar = () => {
   const heroVisible = useSectionInView("top", "0px 0px -20% 0px");
   const typing = useTyping();
   // With Doctors, Call and WhatsApp beside it, Book gets a short label so it never truncates on a 360px phone.
-  const compact = team && Boolean(phone) && Boolean(whatsapp);
+  const compact = team && showDoctors && Boolean(phone) && Boolean(whatsapp);
 
   const showPhoneBar = !bookingVisible && !typing;
   const showDock = !bookingVisible && !heroVisible;
@@ -79,7 +81,7 @@ const BottomActionBar = () => {
                 <CalendarCheck2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                 {compact ? "Book" : labels.book}
               </DsButton>
-              {team && (
+              {team && showDoctors && (
                 <button type="button" onClick={() => dsScrollTo("doctors", { focusSelector: "h2" })} className={cn(iconAction, compact && "w-[3.75rem]")}>
                   <Users className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                   Doctors

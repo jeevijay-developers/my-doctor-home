@@ -215,7 +215,7 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
         <CardTitle className="flex items-center gap-2"><User className="h-5 w-5 text-royal" aria-hidden="true" /> {multi ? "My doctor profile" : "Your Details"}</CardTitle>
         {multi && (
           <p className="text-sm text-muted-foreground">
-            Shown on your doctor page and on your prescriptions. Write your bio below: at least 60 characters lets Google list your page.
+            Shown on your clinic website and on your prescriptions. Write your bio below: a few sentences work best.
           </p>
         )}
       </CardHeader>
@@ -285,7 +285,7 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
           value={form.bio}
           onChange={(bio) => setForm((f) => ({ ...f, bio }))}
           disabled={!can("profile.edit")}
-          helpText="Shown on your public doctor page. Plain text only."
+          helpText="Plain text only."
           context={{
             name: form.full_name, specialization: form.specialization, qualifications: form.qualifications,
             experience: form.experience_years, clinicName: form.clinic_name, locality: form.locality, city: form.city,

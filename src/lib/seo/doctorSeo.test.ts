@@ -3,7 +3,6 @@ import {
   DEFAULT_DESCRIPTION,
   buildDoctorJsonLd,
   buildDoctorMeta,
-  buildPractitionerJsonLd,
   doctorDisplayName,
   doctorHubPaths,
   formatDoctorName,
@@ -239,40 +238,34 @@ describe("buildDoctorJsonLd", () => {
 });
 
 describe("multi-doctor SEO", async () => {
-  const { buildPractitionerJsonLd, buildPractitionerMeta } = await import("./doctorSeo");
   const profile = { ...base, display_name: "Anita Sharma", city: "Kota", address: "12 Gandhi Marg" };
   const pA = { id: "p1", slug: "anita", display_name: "Anita Sharma", specialization: "Dentist", qualifications: "BDS, MDS", experience_years: 12, bio: "Dentist with long experience.", photo_url: "https://cdn.example.com/a.jpg", registration_number: "R-1", is_active: true, is_primary: true };
   const pB = { id: "p2", slug: "ravi-kumar", display_name: "ravi kumar", specialization: "Orthodontist", qualifications: "BDS", experience_years: 5, bio: null, photo_url: null, registration_number: null, is_active: true, is_primary: false };
-
-  it("buildPractitionerMeta: title, description, canonical, image", () => {
-    const m = buildPractitionerMeta({ origin, profile, practitioner: pB });
-    expect(m.title).toBe("Dr. Ravi Kumar - Orthodontist in Kota | Doctylia");
-    expect(m.canonical).toBe("https://doctylia.com/dr/dr-a/doctor/ravi-kumar");
-    expect(m.description).toContain("Dr. Ravi Kumar");
-    expect(m.image).toBe("");
-    expect(buildPractitionerMeta({ origin, profile, practitioner: pA }).image).toBe("https://cdn.example.com/a.jpg");
-  });
-
-  it("buildPractitionerJsonLd: Physician with worksFor the clinic and a Clinic > Doctor breadcrumb", () => {
-    const ld: any = buildPractitionerJsonLd({ origin, profile, practitioner: pB });
-    const phys = ld["@graph"][0];
-    expect(phys["@type"]).toBe("Physician");
-    expect(phys["@id"]).toBe("https://doctylia.com/dr/dr-a/doctor/ravi-kumar#physician");
-    // The clinic node is on another page, so worksFor carries its type, name and url, not a bare @id.
-    expect(phys.worksFor).toEqual({ "@type": "MedicalClinic", "@id": "https://doctylia.com/dr/dr-a#clinic", name: "Dr. Anita Sharma", url: "https://doctylia.com/dr/dr-a" });
-    const crumbs = ld["@graph"][1].itemListElement;
-    expect(crumbs.slice(-2).map((c: any) => c.item)).toEqual(["https://doctylia.com/dr/dr-a", "https://doctylia.com/dr/dr-a/doctor/ravi-kumar"]);
-  });
 
   it("multi-doctor clinic main node is a MedicalClinic with embedded Physician members", () => {
     const ld: any = buildDoctorJsonLd({ origin, profile, practitioners: [pA, pB] } as any);
     const main = ld["@graph"][0];
     expect(main["@type"]).toEqual(["MedicalClinic", "MedicalBusiness"]);
     expect(main["@id"]).toBe("https://doctylia.com/dr/dr-a#clinic");
-    // Embedded (not bare @id links) so a crawler of the clinic page sees who works there; same @id as each doctor page.
+    // Embedded (not bare @id links) so a crawler of the clinic page sees who works there. There are no
+    // per-doctor pages: ids are fragments of the clinic page and urls point at its Doctors section.
     expect(main.member).toEqual([
-      { "@type": "Physician", "@id": "https://doctylia.com/dr/dr-a/doctor/anita#physician", name: "Dr. Anita Sharma", url: "https://doctylia.com/dr/dr-a/doctor/anita", medicalSpecialty: "Dentist", image: "https://cdn.example.com/a.jpg" },
-      { "@type": "Physician", "@id": "https://doctylia.com/dr/dr-a/doctor/ravi-kumar#physician", name: "Dr. Ravi Kumar", url: "https://doctylia.com/dr/dr-a/doctor/ravi-kumar", medicalSpecialty: "Orthodontist" },
+      {
+        "@type": "Physician", "@id": "https://doctylia.com/dr/dr-a#physician-anita", name: "Dr. Anita Sharma",
+        url: "https://doctylia.com/dr/dr-a#doctors", worksFor: { "@id": "https://doctylia.com/dr/dr-a#clinic" },
+        description: "Dentist with long experience.", medicalSpecialty: "Dentist", image: "https://cdn.example.com/a.jpg",
+        identifier: { "@type": "PropertyValue", name: "Medical registration number", value: "R-1" },
+        hasCredential: [
+          { "@type": "EducationalOccupationalCredential", name: "BDS" },
+          { "@type": "EducationalOccupationalCredential", name: "MDS" },
+        ],
+      },
+      {
+        "@type": "Physician", "@id": "https://doctylia.com/dr/dr-a#physician-ravi-kumar", name: "Dr. Ravi Kumar",
+        url: "https://doctylia.com/dr/dr-a#doctors", worksFor: { "@id": "https://doctylia.com/dr/dr-a#clinic" },
+        medicalSpecialty: "Orthodontist",
+        hasCredential: [{ "@type": "EducationalOccupationalCredential", name: "BDS" }],
+      },
     ]);
     expect(main.employee).toBeUndefined();
   });
@@ -280,20 +273,5 @@ describe("multi-doctor SEO", async () => {
   it("inactive practitioners do not make a clinic multi-doctor", () => {
     const ld: any = buildDoctorJsonLd({ origin, profile, practitioners: [pA, { ...pB, is_active: false }] } as any);
     expect(ld["@graph"][0]["@type"]).toEqual(["Physician", "MedicalBusiness"]);
-  });
-});
-
-describe("practitioner aggregateRating", () => {
-  const prof = { slug: "dr-a", full_name: "A Sharma", city: "Kota" };
-  const base = { slug: "ravi", display_name: "Ravi Kumar" };
-  const rating = (p: any): any => (buildPractitionerJsonLd({ origin: "https://doctylia.com", profile: prof, practitioner: p }) as any)["@graph"][0].aggregateRating;
-  it("is added only when the doctor has reviews", () => {
-    expect(rating(base)).toBeUndefined();
-    expect(rating({ ...base, review_count: 0, avg_rating: null })).toBeUndefined();
-    expect(rating({ ...base, review_count: 3, avg_rating: null })).toBeUndefined();
-    expect(rating({ ...base, review_count: 3, avg_rating: 4.66 })).toMatchObject({
-      "@type": "AggregateRating", ratingValue: "4.7", reviewCount: "3",
-    });
-    expect(rating({ ...base, review_count: "2", avg_rating: "4" })).toMatchObject({ ratingValue: "4.0", reviewCount: "2" });
   });
 });

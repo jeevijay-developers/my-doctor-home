@@ -94,7 +94,7 @@ beforeEach(() => {
 
 const renderMyWebsite = () => render(<MemoryRouter><MyWebsite /></MemoryRouter>);
 const openServices = async () => {
-  fireEvent.click(screen.getByRole("button", { name: "Services" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Services/ }));
   await screen.findByDisplayValue("General Consultation");
 };
 const offered = () => screen.getByRole("group", { name: /offered by/i });

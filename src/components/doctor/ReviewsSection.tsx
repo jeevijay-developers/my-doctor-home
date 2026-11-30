@@ -101,20 +101,12 @@ const Distribution = ({ rows, total }: { rows: { stars: number; count: number }[
   </ul>
 );
 
-type ReviewsSectionProps = {
-  /** One doctor's own page: only that doctor's reviews, and "Write a review" preselects them. */
-  practitionerId?: string;
-};
-
-const ReviewsSection = ({ practitionerId }: ReviewsSectionProps = {}) => {
+const ReviewsSection = () => {
   const { reviews, profile, practitioners, isMultiDoctor, isTeamClinic } = useDoctorData();
-  const team = isTeamClinic === true && !practitionerId;
+  const team = isTeamClinic === true;
   // Several doctors listed (bookable or not): reviews name their doctor and the form asks which one.
-  const showDoctors = isMultiDoctor || isTeamClinic === true || !!practitionerId;
-  const allReviews = ((reviews ?? []) as Review[]).filter((r) => !practitionerId || r.practitioner_id === practitionerId);
-  const ownerName = practitionerId
-    ? formatDoctorName((practitioners ?? []).find((d) => d.id === practitionerId)?.display_name ?? "")
-    : "";
+  const showDoctors = isMultiDoctor || isTeamClinic === true;
+  const allReviews = (reviews ?? []) as Review[];
   const doctorNames = new Map((showDoctors ? practitioners ?? [] : []).map((d) => [d.id, formatDoctorName(d.display_name)]));
   const [tab, setTab] = useState("all");
   // Tabs: All, each listed doctor who has reviews, and Clinic (reviews with no doctor, or whose doctor is no longer listed).
@@ -140,7 +132,7 @@ const ReviewsSection = ({ practitionerId }: ReviewsSectionProps = {}) => {
   const [name, setName] = useState("");
   const [rating, setRating] = useState(5);
   const [text, setText] = useState("");
-  const [doctorId, setDoctorId] = useState(practitionerId ?? "");
+  const [doctorId, setDoctorId] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const scrollRail = (direction: 1 | -1) =>
@@ -166,7 +158,7 @@ const ReviewsSection = ({ practitionerId }: ReviewsSectionProps = {}) => {
       setName("");
       setRating(5);
       setText("");
-      setDoctorId(practitionerId ?? "");
+      setDoctorId("");
     }
     setSubmitting(false);
   };
@@ -177,7 +169,7 @@ const ReviewsSection = ({ practitionerId }: ReviewsSectionProps = {}) => {
         <SectionHeader
           id="reviews-heading"
           eyebrow="Patient reviews"
-          title={summary ? (ownerName ? `What patients say about ${ownerName}` : "What patients say") : "Be the first to share your experience"}
+          title={summary ? "What patients say" : "Be the first to share your experience"}
           intro={summary ? undefined : "Your feedback helps other patients make a confident choice."}
           aside={
             summary ? (
@@ -251,7 +243,7 @@ const ReviewsSection = ({ practitionerId }: ReviewsSectionProps = {}) => {
               className="-mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-5 pb-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden"
             >
               {list.map((review, index) => (
-                <ReviewCard key={review.id} review={review} index={index} onRead={setReading} doctorName={review.practitioner_id && !practitionerId ? doctorNames.get(review.practitioner_id) : undefined} />
+                <ReviewCard key={review.id} review={review} index={index} onRead={setReading} doctorName={review.practitioner_id ? doctorNames.get(review.practitioner_id) : undefined} />
               ))}
             </div>
             {list.length > 3 && (

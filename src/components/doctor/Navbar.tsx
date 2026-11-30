@@ -7,6 +7,7 @@ import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } fr
 import { useDoctorData } from "@/contexts/DoctorContext";
 import { dsCn as cn } from "./ui/dsCn";
 import { doctorName, siteLabels } from "@/lib/doctorSite/doctorFacts";
+import { clinicSiteOptions } from "@/lib/doctorSite/clinicSiteOptions";
 import { clinicDisplayName, initialsOf } from "@/lib/doctorSite/teamClinic";
 import DsButton from "./ui/DsButton";
 import { useActiveSection } from "./ui/useActiveSection";
@@ -28,6 +29,7 @@ const Navbar = () => {
   // A clinic with several doctors is led by the clinic, not by its owner.
   const team = isTeamClinic === true;
   const labels = siteLabels(settings);
+  const { logoUrl, showDoctors } = clinicSiteOptions(settings);
   const { slug } = useParams<{ slug: string }>();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -48,7 +50,7 @@ const Navbar = () => {
     () =>
       (team
         ? [
-            { label: "Doctors", target: "doctors", show: true },
+            { label: "Doctors", target: "doctors", show: showDoctors },
             { label: "Services", target: "services", show: settings?.show_services !== false },
             { label: "Reviews", target: "reviews", show: settings?.show_reviews !== false },
             { label: "Articles", target: "blog", show: settings?.show_blog !== false },
@@ -60,7 +62,7 @@ const Navbar = () => {
             { label: "Contact", target: settings?.show_clinic_details !== false ? "contact" : "ask", show: true },
           ]
       ).filter((l) => l.show),
-    [settings, team],
+    [settings, team, showDoctors],
   );
   const active = useActiveSection(links.map((l) => l.target));
 
@@ -98,7 +100,10 @@ const Navbar = () => {
             onClick={dsScrollToTop}
             className="flex min-h-11 min-w-0 shrink items-center gap-3 rounded-full pr-2 text-left lg:max-w-[16rem]"
           >
-            {avatar ? (
+            {logoUrl ? (
+              // Fixed box + object-contain: any logo shape fits without shifting the bar.
+              <OptimizedImage src={logoUrl} alt={name ? `${name} logo` : "Clinic logo"} width={96} height={96} decoding="async" className="h-10 w-10 shrink-0 object-contain" />
+            ) : avatar ? (
               <OptimizedImage src={avatar} alt="" width={96} height={96} decoding="async" className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-ds-line" />
             ) : (
               <Monogram name={name} />
