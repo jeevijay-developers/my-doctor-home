@@ -57,7 +57,7 @@ export const TIER_FEATURE_KEYS: Record<"pro" | "premium", string[]> = {
 // Not gated by plan: every doctor on Pro, Premium or the trial has these.
 export const COMMON_FEATURES = {
   website: "Your branded website",
-  booking: "Online appointment booking",
+  booking: "Patients book clinic visits online",
   queue: "Dashboard, live queue & prescriptions",
   patientImport: "Patient list with CSV import",
 } as const;

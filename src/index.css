@@ -201,6 +201,14 @@
     font-size: 1rem;
   }
 
+  /* A field's focus ring sits ~4px outside the box, so a label touching its field was covered by the ring
+     while typing. Give every label a small gap above the control that follows it. It is only a default:
+     any spacing a layout sets itself (space-y-*, mt-*, gap) still wins, and labels in a flex row or on the
+     public doctor site (its own spacing) are left alone. */
+  label:not(.flex > label, .doctor-site label) + :is(input, textarea, select, [role="combobox"], div:has(> input)) {
+    margin-top: 0.5rem;
+  }
+
   input::placeholder,
   textarea::placeholder {
     color: hsl(220 15% 45%);

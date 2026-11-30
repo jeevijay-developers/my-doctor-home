@@ -53,11 +53,11 @@ describe("planFeatures", () => {
     expect(basic).toContain("Patient list with CSV import");
     expect(basic).not.toContain("Basic analytics");
     expect(basic.indexOf("Billing & invoices")).toBeGreaterThan(basic.indexOf("AI blog writer"));
-    expect(basic).not.toContain("Online consultation");
+    expect(basic).not.toContain("Video consultations (patients see you online)");
 
     const premium = getTierFeatures("premium", 100);
     expect(premium).toContain("All features included in Pro plan");
-    expect(premium).toContain("Online consultation");
+    expect(premium).toContain("Video consultations (patients see you online)");
     expect(premium).toContain("Patient medical records & checkup reminders");
     expect(premium).toContain("Staff roles & access");
     // Already covered by "All features included in Pro plan" — not repeated
