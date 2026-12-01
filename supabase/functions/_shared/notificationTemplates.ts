@@ -4,8 +4,8 @@
 // adding a new template later doesn't require touching the render function.
 export type TemplateVars = { patient_name: string; doctor_name: string; checkup_date: string };
 
-export const WHATSAPP_CHECKUP_TEMPLATE =
-  "Hello {{patient_name}}, your regular checkup with Dr. {{doctor_name}} is due on {{checkup_date}}. Please book your appointment.";
+// WhatsApp checkup reminders use the approved Meta template `checkup_reminder`
+// (see whatsappTemplates.ts), not free text.
 
 export const SMS_CHECKUP_TEMPLATE =
   "Hi {{patient_name}}, your regular checkup with Dr. {{doctor_name}} is due on {{checkup_date}}. Please book your appointment.";

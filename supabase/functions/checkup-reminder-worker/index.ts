@@ -21,9 +21,10 @@
 // moved into the future, so a second attempt can never match the WHERE
 // clause again.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { sendWhatsApp, sendSms, beginNotificationRequest, json } from "../_shared/notificationProviders.ts";
-import { WHATSAPP_CHECKUP_TEMPLATE, SMS_CHECKUP_TEMPLATE, IN_APP_CHECKUP_TEMPLATE, renderTemplate } from "../_shared/notificationTemplates.ts";
+import { sendWhatsAppTemplate, sendSms, beginNotificationRequest, json } from "../_shared/notificationProviders.ts";
+import { SMS_CHECKUP_TEMPLATE, IN_APP_CHECKUP_TEMPLATE, renderTemplate } from "../_shared/notificationTemplates.ts";
 import { resolveReminderDoctorName } from "../_shared/checkupDoctor.ts";
+import { buildCheckupReminder, whatsappRecipient, type BuiltTemplate } from "../_shared/whatsappTemplates.ts";
 import { addFrequency, subtractDays, type Frequency } from "../_shared/checkupSchedule.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -38,7 +39,7 @@ type ReminderRow = {
   whatsapp_enabled: boolean; sms_enabled: boolean; in_app_enabled: boolean;
   last_reminder_sent_at: string | null; next_reminder_at: string;
   patients: { name: string; phone: string } | null;
-  profiles: { full_name: string | null } | null;
+  profiles: { full_name: string | null; slug: string | null } | null;
 };
 
 Deno.serve(async (req) => {
@@ -71,7 +72,7 @@ Deno.serve(async (req) => {
 
   let candidatesQuery = admin
     .from("patient_checkup_reminders")
-    .select("id, patient_id, doctor_id, frequency, custom_interval_days, next_checkup_date, reminder_before_days, whatsapp_enabled, sms_enabled, in_app_enabled, last_reminder_sent_at, next_reminder_at, patients(name, phone), profiles:doctor_id(full_name)")
+    .select("id, patient_id, doctor_id, frequency, custom_interval_days, next_checkup_date, reminder_before_days, whatsapp_enabled, sms_enabled, in_app_enabled, last_reminder_sent_at, next_reminder_at, patients(name, phone), profiles:doctor_id(full_name, slug)")
     .eq("status", "active")
     .lte("next_reminder_at", new Date().toISOString());
   if (doctorScope) candidatesQuery = candidatesQuery.eq("doctor_id", doctorScope);
@@ -121,9 +122,11 @@ Deno.serve(async (req) => {
 
     const sentChannels: string[] = [];
 
-    if (raw.whatsapp_enabled && patientPhone) {
+    const waTo = whatsappRecipient(patientPhone);
+    if (raw.whatsapp_enabled && waTo && raw.profiles?.slug) {
       sentChannels.push("whatsapp");
-      await createAndSend(raw, "whatsapp", patientPhone, renderTemplate(WHATSAPP_CHECKUP_TEMPLATE, vars), false);
+      const tpl = buildCheckupReminder(patientName, doctorName, raw.next_checkup_date, raw.profiles.slug);
+      await createAndSend(raw, "whatsapp", waTo, tpl.preview, false, tpl);
     }
     if (raw.sms_enabled && patientPhone) {
       sentChannels.push("sms");
@@ -147,17 +150,21 @@ Deno.serve(async (req) => {
 
 async function createAndSend(
   reminder: ReminderRow, channel: "whatsapp" | "sms", recipient: string, message: string, isTest: boolean,
+  template?: BuiltTemplate,
 ) {
   const { data: log, error: insertErr } = await admin.from("notification_logs").insert({
     patient_id: reminder.patient_id, doctor_id: reminder.doctor_id, reminder_id: reminder.id,
     channel, notification_type: isTest ? "test_reminder" : "checkup_reminder", recipient, message, status: "pending", is_test: isTest,
+    template_name: template?.templateName ?? null,
   }).select("id").single();
   if (insertErr || !log) {
     console.error("checkup-reminder-worker: notification_logs insert failed", { reminderId: reminder.id, channel, code: insertErr?.code, message: insertErr?.message });
     return;
   }
 
-  const result = channel === "whatsapp" ? await sendWhatsApp(recipient, message) : await sendSms(recipient, message);
+  const result = channel === "whatsapp" && template
+    ? await sendWhatsAppTemplate({ to: recipient, ...template })
+    : await sendSms(recipient, message);
   await admin.from("notification_logs").update({
     status: result.status, provider: result.provider, provider_message_id: result.provider_message_id,
     error_message: result.error_message, sent_at: result.status === "failed" ? null : new Date().toISOString(),
