@@ -1,4 +1,4 @@
-// Display rules for the patient's "My appointment" page (src/pages/ManageAppointment.tsx).
+// Display rules for the patient's "My appointment" page (components/doctor/manage/ManageAppointmentDialog.tsx).
 
 const METHOD_LABELS: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", online: "Online" };
 

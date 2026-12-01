@@ -19,6 +19,7 @@ import ContactQueryForm from "@/components/doctor/ContactQueryForm";
 import Footer from "@/components/doctor/Footer";
 import BottomActionBar from "@/components/doctor/BottomActionBar";
 import DoctorThemeProvider from "@/components/doctor/DoctorThemeProvider";
+import ManageAppointmentHost from "@/components/doctor/manage/ManageAppointmentHost";
 import { jsonLdScript } from "@/lib/jsonLd";
 import { DEFAULT_TITLE, buildDoctorJsonLd, buildDoctorMeta, doctorDisplayName } from "@/lib/seo/doctorSeo";
 // Root of the doctor site: scopes the `ds-*` design tokens, smooth scroll and the
@@ -59,7 +60,7 @@ function upsertCanonical(href: string) {
   };
 }
 
-const DoctorPageContent = () => {
+const DoctorPageContent = ({ openManage = false }: { openManage?: boolean }) => {
   const { profile, settings, loading, services, reviews, isMultiDoctor, isTeamClinic, practitioners } = useDoctorData();
   const team = isTeamClinic === true;
   const { hash } = useLocation();
@@ -121,7 +122,8 @@ const DoctorPageContent = () => {
   );
 
   useEffect(() => {
-    if (loading || !profile || !hash) return;
+    // On /manage the hash carries the booking token and phone for the dialog, not a section.
+    if (loading || !profile || !hash || openManage) return;
     let target = hash.slice(1);
     try {
       target = decodeURIComponent(target);
@@ -130,7 +132,7 @@ const DoctorPageContent = () => {
     }
     const frame = window.requestAnimationFrame(() => dsScrollTo(target));
     return () => window.cancelAnimationFrame(frame);
-  }, [hash, loading, profile]);
+  }, [hash, loading, profile, openManage]);
 
   if (loading) {
     return (
@@ -178,6 +180,7 @@ const DoctorPageContent = () => {
 
   return (
     <DoctorSiteShell>
+    <ManageAppointmentHost openOnMount={openManage}>
     <SmoothScroll>
       <a
         href="#main"
@@ -227,13 +230,15 @@ const DoctorPageContent = () => {
       {/* Keeps the footer clear of the fixed mobile action bar. */}
       <div aria-hidden="true" style={{ height: "var(--ds-bottom-bar)" }} />
     </SmoothScroll>
+    </ManageAppointmentHost>
     </DoctorSiteShell>
   );
 };
 
-const DoctorPublicPage = () => (
+// `openManage` is set by the /dr/:slug/manage route: the same site with "My appointment" open.
+const DoctorPublicPage = ({ openManage = false }: { openManage?: boolean }) => (
   <DoctorProvider>
-    <DoctorPageContent />
+    <DoctorPageContent openManage={openManage} />
   </DoctorProvider>
 );
 

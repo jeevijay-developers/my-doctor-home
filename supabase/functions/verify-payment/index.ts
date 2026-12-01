@@ -1,6 +1,6 @@
 // Step 2 of the pay-first patient booking flow — signature verification and
-// appointment creation. Records the commission split (bookkeeping only) in
-// doctor_ledger. (Invoices are created by the DB trigger once the visit is
+// appointment creation. Records the payment in
+// doctor_ledger (no platform commission: the doctor share is the full amount). (Invoices are created by the DB trigger once the visit is
 // completed and paid.)
 //
 // Test payments only: a real HMAC check against the mock secret, then the real
@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
   const { data: payment, error: payErr } = await admin
     .from("payments")
-    .select("id, doctor_id, service_id, amount, commission_percent, commission_amount, doctor_share, status, razorpay_order_id, razorpay_signature, appointment_id, pending_booking, is_mock")
+    .select("id, doctor_id, service_id, amount, status, razorpay_order_id, razorpay_signature, appointment_id, pending_booking, is_mock")
     .eq("id", payment_id)
     .eq("razorpay_order_id", razorpay_order_id)
     .maybeSingle();
@@ -78,9 +78,9 @@ Deno.serve(async (req) => {
         id: payment.id,
         razorpay_payment_id,
         amount: payment.amount,
-        commission_percent: payment.commission_percent,
-        commission_amount: payment.commission_amount,
-        doctor_share: payment.doctor_share,
+        commission_percent: 0,
+        commission_amount: 0,
+        doctor_share: payment.amount,
       },
     });
   }
@@ -121,12 +121,10 @@ Deno.serve(async (req) => {
   const TOKEN_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   const tkn = "T" + Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => TOKEN_ALPHABET[b % TOKEN_ALPHABET.length]).join("");
   const gross = Number(payment.amount ?? booking.amount ?? 0);
-  const commissionPercent = Number(payment.commission_percent ?? 0);
-  const commissionAmount = Number(payment.commission_amount ?? 0);
-  const doctorShare =
-    payment.doctor_share != null && Number(payment.doctor_share) > 0
-      ? Number(payment.doctor_share)
-      : Math.max(0, +(gross - commissionAmount).toFixed(2));
+  // Doctylia takes no commission, whatever an older pending order may have recorded.
+  const commissionPercent = 0;
+  const commissionAmount = 0;
+  const doctorShare = gross;
 
   const { data: appt, error: apptErr } = await admin
     .from("appointments")
@@ -209,7 +207,7 @@ Deno.serve(async (req) => {
     })
     .eq("id", payment.id);
 
-  // Insert doctor_ledger row with the commission split recorded on the payment (bookkeeping only)
+  // Insert doctor_ledger row (commission is always 0)
   const month = new Date().toISOString().slice(0, 7);
   const { error: ledgerErr } = await admin.from("doctor_ledger").insert({
     doctor_id: booking.doctor_id,
