@@ -21,7 +21,7 @@ import { toast } from "sonner";
 import { format, isSameDay, parseISO } from "date-fns";
 import { isValidIndianPhone, normalizeIndianPhone, phoneErrorMessage } from "@/lib/phone";
 import LiveQueue from "./LiveQueue";
-import { clinicToday, isUnpaid, queueErrorMessage } from "@/lib/queue";
+import { clinicToday, isUnpaid, nextBookableTime, queueErrorMessage } from "@/lib/queue";
 import { PaymentCollectDialog, PaymentCollectFields } from "./PaymentCollect";
 import PatientVitalsFields from "./PatientVitalsFields";
 import { methodNeedsReference, paymentDbErrorMessage, paymentMethodLabel, paymentReferenceError, paymentReferenceToStore } from "@/lib/paymentDetails";
@@ -134,7 +134,8 @@ const AppointmentsPage = () => {
   const blankNewAppt = () => ({
     patient_name: "", patient_phone: "", service_name: "", appointment_type: "clinic",
     patient_age: "", patient_gender: "", patient_weight: "",
-    date: clinicToday(), time_slot: "",
+    // Starts on the next minute that can still be booked; staff can type any other time.
+    date: clinicToday(), time_slot: nextBookableTime(),
     amount: defaultAppointmentAmount(profile?.consultation_fee),
     status: "pending",
   });
@@ -146,13 +147,17 @@ const AppointmentsPage = () => {
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
+  // The time the form suggested itself; anything else was typed by staff and is left alone.
+  const autoTimeRef = useRef("");
   // ?tab=queue (e.g. from the dashboard) opens straight on the live queue.
   const [view, setView] = useState<"list" | "queue">(() => (searchParams.get("tab") === "queue" ? "queue" : "list"));
   const [newPractitionerId, setNewPractitionerId] = useState<string | null>(null);
   const handleNewOpenChange = (open: boolean) => {
     setShowNew(open);
     if (open) {
-      setNewAppt(blankNewAppt()); setCountersPaid(true); setPayMethod("cash"); setPayRef(""); setSubmitAttempted(false);
+      const blank = blankNewAppt();
+      autoTimeRef.current = blank.time_slot;
+      setNewAppt(blank); setCountersPaid(true); setPayMethod("cash"); setPayRef(""); setSubmitAttempted(false);
       // Default to the doctor being filtered on, else the logged-in doctor; otherwise the
       // front desk must choose.
       setNewPractitionerId(isBookableId(practitionerFilter) ? practitionerFilter : isBookableId(myPractitionerId) ? myPractitionerId : null);
@@ -482,13 +487,21 @@ const AppointmentsPage = () => {
       if (refProblem) { toast.error(refProblem); return; }
     }
     if (!newAppt.time_slot) { toast.error("Please select a time slot"); return; }
-    // The clinic runs on Indian time whatever the browser's zone is.
-    const apptTs = new Date(`${newAppt.date}T${newAppt.time_slot}:00+05:30`);
-    if (apptTs.getTime() < Date.now()) { toast.error("Cannot book an appointment for a past date or time slot."); return; }
-    if (slotPlan.mode === "closed") { toast.error("Doctor is closed on this day."); return; }
-    if (slotPlan.mode === "hours" && !withinWorkingWindows(newAppt.time_slot, slotPlan.windows)) {
-      toast.error(`Doctor's working hours are ${formatWorkingWindows(slotPlan.windows)}.`);
-      return;
+    // Staff may book at any time of day: working hours and closed days are not enforced here,
+    // only that the moment is not already past. The clinic runs on Indian time whatever the
+    // browser's zone is.
+    let slotTime = newAppt.time_slot;
+    if (new Date(`${newAppt.date}T${slotTime}:00+05:30`).getTime() < Date.now()) {
+      // The pre-filled "now" goes stale while the form is being filled in; move it forward
+      // instead of failing. A time the staff member chose themselves is never changed.
+      if (newAppt.date === clinicToday() && slotTime === autoTimeRef.current) {
+        slotTime = nextBookableTime();
+        setNewAppt((prev) => ({ ...prev, time_slot: slotTime }));
+        autoTimeRef.current = slotTime;
+      } else {
+        toast.error("Cannot book an appointment for a past date or time slot.");
+        return;
+      }
     }
     const normalizedPhone = normalizeIndianPhone(newAppt.patient_phone);
 
@@ -500,7 +513,7 @@ const AppointmentsPage = () => {
     try {
       let slotCheck = supabase
         .from("appointments").select("*", { count: "exact", head: true })
-        .eq("doctor_id", profile.id).eq("date", newAppt.date).eq("time_slot", newAppt.time_slot)
+        .eq("doctor_id", profile.id).eq("date", newAppt.date).eq("time_slot", slotTime)
         .eq("appointment_type", "clinic")
         .neq("status", "cancelled");
       // Slots are per doctor in a multi-doctor clinic.
@@ -508,14 +521,14 @@ const AppointmentsPage = () => {
       const { count: taken, error: takenError } = await slotCheck;
       if (takenError) { toast.error("Could not check that slot. Please try again."); return; }
       if ((taken ?? 0) >= 1) {
-        setSlotConflict({ time: newAppt.time_slot });
+        setSlotConflict({ time: slotTime });
         return;
       }
 
       const token = generateBookingToken();
-      const { status, time_slot, patient_age, patient_gender, patient_weight, ...rest } = newAppt;
+      const { status, time_slot: _typedSlot, patient_age, patient_gender, patient_weight, ...rest } = newAppt;
       const { error } = await supabase.from("appointments").insert({
-        doctor_id: profile.id, ...practitionerPatch, ...rest, time_slot, service_name: rest.service_name.trim(),
+        doctor_id: profile.id, ...practitionerPatch, ...rest, time_slot: slotTime, service_name: rest.service_name.trim(),
         patient_name: rest.patient_name.trim(),
         appointment_type: "clinic",
         patient_phone: normalizedPhone,
@@ -534,7 +547,7 @@ const AppointmentsPage = () => {
         } else if (error.message.includes("MONTHLY_APPOINTMENT_CAP_REACHED")) {
           toast.error("You've reached your plan's monthly appointment limit. Upgrade to Premium for unlimited appointments.");
         } else if (error.message.includes("SLOT_FULL")) {
-          setSlotConflict({ time: newAppt.time_slot });
+          setSlotConflict({ time: slotTime });
         } else if (error.message.includes("SLOT_IN_PAST")) {
           toast.error("Cannot book an appointment for a past date or time slot.");
         } else if (practitionerErrorMessage(error.message)) {
@@ -549,7 +562,9 @@ const AppointmentsPage = () => {
       // Patients straight away) and counts the visit once, when the appointment completes.
       setShowNew(false);
       setSlotConflict(null);
-      setNewAppt(blankNewAppt());
+      const blank = blankNewAppt();
+      autoTimeRef.current = blank.time_slot;
+      setNewAppt(blank);
       load();
       toast.success("Appointment added");
     } finally {
@@ -613,15 +628,26 @@ const AppointmentsPage = () => {
   const { isFull } = useSlotAvailability(slotDoctorId, newAppt.date, "clinic", isMulti ? newPractitionerId : null);
   const chosenSlotTaken = !!newAppt.time_slot && isFull(newAppt.time_slot);
 
-  // A time chosen for one doctor/day doesn't carry over when the doctor or date changes the
-  // working hours underneath it, so clear it and make the staff member re-pick.
+  // Any time of day can be booked, so a chosen time is never cleared. Only the suggestion
+  // follows the date: today it is the next bookable minute (a time already past is replaced);
+  // on a later day an untouched suggestion becomes the doctor's opening time when known.
   useEffect(() => {
     if (!showNew) return;
-    if (newAppt.time_slot && slotPlan.mode !== "default" && slotPlan.mode !== "loading") {
-      setNewAppt((prev) => (prev.time_slot ? { ...prev, time_slot: "" } : prev));
+    const setAuto = (t: string) => {
+      autoTimeRef.current = t;
+      setNewAppt((prev) => (prev.time_slot === t ? prev : { ...prev, time_slot: t }));
+    };
+    if (newAppt.date === clinicToday()) {
+      const past = !newAppt.time_slot || new Date(`${newAppt.date}T${newAppt.time_slot}:00+05:30`).getTime() < Date.now();
+      if (past) setAuto(nextBookableTime());
+    } else if (newAppt.time_slot && newAppt.time_slot === autoTimeRef.current) {
+      const opening = slotPlan.mode === "hours" ? slotPlan.windows[0]?.[0] : undefined;
+      if (opening) setAuto(opening);
+    } else if (!newAppt.time_slot) {
+      setAuto(slotPlan.mode === "hours" ? slotPlan.windows[0]?.[0] ?? "09:00" : "09:00");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showNew, newAppt.date, newPractitionerId]);
+  }, [showNew, newAppt.date, newPractitionerId, slotPlan.mode]);
 
   return (
     <div
@@ -707,7 +733,8 @@ const AppointmentsPage = () => {
                     id="new-appt-time"
                     type="time"
                     value={newAppt.time_slot}
-                    onChange={(e) => setNewAppt({ ...newAppt, time_slot: e.target.value })}
+                    min={newAppt.date === todayStr ? nextBookableTime() : undefined}
+                    onChange={(e) => { autoTimeRef.current = ""; setNewAppt({ ...newAppt, time_slot: e.target.value }); }}
                     aria-label="Time slot"
                     aria-invalid={(submitAttempted && !newAppt.time_slot) || chosenSlotTaken}
                     className="h-10"
@@ -719,13 +746,13 @@ const AppointmentsPage = () => {
                     <p className="text-[11px] text-destructive" data-testid="slot-taken-hint">That time is already booked.</p>
                   )}
                   {slotPlan.mode === "closed" && (
-                    <p className="text-[11px] text-muted-foreground" data-testid="slot-closed-hint">Doctor is closed on this day.</p>
-                  )}
-                  {slotPlan.mode === "no_doctor" && (
-                    <p className="text-[11px] text-muted-foreground">Choose a doctor to see their hours.</p>
+                    <p className="text-[11px] text-muted-foreground" data-testid="slot-closed-hint">Doctor is closed on this day, but you can still book any time.</p>
                   )}
                   {slotPlan.mode === "hours" && slotPlan.windows.length > 0 && (
-                    <p className="text-[11px] text-muted-foreground">Working hours: {formatWorkingWindows(slotPlan.windows)}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Working hours: {formatWorkingWindows(slotPlan.windows)}
+                      {!withinWorkingWindows(newAppt.time_slot, slotPlan.windows) && newAppt.time_slot ? " · this time is outside them, which is fine." : ""}
+                    </p>
                   )}
                 </div>
               </div>
