@@ -7,6 +7,7 @@ import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import {
   buildShareMessage, buildWhatsAppUrl, prescriptionShareUrl, whatsappNumber,
 } from "@/lib/prescriptionShare";
+import { announcePrescriptionSend, sendPrescriptionOnWhatsApp } from "@/lib/prescriptionWhatsApp";
 
 type ShareRow = {
   created_at: string;
@@ -34,8 +35,8 @@ const statusText = (s: ShareRow | null): string | null => {
   return `Shared ${fmt(s.created_at)} · ${seen}`;
 };
 
-// Share is always a deliberate click: it makes a private link and opens WhatsApp to the
-// patient's saved number with the message ready to send. Nothing is sent automatically.
+// Share is always a deliberate click: it makes a private link and sends it to the patient's
+// saved number as the approved WhatsApp template. Nothing is sent without that click.
 const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorName }: Props) => {
   const [latest, setLatest] = useState<ShareRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +54,7 @@ const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorNa
 
   useEffect(() => { loadStatus(); }, [loadStatus]);
 
-  const createLink = async (): Promise<string | null> => {
+  const createToken = async (): Promise<string | null> => {
     const { data, error } = await supabase.rpc("create_prescription_share" as any, { _prescription_id: prescriptionId });
     const token = (data as { token?: string } | null)?.token;
     if (error || !token) {
@@ -61,21 +62,21 @@ const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorNa
       toast.error(practitionerErrorMessage(raw) ?? "Could not create the share link");
       return null;
     }
-    return prescriptionShareUrl(window.location.origin, token);
+    return token;
   };
 
+  // One click makes the private link and sends the approved WhatsApp template from Doctylia's
+  // business number. If the patient did not actually get it (test mode, no number, an error),
+  // the toast offers the prefilled wa.me chat instead.
   const shareOnWhatsApp = async () => {
     if (busy) return;
     setBusy(true);
-    // Open the tab inside the click so the browser doesn't treat it as a popup, then point it
-    // at WhatsApp once the link exists.
-    const tab = window.open("", "_blank");
     try {
-      const link = await createLink();
-      if (!link) { tab?.close(); return; }
-      const url = buildWhatsAppUrl(patientPhone, buildShareMessage({ patientName, doctorName, link }));
-      if (tab) tab.location.href = url;
-      else window.location.href = url;
+      const token = await createToken();
+      if (!token) return;
+      const link = prescriptionShareUrl(window.location.origin, token);
+      const manualUrl = buildWhatsAppUrl(patientPhone, buildShareMessage({ patientName, doctorName, link }));
+      announcePrescriptionSend(await sendPrescriptionOnWhatsApp(prescriptionId, token), manualUrl);
       await loadStatus();
     } finally {
       setBusy(false);
@@ -106,7 +107,7 @@ const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorNa
         )}
       </div>
       {!hasNumber && (
-        <p className="text-[11px] text-warning">No valid phone saved for this patient. WhatsApp will ask you to choose the contact.</p>
+        <p className="text-[11px] text-warning">No valid phone saved for this patient. You will be offered WhatsApp to choose the contact yourself.</p>
       )}
       {text && <p className="text-[11px] text-muted-foreground">{text}</p>}
     </div>

@@ -45,6 +45,12 @@ verify_jwt = false
 [functions.checkup-reminder-worker]
 verify_jwt = false
 
+[functions.whatsapp-notification-worker]
+verify_jwt = false
+
+[functions.whatsapp-webhook]
+verify_jwt = false
+
 [functions.get-notification-mode]
 verify_jwt = false
 

@@ -34,6 +34,7 @@ import { CLICKABLE_ROW_CLASSES, clickableRowProps, stopRowClick } from "@/lib/cl
 import { prescriptionVitalsError } from "@/lib/prescriptionPatient";
 import { parseWeight } from "@/lib/patientIntake";
 import { buildShareMessage, buildWhatsAppUrl, prescriptionShareUrl } from "@/lib/prescriptionShare";
+import { announcePrescriptionSend, sendPrescriptionOnWhatsApp } from "@/lib/prescriptionWhatsApp";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import PractitionerSelect, { ALL_DOCTORS } from "./PractitionerSelect";
 import { Badge } from "@/components/ui/badge";
@@ -716,7 +717,7 @@ const PrescriptionsPage = () => {
     }
   };
 
-  // "WhatsApp Share" — same create_prescription_share RPC + wa.me convention as
+  // "WhatsApp Share": same create_prescription_share RPC + prescription_ready template send as
   // PrescriptionShare.tsx (used inside the full preview), reused here as a single action.
   const shareOnWhatsApp = async (rx: Prescription) => {
     let phone: string | null = null;
@@ -724,19 +725,16 @@ const PrescriptionsPage = () => {
       const { data } = await supabase.from("patients").select("phone").eq("id", rx.patient_id).maybeSingle();
       phone = data?.phone ?? null;
     }
-    const tab = window.open("", "_blank");
     const { data, error } = await supabase.rpc("create_prescription_share" as any, { _prescription_id: rx.id });
     const token = (data as { token?: string } | null)?.token;
     if (error || !token) {
-      tab?.close();
       toast.error(practitionerErrorMessage(error?.message ?? (data as { error?: string } | null)?.error) ?? "Could not create the share link");
       return;
     }
     const link = prescriptionShareUrl(window.location.origin, token);
     const doctorName = slipDoctor(profile, byId(rx.practitioner_id))?.full_name || "";
-    const message = buildShareMessage({ patientName: rx.patient_name, doctorName, link });
-    const url = buildWhatsAppUrl(phone, message);
-    if (tab) tab.location.href = url; else window.location.href = url;
+    const manualUrl = buildWhatsAppUrl(phone, buildShareMessage({ patientName: rx.patient_name, doctorName, link }));
+    announcePrescriptionSend(await sendPrescriptionOnWhatsApp(rx.id, token), manualUrl);
   };
 
   // Keep detail view in sync with latest data
