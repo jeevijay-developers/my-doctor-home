@@ -14,6 +14,7 @@ import { useActiveSection } from "./ui/useActiveSection";
 import { dsScrollTo, dsScrollToTop } from "./motion/scroll";
 import { bookNow, useDoctorTheme } from "./siteActions";
 import { DUR, EASE } from "./motion/tokens";
+import ManageLink from "./manage/ManageLink";
 
 const Monogram = ({ name }: { name: string }) => {
   const initials = initialsOf(name);
@@ -141,9 +142,9 @@ const Navbar = () => {
               );
             })}
             {manageHref && (
-              <Link to={manageHref} className="rounded-full px-3 py-2 text-ds-small font-medium text-ds-ink-2 transition-colors hover:text-ds-ink">
+              <ManageLink to={manageHref} className="rounded-full px-3 py-2 text-ds-small font-medium text-ds-ink-2 transition-colors hover:text-ds-ink">
                 My appointment
-              </Link>
+              </ManageLink>
             )}
           </nav>
 
@@ -169,12 +170,12 @@ const Navbar = () => {
             </button>
 
             {manageHref && (
-              <Link
+              <ManageLink
                 to={manageHref}
                 className="hidden h-11 items-center whitespace-nowrap rounded-full px-3 text-ds-small font-medium text-ds-ink-2 hover:text-ds-ink md:flex lg:hidden"
               >
                 My appointment
-              </Link>
+              </ManageLink>
             )}
 
             <DsButton onClick={bookNow} className="ml-1 hidden md:inline-flex">
@@ -223,13 +224,14 @@ const Navbar = () => {
               </motion.button>
             ))}
             {manageHref && (
-              <Link
+              <ManageLink
                 to={manageHref}
-                onClick={() => setMenuOpen(false)}
+                onNavigate={() => setMenuOpen(false)}
+                delayMs={220}
                 className="flex min-h-14 w-full items-center justify-between rounded-ds-md px-3 font-ds-display text-[1.375rem] font-medium hover:bg-ds-ink/[0.04]"
               >
                 My appointment <span aria-hidden="true" className="text-ds-ink-3">→</span>
-              </Link>
+              </ManageLink>
             )}
           </nav>
           <div className="mt-3 px-5">

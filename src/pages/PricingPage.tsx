@@ -21,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { usePlanPrices } from "@/hooks/usePlanPrices";
-import { usePlatformSettings } from "@/hooks/usePlatformSettings";
 import { DEFAULT_APPOINTMENT_CAP, getPlanComparison, getTierFeatures } from "@/lib/planFeatures";
 import { CUSTOM_PLAN_COPY, CUSTOM_PLAN_FEATURES } from "@/lib/customPlanMarketing";
 
@@ -31,15 +30,14 @@ const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 type Cell = boolean | string;
 const COMPARE = getPlanComparison(DEFAULT_APPOINTMENT_CAP);
 
-const FAQS: { q: string; a: (commission: number | null) => React.ReactNode }[] = [
+const FAQS: { q: string; a: () => React.ReactNode }[] = [
   {
     q: "Do you take any commission on my consultation fees?",
-    a: (c) => (
+    a: () => (
       <>
-        <strong className="text-navy">Only on online payments.</strong> Your subscription is a flat monthly price with
-        no per-booking fee. When a patient pays online through the platform, a service charge
-        {c != null ? ` (currently ${c}% by default)` : ""} is deducted and the rest is your share.
-        Pay-at-clinic bookings carry no platform charge.
+        <strong className="text-navy">No.</strong> Your subscription is a flat monthly price with no per-booking fee,
+        and Doctylia does not deduct any commission or service charge from your consultation fees, whether the patient
+        pays online or at the clinic.
       </>
     ),
   },
@@ -78,11 +76,6 @@ const FAQS: { q: string; a: (commission: number | null) => React.ReactNode }[] =
 
 const PricingPage = () => {
   const { proPrice, premiumPrice } = usePlanPrices();
-  const { settings } = usePlatformSettings();
-  const commission =
-    settings.default_commission_percent != null && !Number.isNaN(Number(settings.default_commission_percent))
-      ? Number(settings.default_commission_percent)
-      : null;
 
   const [annual, setAnnual] = useState(false);
   const [patients, setPatients] = useState(25);
@@ -177,8 +170,7 @@ const PricingPage = () => {
           <div className="mt-4 inline-flex max-w-full items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-royal">
             <Receipt className="h-3.5 w-3.5 shrink-0" />
             <span>
-              Flat monthly price, no commission on pay-at-clinic bookings
-              {commission != null ? `; ${commission}% service charge on online payments` : ""}
+              Flat monthly price, no commission on your consultation fees
             </span>
           </div>
 
@@ -496,7 +488,7 @@ const PricingPage = () => {
                 <AccordionTrigger className="text-left font-heading text-sm font-semibold text-navy hover:no-underline md:text-base">
                   {f.q}
                 </AccordionTrigger>
-                <AccordionContent className="text-sm leading-relaxed text-muted-foreground">{f.a(commission)}</AccordionContent>
+                <AccordionContent className="text-sm leading-relaxed text-muted-foreground">{f.a()}</AccordionContent>
               </AccordionItem>
             ))}
           </Accordion>

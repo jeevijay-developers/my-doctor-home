@@ -2,6 +2,7 @@ import { BadgeCheck, CalendarClock, CreditCard, IndianRupee, MapPin, Timer, Vide
 import type { LucideIcon } from "lucide-react";
 import OptimizedImage from "@/components/shared/OptimizedImage";
 import { doctorName } from "@/lib/doctorSite/doctorFacts";
+import ManageLink from "../manage/ManageLink";
 
 type Props = {
   profile: {
@@ -74,12 +75,12 @@ const BookingAside = ({ profile, service, type, autoConfirm, payOnline }: Props)
         ))}
       </ul>
       {profile?.slug && (
-        <a
-          href={`/dr/${profile.slug}/manage`}
+        <ManageLink
+          to={`/dr/${profile.slug}/manage`}
           className="mt-6 flex min-h-12 items-center justify-between rounded-ds-md border border-ds-line px-4 text-ds-small font-medium text-ds-ink transition-colors hover:border-ds-ink/30 hover:bg-ds-ink/[0.03]"
         >
           Already booked? Open my appointment <span aria-hidden="true">→</span>
-        </a>
+        </ManageLink>
       )}
     </aside>
   );

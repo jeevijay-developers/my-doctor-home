@@ -1,4 +1,4 @@
-// Super Admin payments screen: Overview (collection + platform charge), All Payments,
+// Super Admin payments screen: Overview (collection + doctor share), All Payments,
 // Doctor-wise Earnings and Payout History (read-only records). The only mutating action is the
 // calculate-monthly-earnings rollup (admin-JWT checked server-side too). There is no payment
 // gateway, so nothing here sends money.
@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Users2,
   CreditCard,
-  Percent,
 } from "lucide-react";
 import DoctorGroupCard from "@/components/shared/DoctorGroupCard";
 import { format } from "date-fns";
@@ -127,11 +126,6 @@ const SAPayments = () => {
 
   const activeLedger = ledger.filter((l) => !l.refunded);
 
-  const totalPlatformCommission = activeLedger.reduce(
-    (s, l) => s + Number(l.commission_amount || 0),
-    0,
-  );
-
   const totalDoctorShare = activeLedger.reduce(
     (s, l) => s + Number(l.doctor_share || 0),
     0,
@@ -141,19 +135,13 @@ const SAPayments = () => {
     .filter((p) => p.status === "pending" || p.status === "processing")
     .reduce((s, p) => s + Number(p.total_amount || 0), 0);
 
-  // Overview metrics: Gross collected, Platform commission, doctor share and legacy payouts
+  // Overview metrics: Gross collected, doctor share and legacy payouts
   const overviewCards = [
     {
       label: "Gross Collected",
       value: totalCollected,
       icon: IndianRupee,
       gradient: "from-royal to-teal",
-    },
-    {
-      label: "Platform Commission",
-      value: totalPlatformCommission,
-      icon: Percent,
-      gradient: "from-indigo-600 to-royal",
     },
     {
       label: "Doctor Net Share",
@@ -192,7 +180,6 @@ const SAPayments = () => {
       string,
       {
         gross: number;
-        commission: number;
         doctorShare: number;
         unpaid: number;
         count: number;
@@ -201,13 +188,11 @@ const SAPayments = () => {
     activeLedger.forEach((l) => {
       const row = byDoctor.get(l.doctor_id) || {
         gross: 0,
-        commission: 0,
         doctorShare: 0,
         unpaid: 0,
         count: 0,
       };
       row.gross += Number(l.gross_amount || 0);
-      row.commission += Number(l.commission_amount || 0);
       row.doctorShare += Number(l.doctor_share || 0);
       if (!l.paid) row.unpaid += Number(l.doctor_share || 0);
       row.count += 1;
@@ -323,14 +308,12 @@ const SAPayments = () => {
           <Info className="h-5 w-5 text-royal flex-shrink-0 mt-0.5" />
           <div className="text-sm text-muted-foreground space-y-1">
             <p>
-              <strong>Platform charge:</strong> each online patient payment
-              records the configured Platform Charge % and the doctor's net
-              share. Money is not moved from this screen.
+              <strong>No platform charge:</strong> Doctylia does not deduct any
+              commission from online patient payments; the doctor's share is
+              the full amount. Money is not moved from this screen.
             </p>
             <p className="text-xs text-muted-foreground/80">
-              Configure the default percentage in Feature Flags or set a
-              per-doctor override on any Doctor Detail page. Earlier monthly
-              payout records are kept below for history.
+              Earlier monthly payout records are kept below for history.
             </p>
           </div>
         </CardContent>
@@ -582,10 +565,6 @@ const SAPayments = () => {
             <EmptyState icon={Users2} text="No doctor earnings yet" />
           ) : (
             doctorEarnings.map(([doctorId, e]) => {
-              const effectivePct =
-                e.gross > 0
-                  ? Math.round((e.commission / e.gross) * 10000) / 100
-                  : 0;
               return (
                 <DoctorGroupCard
                   key={doctorId}
@@ -601,15 +580,6 @@ const SAPayments = () => {
                       </span>
                       <span className="font-medium text-foreground">
                         ₹{e.gross.toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">
-                        Platform Charge
-                      </span>
-                      <span className="font-medium text-foreground">
-                        {effectivePct}% · ₹
-                        {e.commission.toLocaleString("en-IN")}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">

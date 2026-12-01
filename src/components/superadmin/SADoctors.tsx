@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { logAdminAction } from "@/lib/adminAudit";
 import { Link } from "react-router-dom";
-import { Ban, ExternalLink, KeyRound, Loader2, MessageSquarePlus, Radio, Trash2 } from "lucide-react";
+import { Ban, ExternalLink, KeyRound, Loader2, MessageSquarePlus, Radio, Stethoscope, Trash2 } from "lucide-react";
 import { differenceInCalendarDays } from "date-fns";
 import BulkDeleteDoctorsDialog from "./BulkDeleteDoctorsDialog";
 import SADoctorVerification from "./SADoctorVerification";
@@ -39,6 +39,8 @@ const JOINED_PRESETS: { value: string; label: string; days?: number }[] = [
   { value: "90", label: "Last 90 days", days: 90 },
   { value: "custom", label: "Custom range…" },
 ];
+
+const digitsOnly = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 
 const byName = (a: any, b: any) =>
   (a.full_name || "").trim().localeCompare((b.full_name || "").trim(), undefined, { sensitivity: "base" });
@@ -77,6 +79,15 @@ function PlanStatusBadge({ row }: { row: any }) {
   return null;
 }
 
+function MultiDoctorBadge({ count }: { count?: number }) {
+  if (!count || count < 2) return null;
+  return (
+    <Badge variant="outline" className="text-[10px] border-royal/30 bg-royal/5 text-royal">
+      <Stethoscope className="h-2.5 w-2.5 mr-1" /> {count} doctors
+    </Badge>
+  );
+}
+
 // Every row has its own checkbox (plus a select-all in the header); as soon as
 // one is ticked a floating bar offers Suspend / Delete for the whole selection.
 const SADoctors = () => {
@@ -104,6 +115,8 @@ const SADoctors = () => {
   const [sendingMessage, setSendingMessage] = useState(false);
   const [pendingPlansMap, setPendingPlansMap] = useState<Record<string, any>>({});
   const [overriddenDoctorIds, setOverriddenDoctorIds] = useState<Set<string>>(new Set());
+  // Active doctors (practitioners) per clinic; a clinic with 2+ is a multi-doctor clinic.
+  const [doctorCounts, setDoctorCounts] = useState<Record<string, number>>({});
 
   const load = () => {
     supabase.from("profiles").select("*").order("created_at", { ascending: false }).then(({ data, error }) => {
@@ -124,6 +137,23 @@ const SADoctors = () => {
       });
   };
 
+  const loadDoctorCounts = async () => {
+    const counts: Record<string, number> = {};
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("practitioners")
+        .select("doctor_id")
+        .eq("is_active", true)
+        .order("id")
+        .range(from, from + PAGE - 1);
+      if (error) return; // badges are a nicety: never block the list
+      (data ?? []).forEach((r: any) => { counts[r.doctor_id] = (counts[r.doctor_id] || 0) + 1; });
+      if (!data || data.length < PAGE) break;
+    }
+    setDoctorCounts(counts);
+  };
+
   const loadPendingPlans = () => {
     supabase
       .from("pending_plans" as any)
@@ -137,7 +167,7 @@ const SADoctors = () => {
       });
   };
 
-  useEffect(() => { load(); loadPendingPlans(); loadOverrides(); }, []);
+  useEffect(() => { load(); loadPendingPlans(); loadOverrides(); loadDoctorCounts(); }, []);
 
   const toggleSelected = (id: string) => {
     setSelectedIds((prev) => {
@@ -202,8 +232,14 @@ const SADoctors = () => {
 
   const filtered = rows
     .filter((r) => {
-      const t = debouncedQ.toLowerCase();
-      if (t && !`${r.full_name} ${r.clinic_name} ${r.city}`.toLowerCase().includes(t)) return false;
+      const t = debouncedQ.trim().toLowerCase();
+      if (t) {
+        const textHit = `${r.full_name} ${r.clinic_name} ${r.city}`.toLowerCase().includes(t);
+        // Phone: compare digits only, so "+91 98765-43210", "98765" and "9876543210" all match.
+        const qDigits = digitsOnly(t);
+        const phoneHit = qDigits.length >= 3 && digitsOnly(r.phone).includes(qDigits);
+        if (!textHit && !phoneHit) return false;
+      }
       if (statusFilter !== "all" && r.plan_status !== statusFilter) return false;
       if (tierFilter !== "all" && (r.plan_tier || "free") !== tierFilter) return false;
       if (joinedFrom || joinedTo) {
@@ -267,7 +303,7 @@ const SADoctors = () => {
     <div className="space-y-4">
       {can("doctors.view") && <SADoctorVerification canManage={can("doctors.edit")} />}
       <div className="flex flex-col md:flex-row md:flex-wrap gap-3">
-        <Input placeholder="Search name, clinic, city…" value={q} onChange={(e) => setQ(e.target.value)} className="md:max-w-sm" />
+        <Input placeholder="Search name, clinic, city, phone…" value={q} onChange={(e) => setQ(e.target.value)} className="md:max-w-sm" />
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="md:w-48"><SelectValue placeholder="All Status" /></SelectTrigger>
           <SelectContent>
@@ -403,12 +439,14 @@ const SADoctors = () => {
                         {r.full_name || "—"}
                       </Link>
                       <div className="text-xs text-muted-foreground">{r.specialization || "—"}</div>
+                      {r.phone && <div className="text-xs text-muted-foreground">{r.phone}</div>}
                     </td>
                     <td className="p-3">{r.clinic_name || "—"}</td>
                     <td className="p-3">{r.city || "—"}</td>
                     <td className="p-3">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <Badge>{r.plan_tier || "free"}</Badge>
+                        <MultiDoctorBadge count={doctorCounts[r.id]} />
                         {overriddenDoctorIds.has(r.id) && (
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -501,6 +539,7 @@ const SADoctors = () => {
                       <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap justify-end">
                         <PlanStatusBadge row={r} />
                         <Badge>{r.plan_tier || "free"}</Badge>
+                        <MultiDoctorBadge count={doctorCounts[r.id]} />
                         {overriddenDoctorIds.has(r.id) && (
                           <Badge variant="outline" className="text-[10px] bg-amber-500/10 border-amber-500/30 text-amber-700">
                             <KeyRound className="h-2.5 w-2.5 mr-1" /> Overrides
@@ -508,7 +547,7 @@ const SADoctors = () => {
                         )}
                       </div>
                     </div>
-                    <div className="text-xs text-muted-foreground mt-0.5">{r.specialization || "—"}</div>
+                    <div className="text-xs text-muted-foreground mt-0.5">{r.specialization || "—"}{r.phone ? ` · ${r.phone}` : ""}</div>
                     <div className="text-xs text-muted-foreground mt-1">
                       {r.clinic_name || "—"}{r.city ? ` · ${r.city}` : ""} · Joined {joinedLabel(r)}
                     </div>

@@ -1,19 +1,16 @@
 // Step 1 of the pay-first patient booking flow.
 // Patient selects doctor/service/slot -> this function validates everything server-side,
-// resolves the authoritative service/consultation price from Postgres, computes
-// the platform commission split in integer paise (bookkeeping only) and creates a
-// TEST order. No payment gateway is connected: the order is a mock (is_mock true) that
+// resolves the authoritative service/consultation price from Postgres and creates a
+// TEST order. Doctylia takes no commission: the doctor's share is the full amount. No payment gateway is connected: the order is a mock (is_mock true) that
 // the client approves through mock-simulate-payment and confirms with verify-payment.
 //
 // Key security rules enforced here:
 // - Amount is NEVER trusted from the frontend — resolved from DB (`services` / `website_settings` / `profiles`)
-// - commission_percent is read from DB — never from client
 // - Works ONLY when PAYMENT_MODE=mock is set explicitly; otherwise 503 PAYMENTS_UNAVAILABLE.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isExplicitMockMode, paymentsUnavailable, mockId, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
 import { clientIp, enforceRateLimit } from "../_shared/rateLimit.ts";
 import {
-  calculateCommissionSplit,
   isAmountMatchingServerPrice,
   resolveAuthoritativePrice,
   type ServiceRecordForPricing,
@@ -76,10 +73,10 @@ Deno.serve(async (req) => {
 
   if (!isValidBooking(booking)) return json(400, { error: "Missing or invalid booking details" });
 
-  // Fetch doctor profile (fee/commission fields)
+  // Fetch doctor profile (fee fields)
   const { data: doctor, error: doctorErr } = await admin
     .from("profiles")
-    .select("id, plan_status, consultation_fee, commission_percent")
+    .select("id, plan_status, consultation_fee")
     .eq("id", booking.doctor_id)
     .maybeSingle();
   if (doctorErr) return json(500, { error: doctorErr.message });
@@ -182,28 +179,9 @@ Deno.serve(async (req) => {
     practitioner_id: pick.id,
   };
 
-  // ---- COMMISSION RESOLUTION & INTEGER PAISE MATH ----
-  const { data: defaultCommSetting } = await admin
-    .from("platform_settings")
-    .select("value")
-    .eq("key", "default_commission_percent")
-    .maybeSingle();
-
-  const split = calculateCommissionSplit(
-    serverPrice,
-    doctor.commission_percent,
-    defaultCommSetting?.value as number | string | null | undefined,
-  );
-
-  const {
-    commissionPercent: pct,
-    grossPaise,
-    commissionPaise,
-    doctorNetPaise,
-    grossAmount,
-    commissionAmount,
-    doctorShare,
-  } = split;
+  // ---- AMOUNT IN INTEGER PAISE (no platform commission) ----
+  const grossPaise = Math.round(serverPrice * 100);
+  const grossAmount = grossPaise / 100;
 
   // ---- TEST ORDER (no gateway) ----
   const orderId = mockId("order");
@@ -214,9 +192,9 @@ Deno.serve(async (req) => {
     service_id: serviceRow?.id ?? null,
     razorpay_order_id: orderId,
     amount: grossAmount,
-    commission_percent: pct,
-    commission_amount: commissionAmount,
-    doctor_share: doctorShare,
+    commission_percent: 0,
+    commission_amount: 0,
+    doctor_share: grossAmount,
     currency: "INR",
     status: "created",
     transfer_status: "pending",
@@ -224,9 +202,9 @@ Deno.serve(async (req) => {
       mock: true,
       order_id: orderId,
       amount: grossPaise,
-      commission_percent: pct,
-      commission_paise: commissionPaise,
-      doctor_net_paise: doctorNetPaise,
+      commission_percent: 0,
+      commission_paise: 0,
+      doctor_net_paise: grossPaise,
     },
     pending_booking: authoritativeBooking,
     is_mock: true,
