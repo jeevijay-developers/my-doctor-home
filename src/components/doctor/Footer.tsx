@@ -10,6 +10,7 @@ import { clinicDisplayName, specialtiesLine } from "@/lib/doctorSite/teamClinic"
 import type { Tables } from "@/integrations/supabase/types";
 import DsButton from "./ui/DsButton";
 import { dsScrollTo, dsScrollToTop } from "./motion/scroll";
+import ManageLink from "./manage/ManageLink";
 
 // `display_name` is an optional override that isn't a column in the generated
 // profiles type; the name falls back to `full_name` when it's absent.
@@ -122,7 +123,7 @@ const Footer = ({ profileOverride }: FooterProps) => {
                 {(settings?.show_blog !== false || isArticleRoute) && (
                   <li><Link to={`${base}/blog`} className={linkClass}>Health articles</Link></li>
                 )}
-                <li><Link to={`${base}/manage`} className={linkClass}>My appointment</Link></li>
+                <li><ManageLink to={`${base}/manage`} className={linkClass}>My appointment</ManageLink></li>
               </ul>
             </nav>
 

@@ -32,6 +32,7 @@ import { radioKeyDown } from "./ui/radioKeyDown";
 import SectionHeader from "./ui/SectionHeader";
 import { DUR, EASE } from "./motion/tokens";
 import DoctorPicker from "./DoctorPicker";
+import ManageLink from "./manage/ManageLink";
 import { practitionerFee } from "@/lib/practitioners/fee";
 import { SELECT_DOCTOR_EVENT } from "./DoctorsSection";
 import { hoursFor } from "@/lib/practitioners/hours";
@@ -1047,13 +1048,14 @@ const BookingWidget = () => {
 
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-ds-line pt-5 text-ds-small">
             {profile?.slug && (
-              <a
+              <ManageLink
                 // The fragment (after #) is never sent to servers or in Referer headers, unlike a query string.
-                href={`/dr/${profile.slug}/manage#token=${encodeURIComponent(token)}&phone=${encodeURIComponent(phone)}`}
+                to={`/dr/${profile.slug}/manage#token=${encodeURIComponent(token)}&phone=${encodeURIComponent(phone)}`}
+                prefill={{ token, phone }}
                 className="inline-flex min-h-11 items-center font-medium text-ds-accent-ink underline-offset-4 hover:underline"
               >
                 View your appointment & live queue →
-              </a>
+              </ManageLink>
             )}
             <button type="button" onClick={reset} className="inline-flex min-h-11 items-center font-medium text-ds-ink-2 underline-offset-4 hover:text-ds-ink hover:underline">
               Book Another

@@ -19,16 +19,6 @@ const LandingHero = () => (
     <div className="pointer-events-none absolute right-[-100px] top-48 h-[380px] w-[380px] rounded-full bg-teal/15 blur-[100px]" />
 
     <div className="relative z-10 mx-auto max-w-[1440px] px-4 md:px-8">
-      {/* Announcement pill */}
-      <div className="mb-6 flex justify-center">
-        <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-full bg-card px-4 py-1.5 text-[13px] font-semibold text-navy shadow-sm">
-          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-secondary text-[12px] text-royal">⚡</span>
-          <span className="text-royal">Doctylia 3.0 Live</span>
-          <span className="text-border">•</span>
-          <span className="font-medium text-muted-foreground">Built for Doctors &amp; Modern Clinic Practices</span>
-        </div>
-      </div>
-
       {/* Headline + copy */}
       <div className="mx-auto max-w-4xl space-y-6 text-center">
         <h1 className="font-heading text-[36px] font-bold leading-[44px] tracking-[-0.025em] text-navy md:text-[56px] md:leading-[64px] md:tracking-[-0.03em]">

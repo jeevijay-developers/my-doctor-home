@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded (2026-12-01, Doctylia no longer takes any commission)
 ---
 
 # Order-Time Commission Split via Razorpay Route (`transfers[]`)

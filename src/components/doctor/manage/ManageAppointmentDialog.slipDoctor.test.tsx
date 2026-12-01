@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
-import ManageAppointment from "./ManageAppointment";
+import { MemoryRouter } from "react-router-dom";
+import ManageAppointmentDialog from "./ManageAppointmentDialog";
 import { createTableMock } from "@/test/tableMock";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
@@ -10,6 +10,8 @@ vi.mock("@/integrations/supabase/client", () => ({
     return mock.current.client;
   },
 }));
+const ctx = vi.hoisted(() => ({ value: {} as any }));
+vi.mock("@/contexts/DoctorContext", () => ({ useDoctorData: () => ctx.value }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/VideoConsultationCard", () => ({ default: () => <div>VIDEO-CARD</div> }));
 // The real slips print `Dr. ${profile.full_name}`; these stand-ins show the same value.
@@ -32,15 +34,18 @@ const appt = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const setup = (practitioners: unknown[], a: Record<string, unknown>) => {
+  ctx.value.practitioners = practitioners;
+  mock.current.rpcs.find_my_appointments = () => ({ mode: "full", appointment: appt(a) });
+};
+
 const open = async () => {
   render(
-    <MemoryRouter initialEntries={["/dr/asha/manage"]}>
-      <Routes><Route path="/dr/:slug/manage" element={<ManageAppointment />} /></Routes>
+    <MemoryRouter>
+      <ManageAppointmentDialog open onOpenChange={() => {}} />
     </MemoryRouter>,
   );
-  await waitFor(() => expect(mock.current.rpc).not.toBeUndefined());
   fireEvent.change(screen.getByLabelText("Token Number"), { target: { value: "tk7m2qx9" } });
-  fireEvent.change(screen.getByLabelText("Phone Number"), { target: { value: "9876500001" } });
   const btn = screen.getByRole("button", { name: /Find My Appointment/ });
   await waitFor(() => expect(btn).toBeEnabled());
   fireEvent.click(btn);
@@ -48,56 +53,47 @@ const open = async () => {
   fireEvent.click(screen.getByRole("button", { name: "View payment receipt" }));
 };
 
-describe("ManageAppointment slip and receipt doctor", () => {
+describe("ManageAppointmentDialog slip and receipt doctor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock.current = createTableMock();
-    const t = mock.current.tables;
-    t.profiles = { data: { id: "d1", full_name: "Asha Rao", clinic_name: "Rao Clinic", slug: "asha" } };
-    t.website_settings = { data: { cancellation_cutoff_hours: 2, booking_advance_days: 7 } };
-    t.working_hours = { data: [] };
+    ctx.value = {
+      profile: { id: "d1", full_name: "Asha Rao", clinic_name: "Rao Clinic", slug: "asha" },
+      settings: {},
+      practitioners: [],
+    };
     mock.current.rpcs.get_upcoming_checkup = () => null;
-    mock.current.rpcs.get_slot_counts = () => [];
   });
 
   it("multi-doctor visit: slip and receipt name the visit's own doctor, clinic stays the clinic's", async () => {
-    mock.current.rpcs.get_public_practitioners = () => [DR_A, DR_B];
-    mock.current.rpcs.get_appointment_by_token = () => [appt({ practitioner_id: "p2", practitioner_name: "Meera Shah" })];
+    setup([DR_A, DR_B], { practitioner_id: "p2", practitioner_name: "Meera Shah" });
     await open();
     expect(screen.getByText("SLIP-DOCTOR Dr. Meera Shah|Rao Clinic")).toBeInTheDocument();
     expect(screen.getByText("RECEIPT-DOCTOR Dr. Meera Shah|Rao Clinic")).toBeInTheDocument();
   });
 
   it("multi-doctor visit with the owner keeps the owner's profile", async () => {
-    mock.current.rpcs.get_public_practitioners = () => [DR_A, DR_B];
-    mock.current.rpcs.get_appointment_by_token = () => [appt({ practitioner_id: "p1", practitioner_name: "Asha Rao" })];
+    setup([DR_A, DR_B], { practitioner_id: "p1", practitioner_name: "Asha Rao" });
     await open();
     expect(screen.getByText("SLIP-DOCTOR Dr. Asha Rao|Rao Clinic")).toBeInTheDocument();
     expect(screen.getByText("RECEIPT-DOCTOR Dr. Asha Rao|Rao Clinic")).toBeInTheDocument();
   });
 
   it("single-doctor clinic is unchanged", async () => {
-    mock.current.rpcs.get_public_practitioners = () => [DR_A];
-    mock.current.rpcs.get_appointment_by_token = () => [appt({ practitioner_id: "p1", practitioner_name: "Asha Rao" })];
+    setup([DR_A], { practitioner_id: "p1", practitioner_name: "Asha Rao" });
     await open();
     expect(screen.getByText("SLIP-DOCTOR Dr. Asha Rao|Rao Clinic")).toBeInTheDocument();
     expect(screen.getByText("RECEIPT-DOCTOR Dr. Asha Rao|Rao Clinic")).toBeInTheDocument();
   });
 
   it("a non-owner main doctor's visit shows their own name, not the owner's profile", async () => {
-    const MAIN_B = { ...DR_B, is_primary: true };
-    const OWNER_A = { ...DR_A, is_primary: false };
-    mock.current.rpcs.get_public_practitioners = () => [OWNER_A, MAIN_B];
-    mock.current.rpcs.get_appointment_by_token = () => [appt({ practitioner_id: "p2", practitioner_name: "Meera Shah" })];
+    setup([{ ...DR_A, is_primary: false }, { ...DR_B, is_primary: true }], { practitioner_id: "p2", practitioner_name: "Meera Shah" });
     await open();
     expect(screen.getByText("SLIP-DOCTOR Dr. Meera Shah|Rao Clinic")).toBeInTheDocument();
   });
 
   it("the owner's visit keeps the clinic profile even when the owner is no longer the main doctor", async () => {
-    const MAIN_B = { ...DR_B, is_primary: true };
-    const OWNER_A = { ...DR_A, is_primary: false };
-    mock.current.rpcs.get_public_practitioners = () => [OWNER_A, MAIN_B];
-    mock.current.rpcs.get_appointment_by_token = () => [appt({ practitioner_id: "p1", practitioner_name: "Asha Rao" })];
+    setup([{ ...DR_A, is_primary: false }, { ...DR_B, is_primary: true }], { practitioner_id: "p1", practitioner_name: "Asha Rao" });
     await open();
     expect(screen.getByText("SLIP-DOCTOR Dr. Asha Rao|Rao Clinic")).toBeInTheDocument();
   });

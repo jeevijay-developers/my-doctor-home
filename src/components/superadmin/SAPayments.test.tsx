@@ -76,8 +76,7 @@ describe("SAPayments", () => {
     const card = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
     // 1000 + 500 captured; refunded/failed excluded
     expect(card("Gross Collected")).toBe("₹1,500");
-    // commission 100 + 50 (refunded ledger row 999 excluded)
-    expect(card("Platform Commission")).toBe("₹150");
+    expect(screen.queryByText("Platform Commission")).not.toBeInTheDocument();
     // doctor share: 900 + 450 (refunded ledger row excluded)
     expect(card("Doctor Net Share")).toBe("₹1,350");
     // awaiting payout: pending 2500 + processing 1500

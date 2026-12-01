@@ -21,7 +21,7 @@ vi.mock("./BulkDeleteDoctorsDialog", () => ({
 }));
 
 const rows = [
-  { id: "d1", full_name: "Dr Asha", clinic_name: "Asha Clinic", city: "Pune", plan_tier: "pro", plan_status: "active", created_at: "2026-09-01T00:00:00Z", slug: "asha" },
+  { id: "d1", full_name: "Dr Asha", clinic_name: "Asha Clinic", city: "Pune", plan_tier: "pro", plan_status: "active", created_at: "2026-09-01T00:00:00Z", slug: "asha", phone: "+919876543210" },
   { id: "d2", full_name: "Dr Bala", clinic_name: "Bala Care", city: "Delhi", plan_tier: null, plan_status: "expired", created_at: "2026-09-02T00:00:00Z", slug: null },
 ];
 
@@ -50,6 +50,17 @@ describe("SADoctors", () => {
     mock.current.tables.profiles = { data: rows };
     mock.current.tables.doctor_feature_overrides = { data: [] };
     mock.current.tables.pending_plans = { data: [] };
+    mock.current.tables.practitioners = { data: [{ doctor_id: "d1" }, { doctor_id: "d1" }, { doctor_id: "d2" }] };
+  });
+
+  it("finds a doctor by phone digits and flags clinics with several doctors", async () => {
+    renderPage(true);
+    await screen.findAllByText("Dr Asha");
+    expect((await screen.findAllByText("2 doctors")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("1 doctors")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Search name/), { target: { value: "98765 43210" } });
+    await waitFor(() => expect(screen.queryAllByText("Dr Bala")).toHaveLength(0));
+    expect(screen.getAllByText("Dr Asha").length).toBeGreaterThan(0);
   });
 
   it("lists doctors with tier (free default) and counts active ones for broadcast", async () => {
