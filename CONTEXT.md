@@ -12,7 +12,7 @@ _Avoid_: Product, item, treatment package, offering
 The full authoritative price in INR charged to the patient for a booked **Service** or standard consultation before any platform deductions.
 _Avoid_: Subtotal, base price, patient fee, order total
 
-**Platform Charge (Commission)**:
+**Platform Charge (Commission)** _(discontinued 2026-12-01: now always 0; kept only for earlier payments)_:
 The percentage-based service fee (`commission_percent` / `commission_amount`) retained by Doctylia's primary Razorpay account from an online **Gross Consultation Fee**.
 _Avoid_: Take rate, convenience fee, processing fee, markup
 

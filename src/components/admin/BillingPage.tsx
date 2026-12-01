@@ -250,7 +250,7 @@ const BillingPage = () => {
         net_amount: gross,
         isRefunded: false,
         settlement_status: "pay_at_clinic" as const,
-        settlement_label: "Pay at Clinic (0% fee)",
+        settlement_label: "Pay at Clinic",
       };
     }
 
@@ -457,7 +457,7 @@ const BillingPage = () => {
         settlement_status: split.settlement_status,
         settlement_label:
           paymentStatus === "pay_at_clinic"
-            ? "Pay at Clinic (0% fee)"
+            ? "Pay at Clinic"
             : paymentStatus === "refunded"
             ? "Refunded"
             : paymentStatus === "paid"
@@ -711,7 +711,7 @@ const BillingPage = () => {
               ₹{totalNetCredited.toLocaleString("en-IN")}
             </div>
             <div className="text-[11px] text-muted-foreground mt-0.5">
-              All time, after the platform fee
+              All time, from paid online and counter payments
             </div>
           </CardContent>
         </Card>
@@ -897,7 +897,7 @@ const BillingPage = () => {
                                   </div>
                                 ) : a.payment_status === "pay_at_clinic" ? (
                                   <div className="text-[11px] text-muted-foreground pt-0.5">
-                                    Pay at Clinic (0% fee) · Net Credited ₹{a.net_amount.toLocaleString("en-IN")}
+                                    Pay at Clinic · Net Credited ₹{a.net_amount.toLocaleString("en-IN")}
                                   </div>
                                 ) : null}
                               </div>

@@ -122,12 +122,11 @@ const sections: { id: string; title: string; body: React.ReactNode }[] = [
           Where a Practitioner enables online payment for consultations or clinical services, patient
           payments are processed by our payment partner.{" "}
           <strong>
-            Doctylia deducts the applicable platform service charge percentage (commission) from each online
-            transaction
+            Doctylia does not deduct any commission or service charge from patient payments
           </strong>{" "}
-          as configured for the platform or agreed with the Practitioner; the remaining net amount is the
-          Practitioner's share. Appointments booked as "Pay at Clinic" are collected directly by the
-          Practitioner at the clinic and are not subject to an online platform service charge.
+          for consultations or clinical services; the Practitioner's subscription is the only fee payable to
+          Doctylia. Appointments booked as "Pay at Clinic" are collected directly by the Practitioner at the
+          clinic.
         </p>
         <p>
           If a paid appointment is refunded to the patient, the full patient payment is returned and the
