@@ -91,13 +91,13 @@ describe("AppointmentsPage - amount autofill", () => {
     ]));
   });
 
-  it("leaves the new appointment time slot blank, requiring an explicit pick", async () => {
+  it("pre-fills the new appointment time slot with the next bookable minute", async () => {
     await openNewAppointment();
 
     const dialog = within(screen.getByRole("dialog"));
     const time = dialog.getByLabelText(/time slot/i) as HTMLInputElement;
     expect(time).toHaveAttribute("type", "time");
-    expect(time.value).toBe("");
+    expect(time.value).toMatch(/^\d{2}:\d{2}$/);
   });
 
   it("pre-fills Amount with the doctor's default consultation fee when adding an appointment", async () => {

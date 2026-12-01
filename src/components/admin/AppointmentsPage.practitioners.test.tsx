@@ -169,8 +169,7 @@ describe("AppointmentsPage - per doctor", () => {
       await waitFor(() => expect(h.inserts).toHaveLength(1));
     });
 
-    it("rejects a time outside the doctor's working hours with a clear message", async () => {
-      const { toast } = await import("sonner");
+    it("a time outside the working hours is accepted (staff can book at any time)", async () => {
       h.hours = [row("a", dow, "10:00:00", "12:00:00")];
       const dialog = await openDialog();
       await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toBeInTheDocument());
@@ -178,13 +177,13 @@ describe("AppointmentsPage - per doctor", () => {
       fillRest(dialog);
       await pick(dialog, /gender/i, "Male");
       setTime(dialog, "14:00");
+      await waitFor(() => expect(within(dialog).getByText(/outside them/i)).toBeInTheDocument());
       fireEvent.click(within(dialog).getByRole("button", { name: /add appointment/i }));
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Doctor's working hours are 10:00 AM - 12:00 PM."));
-      expect(h.inserts).toHaveLength(0);
+      await waitFor(() => expect(h.inserts).toHaveLength(1));
+      expect(h.inserts[0]).toMatchObject({ time_slot: "14:00" });
     });
 
-    it("a closed day blocks booking and says why", async () => {
-      const { toast } = await import("sonner");
+    it("a closed day is only a hint: booking still goes through", async () => {
       h.hours = [row("a", (dow + 1) % 7, "10:00:00", "12:00:00"), row("a", dow, null as unknown as string, null as unknown as string, { is_open: false })];
       const dialog = await openDialog();
       expect(await screen.findByTestId("slot-closed-hint")).toBeInTheDocument();
@@ -193,8 +192,15 @@ describe("AppointmentsPage - per doctor", () => {
       await pick(dialog, /gender/i, "Male");
       setTime(dialog, "11:00");
       fireEvent.click(within(dialog).getByRole("button", { name: /add appointment/i }));
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Doctor is closed on this day."));
-      expect(h.inserts).toHaveLength(0);
+      await waitFor(() => expect(h.inserts).toHaveLength(1));
+    });
+
+    it("a new appointment starts with the current time filled in", async () => {
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: /new appointment/i }));
+      const dialog = await screen.findByRole("dialog");
+      const value = (within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value;
+      expect(value).toMatch(/^\d{2}:\d{2}$/);
     });
 
     it("a clinic with no hours at all accepts any time, with no working-hours hint", async () => {
@@ -210,11 +216,10 @@ describe("AppointmentsPage - per doctor", () => {
       await waitFor(() => expect(h.inserts).toHaveLength(1));
     });
 
-    it("multi-doctor: each doctor's own hours; changing doctor clears the chosen time", async () => {
+    it("multi-doctor: each doctor's own hours are shown; changing doctor keeps the chosen time", async () => {
       setPractitioners(true);
       h.hours = [row("a", dow, "09:00:00", "11:00:00"), row("b", dow, "14:00:00", "17:00:00")];
       const dialog = await openDialog();
-      await waitFor(() => expect(within(dialog).getByText(/choose a doctor to see/i)).toBeInTheDocument());
 
       await pick(dialog, /^doctor$/i, /Dr\. Bina Shah/);
       await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toHaveTextContent("2:00 PM - 5:00 PM"));
@@ -222,17 +227,17 @@ describe("AppointmentsPage - per doctor", () => {
       expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toBe("15:00");
 
       await pick(dialog, /^doctor$/i, /Dr\. Asha Rao/);
-      expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toBe("");
+      expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toBe("15:00");
       await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toHaveTextContent("9:00 AM - 11:00 AM"));
     });
 
-    it("changing the date clears a chosen time", async () => {
+    it("changing the date keeps a time the staff member chose", async () => {
       h.hours = Array.from({ length: 7 }, (_, d) => row("a", d, "10:00:00", "12:00:00"));
       const dialog = await openDialog();
       await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toBeInTheDocument());
       setTime(dialog, "10:30");
       fireEvent.change(within(dialog).getByLabelText(/^date$/i), { target: { value: format(addDays(parseISO(tomorrow), 1), "yyyy-MM-dd") } });
-      expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toBe("");
+      expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toBe("10:30");
     });
   });
 

@@ -160,3 +160,13 @@ export function queueErrorMessage(code: string | undefined): string {
 export function clinicToday(now: Date = new Date()): string {
   return now.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
+
+/**
+ * The earliest "HH:MM" (clinic time, IST) that is not already past: the next whole minute.
+ * The database refuses a slot earlier than now, and slots have minute precision, so the
+ * current minute itself would already be rejected.
+ */
+export function nextBookableTime(now: Date = new Date()): string {
+  const next = new Date(Math.floor(now.getTime() / 60000) * 60000 + 60000);
+  return next.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
+}
