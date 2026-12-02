@@ -21,10 +21,14 @@ type Props = {
 
 /** The booking widget's "Doctor" step: one large radio card per bookable doctor. */
 const DoctorPicker = ({ doctors, value, onChange, clinicFee, nextAvailable, now }: Props) => (
-  <div role="radiogroup" aria-label="Doctor" onKeyDown={radioKeyDown} className="grid gap-3 sm:grid-cols-2">
+  // Two columns from `sm`. Every card in a row is the same height (grid stretch, chip pinned to
+  // the bottom), and an odd last card spans the full row so no empty hole is left: 1 doctor =
+  // one wide card, 3 = two + one wide, 5 = two, two + one wide.
+  <div role="radiogroup" aria-label="Doctor" onKeyDown={radioKeyDown} className="grid auto-rows-fr gap-3 sm:grid-cols-2">
     {doctors.map((d, i) => {
       const on = d.id === value;
       const name = formatDoctorName(d.display_name);
+      const spanFull = doctors.length % 2 === 1 && i === doctors.length - 1;
       return (
         <button
           key={d.id}
@@ -34,7 +38,8 @@ const DoctorPicker = ({ doctors, value, onChange, clinicFee, nextAvailable, now 
           tabIndex={on || (!value && i === 0) ? 0 : -1}
           onClick={() => onChange(d.id)}
           className={dsCn(
-            "flex min-h-[5.5rem] items-center gap-4 rounded-ds-md border p-4 text-left transition-[border-color,box-shadow,background-color] duration-ds-1",
+            "flex h-full min-h-[5.5rem] items-start gap-4 rounded-ds-md border p-4 text-left transition-[border-color,box-shadow,background-color] duration-ds-1",
+            spanFull && "sm:col-span-2",
             on
               ? "border-ds-accent bg-ds-accent-soft/60 shadow-[0_0_0_3px_rgb(var(--ds-accent)/0.12)]"
               : "border-ds-line bg-ds-surface hover:border-ds-ink/30",
@@ -47,12 +52,12 @@ const DoctorPicker = ({ doctors, value, onChange, clinicFee, nextAvailable, now 
               <UserRound className="h-6 w-6" strokeWidth={1.75} />
             </span>
           )}
-          <span className="min-w-0 flex-1">
-            <span className="block font-ds-display text-[1.1875rem] font-medium leading-tight text-ds-ink">{name}</span>
+          <span className="flex h-full min-w-0 flex-1 flex-col">
+            <span className="block break-words font-ds-display text-[1.1875rem] font-medium leading-tight text-ds-ink">{name}</span>
             {d.specialization && <span className="mt-0.5 block text-ds-body text-ds-ink-2">{d.specialization}</span>}
             <span className="mt-1 block text-ds-body font-semibold text-ds-ink ds-tabular">₹{practitionerFee(d, clinicFee)}</span>
             {nextAvailable?.[d.id] && (
-              <span className="mt-1.5 block">
+              <span className="mt-auto block pt-2">
                 <NextAvailableChip slot={nextAvailable[d.id]} now={now} />
               </span>
             )}
