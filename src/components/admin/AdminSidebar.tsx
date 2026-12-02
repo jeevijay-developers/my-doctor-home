@@ -1,4 +1,4 @@
-import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, FileText, ClipboardList, MessageSquare, UserCog, LifeBuoy, Mail, Stethoscope } from "lucide-react";
+import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, ClipboardList, UserCog, LifeBuoy, Stethoscope } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,15 +26,14 @@ const mainItems: {
   title: string; url: string; icon: typeof LayoutDashboard; permission: PermissionKey | null; alwaysVisible?: boolean;
   // Shown only when the clinic's plan includes multiple doctors.
   multiDoctor?: boolean;
+  // Staff see the item if they hold any of these (My Website also hosts Reviews, Inquiries and Blog).
+  anyOf?: PermissionKey[];
 }[] = [
   { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard, permission: "dashboard.view" },
-  { title: "My Website", url: "/admin/my-website", icon: Globe, permission: "website.view" },
+  { title: "My Website", url: "/admin/my-website", icon: Globe, permission: "website.view", anyOf: ["website.view", "reviews.view", "inquiries.view", "blog.view"] },
   { title: "Appointments", url: "/admin/appointments", icon: CalendarCheck, permission: "appointments.view" },
   { title: "Patients", url: "/admin/patients", icon: Users, permission: "patients.view" },
   { title: "Prescriptions", url: "/admin/prescriptions", icon: ClipboardList, permission: "prescriptions.view" },
-  { title: "Reviews", url: "/admin/reviews", icon: MessageSquare, permission: "reviews.view" },
-  { title: "Inquiries", url: "/admin/inquiries", icon: Mail, permission: "inquiries.view" },
-  { title: "Blog", url: "/admin/blog", icon: FileText, permission: "blog.view" },
   { title: "Revenue", url: "/admin/billing", icon: CreditCard, permission: "billing.view" },
   { title: "Staff Management", url: "/admin/staff", icon: UserCog, permission: "staff.view" },
   { title: "Doctors", url: "/admin/doctors", icon: Stethoscope, permission: "practitioners.view", multiDoctor: true },
@@ -67,6 +66,7 @@ const AdminSidebar = () => {
     // A clinic that already has 2+ active doctors keeps the page after a plan lapse.
     if (item.multiDoctor && !access?.has_feature && !isMulti) return false;
     if (!isStaff || item.alwaysVisible) return true;
+    if (item.anyOf) return item.anyOf.some((p) => can(p));
     if (item.permission === null) return false;
     return can(item.permission);
   });

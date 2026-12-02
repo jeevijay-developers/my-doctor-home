@@ -46,7 +46,7 @@ export const clearDashboardCache = () => dashboardCache.clear();
 // open the page, which comes from the route's own permission). A tip nobody here can act on is not shown.
 const growthTips: { tip: string; icon: typeof Stethoscope; action: string | null; needs?: PermissionKey }[] = [
   { tip: "Add your services to get more bookings", icon: Stethoscope, action: "/admin/my-website", needs: "website.edit" },
-  { tip: "Write a blog post to boost your SEO ranking", icon: FileText, action: "/admin/blog", needs: "blog.create" },
+  { tip: "Write a blog post to boost your SEO ranking", icon: FileText, action: "/admin/my-website/blog", needs: "blog.create" },
   { tip: "Upload clinic photos to build patient trust", icon: Eye, action: "/admin/my-website", needs: "website.edit" },
   { tip: "Share your website link on WhatsApp groups", icon: Send, action: null },
   { tip: "Add your qualifications to increase credibility", icon: Sparkles, action: "/admin/settings", needs: "profile.edit" },
@@ -233,7 +233,7 @@ const DashboardHome = () => {
       icon: Star, label: "Reviews",
       value: stats.reviewCount > 0 ? stats.avgRating.toFixed(1) : "—",
       sub: stats.reviewCount > 0 ? `${stats.reviewCount} review${stats.reviewCount === 1 ? "" : "s"}` : "No reviews yet",
-      to: "/admin/reviews", tone: "warning",
+      to: "/admin/my-website/reviews", tone: "warning",
     },
   ];
 

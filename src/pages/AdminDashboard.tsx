@@ -11,12 +11,9 @@ const MyWebsite = lazy(() => import("@/components/admin/MyWebsite"));
 const AppointmentsPage = lazy(() => import("@/components/admin/AppointmentsPage"));
 const PatientsPage = lazy(() => import("@/components/admin/PatientsPage"));
 const PatientMedicalRecord = lazy(() => import("@/components/admin/PatientMedicalRecord"));
-const BlogPage = lazy(() => import("@/components/admin/BlogPage"));
 const BillingPage = lazy(() => import("@/components/admin/BillingPage"));
 const SettingsPage = lazy(() => import("@/components/admin/SettingsPage"));
 const PrescriptionsPage = lazy(() => import("@/components/admin/PrescriptionsPage"));
-const ReviewsManagePage = lazy(() => import("@/components/admin/ReviewsManagePage"));
-const InquiriesPage = lazy(() => import("@/components/admin/InquiriesPage"));
 const StaffManagementPage = lazy(() => import("@/components/admin/StaffManagementPage"));
 const DoctorsPage = lazy(() => import("@/components/admin/doctors/DoctorsPage"));
 const SupportPage = lazy(() => import("@/components/admin/SupportPage"));
@@ -39,19 +36,22 @@ const AdminDashboard = () => (
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="dashboard" element={<PermissionGate permission="dashboard.view"><DashboardHome /></PermissionGate>} />
-          <Route path="my-website" element={<PermissionGate permission="website.view"><MyWebsite /></PermissionGate>} />
+          <Route path="my-website" element={<PermissionGate permission={["website.view", "reviews.view", "inquiries.view", "blog.view"]}><MyWebsite /></PermissionGate>} />
+          <Route path="my-website/reviews" element={<PermissionGate permission="reviews.view"><MyWebsite /></PermissionGate>} />
+          <Route path="my-website/inquiries" element={<PermissionGate permission="inquiries.view"><MyWebsite /></PermissionGate>} />
+          <Route path="my-website/blog" element={<PermissionGate permission="blog.view"><MyWebsite /></PermissionGate>} />
           <Route path="appointments" element={<PermissionGate permission="appointments.view"><AppointmentsPage /></PermissionGate>} />
           <Route path="patients" element={<PermissionGate permission="patients.view"><PatientsPage /></PermissionGate>} />
           <Route path="patients/:patientId" element={<PermissionGate permission="patients.view"><PatientMedicalRecord /></PermissionGate>} />
-          <Route path="blog" element={<PermissionGate permission="blog.view"><BlogPage /></PermissionGate>} />
+          <Route path="blog" element={<Navigate to="/admin/my-website/blog" replace />} />
           <Route path="billing" element={<PermissionGate permission="billing.view"><BillingPage /></PermissionGate>} />
           {/* Profile now lives inside Settings as a tab — this old direct URL just
               redirects there so existing bookmarks/links keep working. */}
           <Route path="profile" element={<Navigate to="/admin/settings?tab=profile" replace />} />
           <Route path="settings" element={<PermissionGate permission="profile.view"><SettingsPage /></PermissionGate>} />
           <Route path="prescriptions" element={<PermissionGate permission="prescriptions.view"><PrescriptionsPage /></PermissionGate>} />
-          <Route path="reviews" element={<PermissionGate permission="reviews.view"><ReviewsManagePage /></PermissionGate>} />
-          <Route path="inquiries" element={<PermissionGate permission="inquiries.view"><InquiriesPage /></PermissionGate>} />
+          <Route path="reviews" element={<Navigate to="/admin/my-website/reviews" replace />} />
+          <Route path="inquiries" element={<Navigate to="/admin/my-website/inquiries" replace />} />
           <Route path="staff" element={<PermissionGate permission="staff.view"><StaffManagementPage /></PermissionGate>} />
           <Route path="doctors" element={<PermissionGate permission="practitioners.view"><DoctorsPage /></PermissionGate>} />
           {/* Not permission-gated — same as the sidebar's old Contact Support

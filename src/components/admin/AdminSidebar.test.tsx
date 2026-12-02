@@ -11,8 +11,8 @@ vi.mock("@/hooks/usePractitioners", () => ({ usePractitioners: () => ({ access: 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signOut: m.signOut } } }));
 
 const ALL_LINKS = [
-  "Dashboard", "My Website", "Appointments", "Patients", "Prescriptions", "Reviews",
-  "Inquiries", "Blog", "Revenue", "Staff Management", "Settings",
+  "Dashboard", "My Website", "Appointments", "Patients", "Prescriptions",
+  "Revenue", "Staff Management", "Settings",
 ];
 
 const renderSidebar = () =>
@@ -55,9 +55,19 @@ describe("AdminSidebar", () => {
     renderSidebar();
     expect(screen.getByRole("link", { name: "Patients" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Appointments" })).toBeInTheDocument();
-    for (const l of ["Dashboard", "Revenue", "Staff Management", "Settings", "Blog"]) {
+    for (const l of ["Dashboard", "Revenue", "Staff Management", "Settings"]) {
       expect(screen.queryByRole("link", { name: l })).not.toBeInTheDocument();
     }
+  });
+
+  it("Reviews, Inquiries and Blog are no longer sidebar links; My Website shows for any of its module permissions", () => {
+    m.useProfile.mockReturnValue({ isStaff: false, loading: false, can: () => true });
+    const first = renderSidebar();
+    for (const l of ["Reviews", "Inquiries", "Blog"]) expect(screen.queryByRole("link", { name: l })).not.toBeInTheDocument();
+    first.unmount();
+    m.useProfile.mockReturnValue(staff(["blog.view"]));
+    renderSidebar();
+    expect(screen.getByRole("link", { name: "My Website" })).toBeInTheDocument();
   });
 
   it("Settings follows profile.view for staff", () => {

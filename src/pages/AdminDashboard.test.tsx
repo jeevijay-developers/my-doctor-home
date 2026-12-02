@@ -17,12 +17,9 @@ vi.mock("@/components/admin/MyWebsite", () => stub("my-website"));
 vi.mock("@/components/admin/AppointmentsPage", () => stub("appointments"));
 vi.mock("@/components/admin/PatientsPage", () => stub("patients"));
 vi.mock("@/components/admin/PatientMedicalRecord", () => stub("patient-record"));
-vi.mock("@/components/admin/BlogPage", () => stub("blog"));
 vi.mock("@/components/admin/BillingPage", () => stub("billing"));
 vi.mock("@/components/admin/SettingsPage", () => stub("settings"));
 vi.mock("@/components/admin/PrescriptionsPage", () => stub("prescriptions"));
-vi.mock("@/components/admin/ReviewsManagePage", () => stub("reviews"));
-vi.mock("@/components/admin/InquiriesPage", () => stub("inquiries"));
 vi.mock("@/components/admin/StaffManagementPage", () => stub("staff"));
 vi.mock("@/components/admin/SupportPage", () => stub("support"));
 
@@ -42,12 +39,12 @@ const ROUTES: [string, string, string][] = [
   ["/appointments", "appointments.view", "appointments"],
   ["/patients", "patients.view", "patients"],
   ["/patients/abc", "patients.view", "patient-record"],
-  ["/blog", "blog.view", "blog"],
+  ["/my-website/blog", "blog.view", "my-website"],
   ["/billing", "billing.view", "billing"],
   ["/settings", "profile.view", "settings"],
   ["/prescriptions", "prescriptions.view", "prescriptions"],
-  ["/reviews", "reviews.view", "reviews"],
-  ["/inquiries", "inquiries.view", "inquiries"],
+  ["/my-website/reviews", "reviews.view", "my-website"],
+  ["/my-website/inquiries", "inquiries.view", "my-website"],
   ["/staff", "staff.view", "staff"],
 ];
 

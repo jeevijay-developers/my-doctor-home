@@ -157,10 +157,10 @@ describe("AppointmentsPage - per doctor", () => {
       fireEvent.change(within(dialog).getByLabelText(/service/i), { target: { value: "Clinic Visit" } });
     };
 
-    it("single-doctor clinic with hours: shows the working hours and accepts a time inside them", async () => {
+    it("single-doctor clinic with hours: shows no working-hours text and accepts a time inside them", async () => {
       h.hours = [row("a", dow, "10:00:00", "12:00:00", { start_time_2: "15:00:00", end_time_2: "16:00:00" })];
       const dialog = await openDialog();
-      await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toHaveTextContent("10:00 AM - 12:00 PM and 3:00 PM - 4:00 PM"));
+      expect(within(dialog).queryByText(/working hours/i)).not.toBeInTheDocument();
 
       fillRest(dialog);
       await pick(dialog, /gender/i, "Male");
@@ -172,12 +172,11 @@ describe("AppointmentsPage - per doctor", () => {
     it("a time outside the working hours is accepted (staff can book at any time)", async () => {
       h.hours = [row("a", dow, "10:00:00", "12:00:00")];
       const dialog = await openDialog();
-      await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toBeInTheDocument());
 
       fillRest(dialog);
       await pick(dialog, /gender/i, "Male");
       setTime(dialog, "14:00");
-      await waitFor(() => expect(within(dialog).getByText(/outside them/i)).toBeInTheDocument());
+      expect(within(dialog).queryByText(/outside them/i)).not.toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole("button", { name: /add appointment/i }));
       await waitFor(() => expect(h.inserts).toHaveLength(1));
       expect(h.inserts[0]).toMatchObject({ time_slot: "14:00" });

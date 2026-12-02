@@ -38,7 +38,7 @@ export function useGettingStarted(): GettingStarted {
     { label: "Add your services", done: servicesCount > 0, href: "/admin/my-website" },
     { label: "Set working hours", done: true, href: "/admin/my-website" },
     { label: "Publish your website", done: !!profile?.onboarding_completed, href: "/admin/my-website" },
-    { label: "Write your first blog", done: blogCount > 0, href: "/admin/blog" },
+    { label: "Write your first blog", done: blogCount > 0, href: "/admin/my-website/blog" },
   ];
   const completedSteps = checklist.filter((c) => c.done).length;
 

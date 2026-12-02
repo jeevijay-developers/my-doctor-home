@@ -7,7 +7,8 @@ import { useProfile } from "@/hooks/useProfile";
 import type { PermissionKey } from "@/lib/staffPermissions";
 import { ShieldAlert, Loader2 } from "lucide-react";
 
-const PermissionGate = ({ permission, children }: { permission: PermissionKey | null; children: React.ReactNode }) => {
+// An array means "any of these": the page serves several permissions (e.g. My Website tabs).
+const PermissionGate = ({ permission, children }: { permission: PermissionKey | PermissionKey[] | null; children: React.ReactNode }) => {
   const { isStaff, can, loading } = useProfile();
 
   if (loading) {
@@ -22,7 +23,8 @@ const PermissionGate = ({ permission, children }: { permission: PermissionKey | 
 
   // No permission entry (e.g. Settings) means the page has no checkbox at
   // all in the staff system, so it's doctor-only, full stop.
-  if (permission === null || !can(permission)) {
+  const allowed = permission !== null && (Array.isArray(permission) ? permission.some((p) => can(p)) : can(permission));
+  if (!allowed) {
     return (
       <div className="max-w-md mx-auto text-center py-24">
         <ShieldAlert className="h-10 w-10 text-destructive/60 mx-auto mb-3" />

@@ -1,9 +1,9 @@
-import { useEffect, useState, useCallback, useRef } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState, useCallback, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
-import { Globe, ExternalLink, Copy, Monitor, Smartphone, Tablet, Save, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, RotateCcw, Clock, Pin, EyeOff, Eye, UserCircle, AlertCircle } from "lucide-react";
+import { Globe, ExternalLink, Copy, Monitor, Smartphone, Tablet, Save, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, RotateCcw, Clock, UserCircle, AlertCircle, Loader2, MessageSquare, Mail, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DigitsInput } from "@/components/ui/digits-input";
@@ -17,10 +17,10 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ProfilePage from "@/components/admin/ProfilePage";
 import LockedFeatureCard from "@/components/admin/LockedFeatureCard";
 import { toast } from "@/hooks/use-toast";
-import { Star } from "lucide-react";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
 import { ONLINE_BOOKING_DEFAULT, SUCCESS_RATE_DEFAULT } from "@/lib/doctorSite/doctorFacts";
@@ -44,7 +44,6 @@ type Review = { id: string; patient_name: string; rating: number; review_text: s
 type WebSettings = Record<string, any>;
 const HERO_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
-const drName = (name: string) => `Dr. ${name.replace(/^dr\.?\s+/i, "")}`;
 const idsKey = (ids: string[]) => [...ids].sort().join(",");
 const SERVICE_MAPPING_ERRORS: Record<string, string> = {
   FORBIDDEN: "You don't have permission to change which doctors offer a service.",
@@ -54,7 +53,7 @@ const SERVICE_MAPPING_ERRORS: Record<string, string> = {
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const MyWebsite = () => {
+const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
   const nav = useNavigate();
   const { profile, isStaff, can, refetch: refetchProfile } = useProfile();
   // The number shown on the Call button is the clinic phone from Profile (profiles.phone). It is edited
@@ -68,14 +67,13 @@ const MyWebsite = () => {
   // in a multi-doctor clinic each doctor's hours live on the Doctors page instead.
   // Until the main doctor is known, hours load by clinic as they always did (in a
   // single-doctor clinic those are the same rows), so the grid never shows up empty.
-  const { primary, isMulti, practitioners: allDoctors, active: activeDoctors } = usePractitioners();
+  const { primary, isMulti, active: activeDoctors } = usePractitioners();
   const activeList = activeDoctors ?? [];
   const isMultiRef = useRef(isMulti);
   isMultiRef.current = isMulti;
   // Saved "Offered by" per service id (as loaded / last saved), so only real changes are written.
   const savedOfferedRef = useRef<Record<string, string>>({});
   const mappingsLoadedRef = useRef(false);
-  const [reviewDoctor, setReviewDoctor] = useState("all");
   const primaryId = primary?.id ?? null;
   const primaryIdRef = useRef(primaryId);
   primaryIdRef.current = primaryId;
@@ -88,7 +86,8 @@ const MyWebsite = () => {
   // showed every control as if it were usable regardless of what the doctor
   // actually granted, and only silently failed at the RLS layer on save.
   const canEditWebsite = !isStaff || can("website.edit") || can("website.settings");
-  const canManageReviews = !isStaff || can("reviews.manage");
+  const canViewReviews = !isStaff || can("reviews.view");
+  const canViewBlog = !isStaff || can("blog.view");
   const [settings, setSettings] = useState<WebSettings>({});
   const [aboutOpen, setAboutOpen] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
@@ -513,20 +512,6 @@ const MyWebsite = () => {
     setWorkingHours(updated);
   };
 
-  const toggleReviewVisibility = async (id: string, visible: boolean) => {
-    if (!canManageReviews) return;
-    await supabase.from("reviews").update({ is_visible: visible }).eq("id", id);
-    setReviews(reviews.map((r) => r.id === id ? { ...r, is_visible: visible } : r));
-    toast({ title: visible ? "Review shown" : "Review hidden" });
-  };
-
-  const toggleReviewPin = async (id: string, pinned: boolean) => {
-    if (!canManageReviews) return;
-    await supabase.from("reviews").update({ is_pinned: pinned }).eq("id", id);
-    setReviews(reviews.map((r) => r.id === id ? { ...r, is_pinned: pinned } : r));
-    toast({ title: pinned ? "Review pinned" : "Review unpinned" });
-  };
-
   const previewUrl = profile?.slug ? `/dr/${profile.slug}` : "";
   const previewWidth = previewDevice === "desktop" ? "100%" : previewDevice === "tablet" ? "768px" : "375px";
 
@@ -537,7 +522,7 @@ const MyWebsite = () => {
   };
 
   return (
-    <div className="flex min-w-0 flex-col lg:h-[calc(100vh-3.5rem)]">
+    <div className={`flex min-w-0 flex-col ${heightClass}`}>
       {/* Top Bar */}
       <div className="sticky top-0 z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 sm:px-4 sm:py-3 lg:static">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -1168,83 +1153,38 @@ const MyWebsite = () => {
               </AccordionContent>
             </AccordionItem>
 
-            {/* Reviews */}
+            {/* Reviews and Blog are managed in their own tabs; only whether they show on the site is set here. */}
             <AccordionItem value="reviews" className="border rounded-xl px-4">
               <AccordionTrigger className="text-sm font-semibold text-primary">
                 <div className="flex items-center justify-between w-full pr-2">
                   Reviews ({reviews.length})
-                  <Switch {...teamLabel("Show reviews section")} checked={settings.show_reviews ?? true} onCheckedChange={(v) => updateSetting("show_reviews", v)} onClick={(e) => e.stopPropagation()} />
+                  <Switch aria-label="Show reviews section" checked={settings.show_reviews ?? true} onCheckedChange={(v) => updateSetting("show_reviews", v)} onClick={(e) => e.stopPropagation()} disabled={!canEditWebsite} />
                 </div>
               </AccordionTrigger>
-              <AccordionContent className="space-y-3 pb-4">
-                {isMulti && reviews.length > 0 && (
-                  <div>
-                    <Label htmlFor="review-doctor-filter" className="text-xs">Doctor</Label>
-                    <Select value={reviewDoctor} onValueChange={setReviewDoctor}>
-                      <SelectTrigger id="review-doctor-filter" aria-label="Filter reviews by doctor" className="mt-1 h-9 w-full text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All doctors</SelectItem>
-                        {(allDoctors ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{drName(d.display_name)}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
+              <AccordionContent className="pb-4 space-y-2">
+                <p className="text-xs text-muted-foreground">Switch the reviews section on or off on your website. Pin, hide and read reviews in the Reviews tab.</p>
+                {canViewReviews && (
+                  <button type="button" onClick={() => nav("/admin/my-website/reviews")} className="inline-flex items-center gap-1 text-sm text-royal hover:underline font-medium">
+                    Open Reviews &rarr;
+                  </button>
                 )}
-                {reviews.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No reviews yet. Reviews will appear here once patients submit them.</p>
-                ) : reviews.filter((r) => !isMulti || reviewDoctor === "all" || r.practitioner_id === reviewDoctor).map((r) => (
-                  <div key={r.id} className={`p-3 rounded-lg space-y-2 ${r.is_visible ? "bg-secondary" : "bg-destructive/5 border border-destructive/20"}`}>
-                    <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
-                      <div className="min-w-0 flex-1">
-                        <span className="text-sm font-medium text-primary block break-words">{r.patient_name}</span>
-                        {isMulti && r.practitioner_id && (allDoctors ?? []).find((d) => d.id === r.practitioner_id) && (
-                          <span className="mt-0.5 inline-block rounded-full bg-background px-2 py-0.5 text-[11px] text-muted-foreground">
-                            {drName((allDoctors ?? []).find((d) => d.id === r.practitioner_id)!.display_name)}
-                          </span>
-                        )}
-                        <div className="flex items-center gap-0.5 mt-0.5">
-                          {[...Array(r.rating)].map((_, i) => <Star key={i} size={12} className="text-warning fill-warning" />)}
-                        </div>
-                      </div>
-                      {canManageReviews && (
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <Button size="sm" variant="ghost" className={`h-7 px-2 ${r.is_pinned ? "text-royal" : "text-muted-foreground"}`}
-                          onClick={() => toggleReviewPin(r.id, !r.is_pinned)} title={r.is_pinned ? "Unpin" : "Pin to top"}>
-                          <Pin className="h-3 w-3" />
-                        </Button>
-                        <Button size="sm" variant="ghost" className={`h-7 px-2 ${r.is_visible ? "text-muted-foreground" : "text-destructive"}`}
-                          onClick={() => toggleReviewVisibility(r.id, !r.is_visible)} title={r.is_visible ? "Visible — click to hide" : "Hidden — click to show"}>
-                          {r.is_visible ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                        </Button>
-                      </div>
-                      )}
-                    </div>
-                    {r.review_text && <p className="text-xs text-muted-foreground line-clamp-3 break-words">{r.review_text}</p>}
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
-                      <span>{new Date(r.created_at).toLocaleDateString()}</span>
-                      {r.is_pinned && <span className="text-royal font-medium">📌 Pinned</span>}
-                      {!r.is_visible && <span className="text-destructive font-medium">Hidden</span>}
-                    </div>
-                  </div>
-                ))}
-
               </AccordionContent>
             </AccordionItem>
 
-            {/* Blog */}
             <AccordionItem value="blog" className="border rounded-xl px-4">
               <AccordionTrigger className="text-sm font-semibold text-primary">
                 <div className="flex items-center justify-between w-full pr-2">
                   Blog
-                  <Switch {...teamLabel("Show blog section")} checked={settings.show_blog ?? true} onCheckedChange={(v) => updateSetting("show_blog", v)} onClick={(e) => e.stopPropagation()} />
+                  <Switch aria-label="Show blog section" checked={settings.show_blog ?? true} onCheckedChange={(v) => updateSetting("show_blog", v)} onClick={(e) => e.stopPropagation()} disabled={!canEditWebsite} />
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pb-4 space-y-2">
-                <p className="text-xs text-muted-foreground">Manage your blog posts with AI-powered writing assistance.</p>
-                <button onClick={() => nav("/admin/blog")} className="inline-flex items-center gap-1 text-sm text-royal hover:underline font-medium">
-                  Open Blog Manager &rarr;
-                </button>
+                <p className="text-xs text-muted-foreground">Switch the blog section on or off on your website. Write and manage posts in the Blog tab.</p>
+                {canViewBlog && (
+                  <button type="button" onClick={() => nav("/admin/my-website/blog")} className="inline-flex items-center gap-1 text-sm text-royal hover:underline font-medium">
+                    Open Blog Manager &rarr;
+                  </button>
+                )}
               </AccordionContent>
             </AccordionItem>
 
@@ -1436,6 +1376,68 @@ const GalleryUploader = ({ doctorId, canEdit }: { doctorId?: string; canEdit: bo
         {notes.map((n, i) => <li key={i}>{n}</li>)}
       </ul>
     )}
+    </div>
+  );
+};
+
+const ReviewsManagePage = lazy(() => import("@/components/admin/ReviewsManagePage"));
+const InquiriesPage = lazy(() => import("@/components/admin/InquiriesPage"));
+const BlogPage = lazy(() => import("@/components/admin/BlogPage"));
+
+type SiteTab = "editor" | "reviews" | "inquiries" | "blog";
+const TAB_PATHS: Record<SiteTab, string> = {
+  editor: "/admin/my-website",
+  reviews: "/admin/my-website/reviews",
+  inquiries: "/admin/my-website/inquiries",
+  blog: "/admin/my-website/blog",
+};
+
+const TabFallback = () => (
+  <div className="flex items-center justify-center py-24">
+    <Loader2 className="h-7 w-7 animate-spin text-royal" />
+  </div>
+);
+
+// My Website hosts the editor plus the modules that feed the public site: Reviews, Inquiries and Blog.
+// Each tab is its own route, gated by its own permission in AdminDashboard, so links and bookmarks keep working.
+const MyWebsite = () => {
+  const nav = useNavigate();
+  const { pathname } = useLocation();
+  const { isStaff, can } = useProfile();
+  const allowed: Record<SiteTab, boolean> = {
+    editor: !isStaff || can("website.view"),
+    reviews: !isStaff || can("reviews.view"),
+    inquiries: !isStaff || can("inquiries.view"),
+    blog: !isStaff || can("blog.view"),
+  };
+  const visible = (Object.keys(TAB_PATHS) as SiteTab[]).filter((t) => allowed[t]);
+  const fromPath = (Object.keys(TAB_PATHS) as SiteTab[]).find((t) => t !== "editor" && pathname.replace(/\/$/, "") === TAB_PATHS[t]);
+  // A staff login without website access that lands on the base URL is shown the first tab it may open.
+  const active: SiteTab = fromPath ?? (allowed.editor ? "editor" : visible[0] ?? "editor");
+
+  return (
+    <div className="min-w-0">
+      {visible.length > 1 && (
+        <div className="border-b border-border bg-card px-3 py-2 sm:px-4">
+          <Tabs value={active} onValueChange={(v) => nav(TAB_PATHS[v as SiteTab])}>
+            <TabsList className="h-11 max-w-full overflow-x-auto bg-secondary" aria-label="My Website sections">
+              {allowed.editor && <TabsTrigger value="editor" className="gap-1.5"><Globe className="h-3.5 w-3.5" /> Website Editor</TabsTrigger>}
+              {allowed.reviews && <TabsTrigger value="reviews" className="gap-1.5"><MessageSquare className="h-3.5 w-3.5" /> Reviews</TabsTrigger>}
+              {allowed.inquiries && <TabsTrigger value="inquiries" className="gap-1.5"><Mail className="h-3.5 w-3.5" /> Inquiries</TabsTrigger>}
+              {allowed.blog && <TabsTrigger value="blog" className="gap-1.5"><FileText className="h-3.5 w-3.5" /> Blog</TabsTrigger>}
+            </TabsList>
+          </Tabs>
+        </div>
+      )}
+      {active === "editor" ? (
+        <WebsiteEditor heightClass={visible.length > 1 ? "lg:h-[calc(100vh-3.5rem-4.25rem)]" : "lg:h-[calc(100vh-3.5rem)]"} />
+      ) : (
+        <Suspense fallback={<TabFallback />}>
+          {active === "reviews" && <ReviewsManagePage />}
+          {active === "inquiries" && <InquiriesPage />}
+          {active === "blog" && <BlogPage />}
+        </Suspense>
+      )}
     </div>
   );
 };

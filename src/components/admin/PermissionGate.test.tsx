@@ -41,6 +41,16 @@ describe("PermissionGate", () => {
     expect(screen.getByText("Access Denied")).toBeInTheDocument();
   });
 
+  it("lets staff in when they hold any permission of a list, and blocks when none", () => {
+    useProfileMock.mockReturnValue(state({ isStaff: true, can: (k: string) => k === "blog.view" }));
+    const { unmount } = render(<PermissionGate permission={["website.view", "blog.view"]}>secret</PermissionGate>);
+    expect(screen.getByText("secret")).toBeInTheDocument();
+    unmount();
+    useProfileMock.mockReturnValue(state({ isStaff: true, can: () => false }));
+    render(<PermissionGate permission={["website.view", "blog.view"]}>secret</PermissionGate>);
+    expect(screen.queryByText("secret")).not.toBeInTheDocument();
+  });
+
   it("keeps doctor-only (null permission) pages closed to staff even if can() says yes", () => {
     useProfileMock.mockReturnValue(state({ isStaff: true, can: () => true }));
     render(<PermissionGate permission={null}>secret</PermissionGate>);
