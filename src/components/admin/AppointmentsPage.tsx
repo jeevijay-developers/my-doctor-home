@@ -42,7 +42,6 @@ import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { useSlotAvailability } from "@/hooks/useSlotAvailability";
 import { staffSlotsFor } from "@/lib/practitioners/staffSlots";
 import type { HoursRow } from "@/lib/practitioners/hours";
-import { formatWorkingWindows, withinWorkingWindows } from "@/lib/workingWindows";
 
 // Escapes characters that would otherwise break PostgREST's .or() filter
 // string syntax (commas/parens are filter-list separators, % and _ are
@@ -475,7 +474,7 @@ const AppointmentsPage = () => {
     if (nameProblem) { toast.error(nameProblem); return; }
     if (!newAppt.patient_phone.trim()) { toast.error("Phone number is required"); return; }
     if (!isValidIndianPhone(newAppt.patient_phone)) { toast.error(phoneErrorMessage); return; }
-    if (!newAppt.service_name.trim()) { toast.error("Service is required"); return; }
+    if (!newAppt.service_name.trim()) { toast.error("Diagnosis is required"); return; }
     const vitalsProblem = Object.values(vitalsErrors({ age: newAppt.patient_age, gender: newAppt.patient_gender, weight: newAppt.patient_weight }))[0];
     if (vitalsProblem) { toast.error(vitalsProblem); return; }
     if (newAppt.amount < 0) { toast.error("Amount cannot be negative"); return; }
@@ -716,10 +715,10 @@ const AppointmentsPage = () => {
                 </div>
               )}
               <div className="space-y-1.5">
-                <Label htmlFor="new-appt-service">Service *</Label>
-                <Input id="new-appt-service" maxLength={100} value={newAppt.service_name} onChange={(e) => setNewAppt({ ...newAppt, service_name: e.target.value })} placeholder="e.g. Clinic Visit" aria-invalid={submitAttempted && !newAppt.service_name.trim()} className="h-10" />
+                <Label htmlFor="new-appt-service">Diagnosis / Reason for visit *</Label>
+                <Input id="new-appt-service" maxLength={100} value={newAppt.service_name} onChange={(e) => setNewAppt({ ...newAppt, service_name: e.target.value })} placeholder="e.g. Dengue, fever, follow-up" aria-invalid={submitAttempted && !newAppt.service_name.trim()} className="h-10" />
                 {submitAttempted && !newAppt.service_name.trim() && (
-                  <p className="text-[11px] text-destructive">Service is required</p>
+                  <p className="text-[11px] text-destructive">Diagnosis is required</p>
                 )}
               </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -747,12 +746,6 @@ const AppointmentsPage = () => {
                   )}
                   {slotPlan.mode === "closed" && (
                     <p className="text-[11px] text-muted-foreground" data-testid="slot-closed-hint">Doctor is closed on this day, but you can still book any time.</p>
-                  )}
-                  {slotPlan.mode === "hours" && slotPlan.windows.length > 0 && (
-                    <p className="text-[11px] text-muted-foreground">
-                      Working hours: {formatWorkingWindows(slotPlan.windows)}
-                      {!withinWorkingWindows(newAppt.time_slot, slotPlan.windows) && newAppt.time_slot ? " · this time is outside them, which is fine." : ""}
-                    </p>
                   )}
                 </div>
               </div>
@@ -1185,7 +1178,7 @@ const AppointmentsPage = () => {
                       { label: "Date", value: viewing.date },
                       { label: "Time", value: viewing.time_slot ? viewing.time_slot.slice(0, 5) : "Walk-in" },
                       ...(isMulti && byId(viewing.practitioner_id) ? [{ label: "Doctor", value: byId(viewing.practitioner_id)!.display_name }] : []),
-                      { label: "Service", value: viewing.service_name },
+                      { label: "Diagnosis", value: viewing.service_name },
                       { label: "Type", value: viewing.appointment_type },
                       { label: "Amount", value: `₹${viewing.amount}` },
                       { label: "Payment", value: paymentLabel(viewing) },

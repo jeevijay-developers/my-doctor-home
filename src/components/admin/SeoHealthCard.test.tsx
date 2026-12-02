@@ -45,7 +45,7 @@ describe("SeoHealthCard", () => {
     await waitFor(() => expect(region).toHaveTextContent(/Looking good: 92 out of 100|out of 100/));
     expect(region).toHaveTextContent("Google decides rankings");
     const fix = await screen.findByRole("link", { name: /fix: at least one published health article/i });
-    expect(fix).toHaveAttribute("href", "/admin/blog");
+    expect(fix).toHaveAttribute("href", "/admin/my-website/blog");
     expect(screen.getByRole("img", { name: /score \d+ out of 100/i })).toBeInTheDocument();
   });
 

@@ -46,13 +46,13 @@ const pageTitles: Record<string, string> = {
   "/admin/appointments": "Appointments",
   "/admin/patients": "Patients",
   "/admin/prescriptions": "Prescriptions",
-  "/admin/reviews": "Reviews",
-  "/admin/blog": "Blog",
+  "/admin/my-website/reviews": "My Website",
+  "/admin/my-website/blog": "My Website",
   "/admin/billing": "Revenue",
   "/admin/settings": "Settings",
   "/admin/staff": "Staff Management",
   "/admin/support": "Support",
-  "/admin/inquiries": "Inquiries",
+  "/admin/my-website/inquiries": "My Website",
 };
 
 const AdminLayout = ({ children }: { children: ReactNode }) => {

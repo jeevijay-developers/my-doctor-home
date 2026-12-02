@@ -204,7 +204,7 @@ export function computeSeoHealth(input: SeoHealthInput): SeoHealth {
     id: "reviews", group: "trust", label: `At least ${SEO_MIN_REVIEWS} patient reviews`, weight: 8, ...fromCount(num(counts.reviews), SEO_MIN_REVIEWS),
     detail: num(counts.reviews) === null ? undefined : `${num(counts.reviews)} so far`,
     howToFix: "Ask happy patients to leave a review. Reviews are the strongest trust signal on your page.",
-    route: "/admin/reviews",
+    route: "/admin/my-website/reviews",
   });
 
   // --- What patients look for
@@ -222,7 +222,7 @@ export function computeSeoHealth(input: SeoHealthInput): SeoHealth {
   add({
     id: "articles", group: "content", label: "At least one published health article", weight: 8, ...fromCount(num(counts.publishedPosts), 1),
     howToFix: "Publish one short article answering a question patients often ask. It gives Google something to find you for.",
-    route: "/admin/blog",
+    route: "/admin/my-website/blog",
   });
 
   // --- How you appear on Google

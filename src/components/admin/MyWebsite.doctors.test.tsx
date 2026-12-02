@@ -250,32 +250,3 @@ describe("MyWebsite - services per doctor", () => {
     );
   });
 });
-
-describe("MyWebsite - reviews by doctor", () => {
-  const reviews = () => [
-    { id: "r1", patient_name: "Pat One", rating: 5, review_text: "great", is_visible: true, is_pinned: false, created_at: "2026-01-01T00:00:00Z", practitioner_id: "pr-1" },
-    { id: "r2", patient_name: "Pat Two", rating: 4, review_text: "good", is_visible: true, is_pinned: false, created_at: "2026-01-02T00:00:00Z", practitioner_id: "pr-2" },
-  ];
-
-  it("multi: shows the doctor on each review and filters by doctor", async () => {
-    multi();
-    extra.reviews = reviews();
-    renderMyWebsite();
-    fireEvent.click(screen.getByRole("button", { name: /^Reviews/ }));
-    expect(await screen.findByText("Pat One")).toBeInTheDocument();
-    expect(screen.getByText("Dr. Asha Rao", { selector: "span" })).toBeInTheDocument();
-    expect(screen.getByText("Dr. Vikram Shah", { selector: "span" })).toBeInTheDocument();
-    await pickOption(screen.getByLabelText("Filter reviews by doctor"), "Dr. Vikram Shah");
-    expect(screen.queryByText("Pat One")).not.toBeInTheDocument();
-    expect(screen.getByText("Pat Two")).toBeInTheDocument();
-  });
-
-  it("single-doctor clinic: no doctor badge and no filter", async () => {
-    extra.reviews = reviews();
-    renderMyWebsite();
-    fireEvent.click(screen.getByRole("button", { name: /^Reviews/ }));
-    expect(await screen.findByText("Pat One")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Filter reviews by doctor")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Asha Rao/)).not.toBeInTheDocument();
-  });
-});

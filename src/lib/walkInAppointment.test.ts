@@ -97,7 +97,7 @@ function fillForm(overrides: Fill = {}) {
   const v = { ...defaults, ...overrides };
   fireEvent.change(screen.getByPlaceholderText("Full name"), { target: { value: v.name } });
   fireEvent.change(screen.getByPlaceholderText("10-digit mobile number"), { target: { value: v.phone } });
-  fireEvent.change(screen.getByPlaceholderText("e.g. Clinic Visit"), { target: { value: v.service } });
+  fireEvent.change(screen.getByPlaceholderText("e.g. Dengue, fever, follow-up"), { target: { value: v.service } });
   fireEvent.change(screen.getByPlaceholderText("Years"), { target: { value: v.age } });
   if (v.gender) chooseGender(v.gender);
   if (v.weight) fireEvent.change(screen.getByPlaceholderText("e.g. 62"), { target: { value: v.weight } });
@@ -190,7 +190,7 @@ describe("required fields", () => {
     fillForm({ service: "   " });
     submit();
 
-    expect(await screen.findByText("Service is required")).toBeInTheDocument();
+    expect(await screen.findByText("Diagnosis is required")).toBeInTheDocument();
     await settle();
     expect(insertPayload.current).toBeNull();
   });

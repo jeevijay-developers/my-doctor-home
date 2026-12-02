@@ -104,16 +104,17 @@ export const PERMISSION_PRESETS: Record<"doctor" | "reception", PermissionKey[]>
 // Profile tab, with no Subscription/Account tabs, when isStaff is true).
 export const ROUTE_PERMISSIONS: { prefix: string; permission: PermissionKey }[] = [
   { prefix: "/admin/dashboard", permission: "dashboard.view" },
+  // Nested My Website tabs first: permissionForPath returns the first prefix match.
+  { prefix: "/admin/my-website/reviews", permission: "reviews.view" },
+  { prefix: "/admin/my-website/blog", permission: "blog.view" },
+  { prefix: "/admin/my-website/inquiries", permission: "inquiries.view" },
   { prefix: "/admin/my-website", permission: "website.view" },
   { prefix: "/admin/appointments", permission: "appointments.view" },
   { prefix: "/admin/patients", permission: "patients.view" },
   { prefix: "/admin/prescriptions", permission: "prescriptions.view" },
-  { prefix: "/admin/reviews", permission: "reviews.view" },
-  { prefix: "/admin/blog", permission: "blog.view" },
   { prefix: "/admin/billing", permission: "billing.view" },
   { prefix: "/admin/settings", permission: "profile.view" },
   { prefix: "/admin/staff", permission: "staff.view" },
-  { prefix: "/admin/inquiries", permission: "inquiries.view" },
   { prefix: "/admin/doctors", permission: "practitioners.view" },
 ];
 
