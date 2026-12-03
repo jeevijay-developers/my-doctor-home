@@ -12,53 +12,34 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+// Multiple doctors is part of Premium at no extra cost (2026-12-03): the seat price and the trial
+// extra-seats settings are retired. What is left is the launch switch and the per-clinic maximum.
 type Saved = {
   multi_doctor_enabled: boolean;
-  doctor_seat_price: number | null;
   doctor_seat_max: number;
-  trial_extra_doctor_seats: number;
 };
-type Inputs = { price: string; max: string; trial: string };
+type Inputs = { max: string };
 type Errors = Partial<Record<keyof Inputs, string>>;
 
 const DEFAULTS: Saved = {
   multi_doctor_enabled: false,
-  doctor_seat_price: null,
-  doctor_seat_max: 10,
-  trial_extra_doctor_seats: 1,
+  doctor_seat_max: 15,
 };
 
-const toInputs = (s: Saved): Inputs => ({
-  price: s.doctor_seat_price == null ? "" : String(s.doctor_seat_price),
-  max: String(s.doctor_seat_max),
-  trial: String(s.trial_extra_doctor_seats),
-});
+const toInputs = (s: Saved): Inputs => ({ max: String(s.doctor_seat_max) });
 
 const KEY_LABELS: Record<string, string> = {
   multi_doctor_enabled: "the launch switch",
-  doctor_seat_price: "Price per extra doctor",
-  doctor_seat_max: "Maximum doctors per clinic",
-  trial_extra_doctor_seats: "Extra doctors during trial",
+  doctor_seat_max: "Maximum doctors per Premium clinic",
 };
 
 const numOr = (v: unknown, fallback: number) => (v != null && Number.isFinite(Number(v)) ? Number(v) : fallback);
 
-/** Validates the three number fields. Returns errors, or the parsed values. */
-function validate(i: Inputs): { errors: Errors } | { values: Pick<Saved, "doctor_seat_price" | "doctor_seat_max" | "trial_extra_doctor_seats"> } {
-  const errors: Errors = {};
-  let price: number | null = null;
-  const p = i.price.trim();
-  if (p !== "") {
-    const n = Number(p);
-    if (!Number.isFinite(n) || n <= 0 || n > 100000) errors.price = "Price must be a positive amount (up to 1,00,000), or leave it empty.";
-    else price = Math.round(n * 100) / 100;
-  }
+/** Validates the maximum. Returns errors, or the parsed value. */
+function validate(i: Inputs): { errors: Errors } | { values: Pick<Saved, "doctor_seat_max"> } {
   const max = Number(i.max.trim());
-  if (i.max.trim() === "" || !Number.isInteger(max) || max < 2 || max > 50) errors.max = "Enter a whole number between 2 and 50.";
-  const trial = Number(i.trial.trim());
-  if (i.trial.trim() === "" || !Number.isInteger(trial) || trial < 0 || trial > 5) errors.trial = "Enter a whole number between 0 and 5.";
-  if (errors.price || errors.max || errors.trial) return { errors };
-  return { values: { doctor_seat_price: price, doctor_seat_max: max, trial_extra_doctor_seats: trial } };
+  if (i.max.trim() === "" || !Number.isInteger(max) || max < 2 || max > 50) return { errors: { max: "Enter a whole number between 2 and 50." } };
+  return { values: { doctor_seat_max: max } };
 }
 
 const SAMultiDoctorCard = () => {
@@ -87,9 +68,7 @@ const SAMultiDoctorCard = () => {
     const map = Object.fromEntries(((data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
     const next: Saved = {
       multi_doctor_enabled: map.multi_doctor_enabled === true,
-      doctor_seat_price: map.doctor_seat_price != null && Number(map.doctor_seat_price) > 0 ? Number(map.doctor_seat_price) : null,
       doctor_seat_max: numOr(map.doctor_seat_max, DEFAULTS.doctor_seat_max),
-      trial_extra_doctor_seats: numOr(map.trial_extra_doctor_seats, DEFAULTS.trial_extra_doctor_seats),
     };
     setSaved(next);
     setInputs(toInputs(next));
@@ -178,9 +157,7 @@ const SAMultiDoctorCard = () => {
     }
     setErrors({});
     const changes: Partial<Saved> = {};
-    (["doctor_seat_price", "doctor_seat_max", "trial_extra_doctor_seats"] as const).forEach((k) => {
-      if (v.values[k] !== saved[k]) (changes as Record<string, unknown>)[k] = v.values[k];
-    });
+    if (v.values.doctor_seat_max !== saved.doctor_seat_max) changes.doctor_seat_max = v.values.doctor_seat_max;
     return changes;
   };
 
@@ -194,10 +171,7 @@ const SAMultiDoctorCard = () => {
     if (await writeChanges(changes)) toast({ title: "Settings saved" });
   };
 
-  const dirty =
-    inputs.price.trim() !== (saved.doctor_seat_price == null ? "" : String(saved.doctor_seat_price)) ||
-    inputs.max.trim() !== String(saved.doctor_seat_max) ||
-    inputs.trial.trim() !== String(saved.trial_extra_doctor_seats);
+  const dirty = inputs.max.trim() !== String(saved.doctor_seat_max);
 
   const closeLaunch = () => {
     if (saving) return;
@@ -248,32 +222,15 @@ const SAMultiDoctorCard = () => {
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="space-y-1.5">
-            <label htmlFor="seat-price" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              Price per extra doctor (₹/month)
-            </label>
-            <Input id="seat-price" inputMode="decimal" value={inputs.price} onChange={field("price")} disabled={!canManage} aria-invalid={!!errors.price} />
-            {errors.price ? (
-              <p className="text-xs text-destructive">{errors.price}</p>
-            ) : (
-              <p className="text-xs text-muted-foreground">While empty (unset), owners cannot buy extra doctor seats.</p>
-            )}
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="seat-max" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              Maximum doctors per clinic
-            </label>
-            <Input id="seat-max" inputMode="numeric" value={inputs.max} onChange={field("max")} disabled={!canManage} aria-invalid={!!errors.max} />
-            {errors.max ? <p className="text-xs text-destructive">{errors.max}</p> : <p className="text-xs text-muted-foreground">2 to 50.</p>}
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="seat-trial" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              Extra doctors during trial
-            </label>
-            <Input id="seat-trial" inputMode="numeric" value={inputs.trial} onChange={field("trial")} disabled={!canManage} aria-invalid={!!errors.trial} />
-            {errors.trial ? <p className="text-xs text-destructive">{errors.trial}</p> : <p className="text-xs text-muted-foreground">0 to 5.</p>}
-          </div>
+        <div className="max-w-xs space-y-1.5">
+          <label htmlFor="seat-max" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+            Maximum doctors per Premium clinic
+          </label>
+          <Input id="seat-max" inputMode="numeric" value={inputs.max} onChange={field("max")} disabled={!canManage}
+            aria-invalid={!!errors.max} aria-describedby="seat-max-help" />
+          <p id="seat-max-help" className={`text-xs ${errors.max ? "text-destructive" : "text-muted-foreground"}`}>
+            {errors.max ?? "Included in Premium at no extra cost. Raise it for one clinic from that clinic's page."}
+          </p>
         </div>
 
         {canManage && (
@@ -303,7 +260,7 @@ const SAMultiDoctorCard = () => {
                 <div className="space-y-3 text-sm">
                   <p>
                     Launching enables Multiple doctors for every Premium clinic, including clinics on a Premium trial. They can add
-                    doctors up to the seats they have. This is logged to the Audit Log.
+                    doctors up to the maximum above, at no extra cost. This is logged to the Audit Log.
                   </p>
                   <div className="space-y-1.5">
                     <label htmlFor="launch-confirm" className="text-xs font-medium text-foreground">

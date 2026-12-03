@@ -33,7 +33,7 @@ BEGIN
    WHERE id = d;
   INSERT INTO public.doctor_feature_overrides (doctor_id, feature_key, enabled, reason, granted_by)
   VALUES (d, 'multi_doctor', true, 'test: hardening clinical', d);
-  INSERT INTO public.clinic_doctor_seats (doctor_id, extra_seats, reason) VALUES (d, 2, 'test');
+  INSERT INTO public.clinic_doctor_seats (doctor_id, max_doctors_override, reason) VALUES (d, 3, 'test');
   INSERT INTO public.website_settings (doctor_id) VALUES (d) ON CONFLICT DO NOTHING;
   pa := public.primary_practitioner_id(d);
   INSERT INTO public.practitioners (doctor_id, display_name, slug) VALUES (d, 'Dr B', 'dr-b') RETURNING id INTO pb;

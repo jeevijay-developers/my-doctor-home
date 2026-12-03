@@ -40,7 +40,7 @@ export function getDoctorTierPrice(
 // or the viewing doctor is Premium (whose real cap is legitimately 0/inapplicable)
 // but the Pro card still needs a real number to describe what Pro actually includes.
 // Matches the live platform_settings.basic_appointment_cap default.
-export const DEFAULT_APPOINTMENT_CAP = 100;
+export const DEFAULT_APPOINTMENT_CAP = 300;
 
 export function hasNoActivePlan(planStatus: string): boolean {
   return planStatus === "expired" || planStatus === "cancelled";
@@ -64,12 +64,21 @@ export const COMMON_FEATURES = {
 
 const bullet = (key: string) => FEATURE_BULLETS[key] ?? key;
 
-export function getTierFeatures(tier: "pro" | "premium", cap: number): string[] {
+// Multiple doctors is part of Premium at no extra cost (owner decision 2026-12-03). It is not in
+// TIER_FEATURE_KEYS/FEATURE_BULLETS because a custom plan can never add or remove it. The clinic
+// limit is the platform setting `doctor_seat_max`; copy names it only when a caller has the real number.
+export const multiDoctorBullet = (maxDoctors?: number | null): string =>
+  maxDoctors != null && maxDoctors > 1
+    ? `Add up to ${maxDoctors} doctors at no extra cost`
+    : "Multiple doctors in one clinic, no extra cost";
+
+export function getTierFeatures(tier: "pro" | "premium", cap: number, maxDoctors?: number | null): string[] {
   if (tier === "premium") {
     return [
       `All features included in ${TIER_LABELS.pro} plan`,
       "Unlimited appointments",
       ...TIER_FEATURE_KEYS.premium.map(bullet),
+      multiDoctorBullet(maxDoctors),
     ];
   }
   return [
@@ -85,7 +94,7 @@ export function getTierFeatures(tier: "pro" | "premium", cap: number): string[] 
 export type ComparisonRow = { label: string; pro: boolean | string; premium: boolean | string; custom: boolean | string };
 
 // The /pricing comparison table, built from the same facts as the cards above.
-export function getPlanComparison(cap: number): { group: string; rows: ComparisonRow[] }[] {
+export function getPlanComparison(cap: number, maxDoctors?: number | null): { group: string; rows: ComparisonRow[] }[] {
   const both = (label: string): ComparisonRow => ({ label, pro: true, premium: true, custom: true });
   const gated = (key: string, tier: "pro" | "premium"): ComparisonRow => ({
     label: bullet(key),
@@ -114,7 +123,16 @@ export function getPlanComparison(cap: number): { group: string; rows: Compariso
     },
     {
       group: "Billing & Team",
-      rows: [gated(FEATURE_KEYS.BILLING_INVOICES, "pro"), gated(FEATURE_KEYS.STAFF_MANAGEMENT, "premium")],
+      rows: [
+        gated(FEATURE_KEYS.BILLING_INVOICES, "pro"),
+        gated(FEATURE_KEYS.STAFF_MANAGEMENT, "premium"),
+        {
+          label: "Multiple doctors",
+          pro: "1 doctor",
+          premium: maxDoctors != null && maxDoctors > 1 ? `Up to ${maxDoctors}, no extra cost` : "Included, no extra cost",
+          custom: "Per plan",
+        },
+      ],
     },
   ];
 }

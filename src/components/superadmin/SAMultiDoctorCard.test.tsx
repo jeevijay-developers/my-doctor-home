@@ -18,9 +18,7 @@ vi.mock("@/lib/adminAudit", () => ({ logAdminAction }));
 const settingsRows = (over: Record<string, unknown> = {}) => {
   const base: Record<string, unknown> = {
     multi_doctor_enabled: false,
-    doctor_seat_price: null,
-    doctor_seat_max: 10,
-    trial_extra_doctor_seats: 1,
+    doctor_seat_max: 15,
     ...over,
   };
   return Object.entries(base).map(([key, value]) => ({ key, value }));
@@ -57,12 +55,13 @@ describe("SAMultiDoctorCard", () => {
     };
   });
 
-  it("loads current values and the counters", async () => {
-    mock.current.tables.platform_settings = { data: settingsRows({ doctor_seat_price: 499, doctor_seat_max: 12, trial_extra_doctor_seats: 2 }), error: null };
+  it("loads the maximum and the counters, with no price or trial-seat fields", async () => {
+    mock.current.tables.platform_settings = { data: settingsRows({ doctor_seat_max: 12 }), error: null };
     renderCard();
-    expect(await screen.findByLabelText(/price per extra doctor/i)).toHaveValue("499");
-    expect(screen.getByLabelText(/maximum doctors/i)).toHaveValue("12");
-    expect(screen.getByLabelText(/extra doctors during trial/i)).toHaveValue("2");
+    expect(await screen.findByLabelText("Maximum doctors per Premium clinic")).toHaveValue("12");
+    expect(screen.getByText(/included in premium at no extra cost\. raise it for one clinic from that clinic's page\./i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/price per extra doctor/i)).toBeNull();
+    expect(screen.queryByLabelText(/extra doctors during trial/i)).toBeNull();
     expect(screen.getByRole("switch")).not.toBeChecked();
     expect(await screen.findByTestId("override-count")).toHaveTextContent("2");
     expect(await screen.findByTestId("multi-count")).toHaveTextContent("2");
@@ -99,41 +98,24 @@ describe("SAMultiDoctorCard", () => {
     expect(changeCalls()[0]).toEqual({ multi_doctor_enabled: false });
   });
 
-  it("saves only changed keys and clears the price to null", async () => {
-    mock.current.tables.platform_settings = { data: settingsRows({ doctor_seat_price: 499 }), error: null };
+  it("saves only the changed maximum", async () => {
     renderCard();
-    const price = await screen.findByLabelText(/price per extra doctor/i);
-    await waitFor(() => expect(price).toHaveValue("499"));
-    fireEvent.change(price, { target: { value: "" } });
+    const max = await screen.findByLabelText(/maximum doctors/i);
+    await waitFor(() => expect(max).toHaveValue("15"));
+    expect(screen.getByRole("button", { name: /save settings/i })).toBeDisabled();
+    fireEvent.change(max, { target: { value: "20" } });
     fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
     await waitFor(() => expect(changeCalls()).toHaveLength(1));
-    expect(changeCalls()[0]).toEqual({ doctor_seat_price: null });
+    expect(changeCalls()[0]).toEqual({ doctor_seat_max: 20 });
     expect(logAdminAction).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["0", /price/i],
-    ["-5", /price/i],
-    ["abc", /price/i],
-  ])("rejects price %s", async (value) => {
-    renderCard();
-    const price = await screen.findByLabelText(/price per extra doctor/i);
-    fireEvent.change(price, { target: { value } });
-    fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
-    expect(await screen.findByText(/positive amount|enter a number|price must/i)).toBeInTheDocument();
-    expect(changeCalls()).toHaveLength(0);
-  });
-
-  it("rejects out-of-range seat max and trial seats", async () => {
+  it.each(["1", "51", "abc", ""])("rejects maximum %j", async (value) => {
     renderCard();
     const max = await screen.findByLabelText(/maximum doctors/i);
-    fireEvent.change(max, { target: { value: "1" } });
+    fireEvent.change(max, { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
     expect(await screen.findByText(/between 2 and 50/i)).toBeInTheDocument();
-    fireEvent.change(max, { target: { value: "10" } });
-    fireEvent.change(screen.getByLabelText(/extra doctors during trial/i), { target: { value: "6" } });
-    fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
-    expect(await screen.findByText(/between 0 and 5/i)).toBeInTheDocument();
     expect(changeCalls()).toHaveLength(0);
   });
 
@@ -141,9 +123,7 @@ describe("SAMultiDoctorCard", () => {
     renderCard(false);
     const sw = await screen.findByRole("switch");
     expect(sw).toBeDisabled();
-    expect(screen.getByLabelText(/price per extra doctor/i)).toBeDisabled();
     expect(screen.getByLabelText(/maximum doctors/i)).toBeDisabled();
-    expect(screen.getByLabelText(/extra doctors during trial/i)).toBeDisabled();
     expect(screen.queryByRole("button", { name: /save settings/i })).toBeNull();
   });
 
@@ -163,7 +143,7 @@ describe("SAMultiDoctorCard", () => {
     fireEvent.change(max, { target: { value: "20" } });
     mock.current.rpcs.set_multi_doctor_settings = () => ({ data: { ok: false, error: "INVALID_VALUE", key: "doctor_seat_max" }, error: null });
     fireEvent.click(screen.getByRole("button", { name: /save settings/i }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive", description: expect.stringMatching(/invalid value for maximum doctors per clinic/i) })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive", description: expect.stringMatching(/invalid value for maximum doctors per premium clinic/i) })));
   });
 
   it("explains FORBIDDEN", async () => {

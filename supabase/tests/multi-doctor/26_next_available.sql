@@ -19,7 +19,7 @@ BEGIN
                              onboarding_completed = true WHERE id = d;
   INSERT INTO public.doctor_feature_overrides (doctor_id, feature_key, enabled, reason, granted_by)
   VALUES (d, 'multi_doctor', true, 'test: next available', d);
-  INSERT INTO public.clinic_doctor_seats (doctor_id, extra_seats, reason) VALUES (d, 3, 'test');
+  INSERT INTO public.clinic_doctor_seats (doctor_id, max_doctors_override, reason) VALUES (d, 4, 'test');
   pa := public.primary_practitioner_id(d);
   INSERT INTO public.practitioners (doctor_id, display_name, slug, sort_order) VALUES (d, 'Dr B', 'dr-b', 1) RETURNING id INTO pb;
   INSERT INTO public.practitioners (doctor_id, display_name, slug, sort_order) VALUES (d, 'Dr NoHours', 'dr-e', 2) RETURNING id INTO pe;
@@ -27,7 +27,7 @@ BEGIN
   INSERT INTO public.practitioners (doctor_id, display_name, slug, is_active, is_bookable, sort_order)
   VALUES (d, 'Dr Gone', 'dr-gone', false, false, 4) RETURNING id INTO pi;
   UPDATE public.practitioners SET slot_duration_minutes = 20 WHERE id = pb;
-  UPDATE public.clinic_doctor_seats SET extra_seats = 2 WHERE doctor_id = d;  -- seats: pa, pb, pe; pc is outside
+  UPDATE public.clinic_doctor_seats SET max_doctors_override = 3 WHERE doctor_id = d;  -- seats: pa, pb, pe; pc is outside
 
   DELETE FROM public.working_hours WHERE doctor_id = d;
   FOR i IN 0..6 LOOP
@@ -108,11 +108,11 @@ BEGIN
   IF db IS NOT NULL AND db <> today THEN RAISE EXCEPTION '1-day window returned another day'; END IF;
 
   -- 7. Seat downgrade drops pb; online booking off hides a doctor.
-  UPDATE public.clinic_doctor_seats SET extra_seats = 0 WHERE doctor_id = d;
+  UPDATE public.clinic_doctor_seats SET max_doctors_override = 1 WHERE doctor_id = d;
   IF EXISTS (SELECT 1 FROM public.get_public_next_available(d) WHERE practitioner_id <> pa) THEN
     RAISE EXCEPTION 'doctors outside the seats still returned';
   END IF;
-  UPDATE public.clinic_doctor_seats SET extra_seats = 2 WHERE doctor_id = d;
+  UPDATE public.clinic_doctor_seats SET max_doctors_override = 3 WHERE doctor_id = d;
   UPDATE public.practitioners SET online_booking = false WHERE id = pb;
   IF EXISTS (SELECT 1 FROM public.get_public_next_available(d) WHERE practitioner_id = pb) THEN
     RAISE EXCEPTION 'online-booking-off doctor returned';

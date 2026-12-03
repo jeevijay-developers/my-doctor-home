@@ -38,8 +38,6 @@ vi.mock("@/hooks/useProfile", () => {
 });
 vi.mock("@/hooks/usePractitioners", () => ({ usePractitioners: () => h.state }));
 vi.mock("sonner", () => ({ toast: { error: h.toastError, success: h.toastSuccess } }));
-vi.mock("./BuyDoctorSeatsDialog", () => ({ default: ({ open }: any) => (open ? <div>SEATS-DIALOG</div> : null) }));
-vi.mock("../LockedFeatureCard", () => ({ default: ({ featureName }: any) => <div>LOCKED:{featureName}</div> }));
 
 const doc = (id: string, display_name: string, over: Record<string, unknown> = {}) => ({
   id, doctor_id: "clinic-1", display_name, slug: id, specialization: null, qualifications: null,
@@ -60,7 +58,7 @@ const setState = (over: Record<string, unknown> = {}, list = [OWNER, BINA]) => {
     bookable: active.filter((p) => p.is_bookable),
     primary: list.find((p) => p.is_primary) ?? null,
     byId: (id: string) => list.find((p) => p.id === id),
-    access: { enabled: true, has_feature: true, seat_limit: 3, seats_used: 2, extra_seats: 2, seat_max: 10, seat_price: null },
+    access: { enabled: true, has_feature: true, seat_limit: 3, seats_used: 2, included_in_plan: true, doctor_limit_source: "plan" },
     isMulti: active.length >= 2,
     loading: false,
     refetch: vi.fn(async () => {}),
@@ -105,18 +103,21 @@ describe("DoctorsPage", () => {
     setState();
   });
 
-  it("shows the locked card when the plan has no multi-doctor feature", () => {
-    setState({ access: { enabled: false, has_feature: false, seat_limit: 1, seats_used: 1 } }, [OWNER]);
+  it("a plan without the feature (limit 1) shows the upgrade prompt linking to the subscription tab, and no Add doctor", () => {
+    setState({ access: { enabled: false, has_feature: false, seat_limit: 1, seats_used: 1, included_in_plan: false } }, [OWNER]);
     renderPage();
-    expect(screen.getByText("LOCKED:Multiple Doctors")).toBeInTheDocument();
+    expect(screen.getByText("Multiple doctors is included in the Premium plan. Upgrade to add your team.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view plans/i })).toHaveAttribute("href", "/admin/settings?tab=subscription");
     expect(screen.queryByRole("button", { name: /add doctor/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/on your Premium plan/)).not.toBeInTheDocument();
   });
 
   it("lapsed plan with 2 active doctors: full page, banner, add/resume disabled, other actions work, over-seat badge", async () => {
     const CARL = doc("p-carl", "Dr. Carl", { sort_order: 2, is_bookable: false });
-    setState({ access: { enabled: false, has_feature: false, seat_limit: 1, seats_used: 2, extra_seats: 0, seat_max: 10, seat_price: null } }, [OWNER, BINA, CARL]);
+    setState({ access: { enabled: false, has_feature: false, seat_limit: 1, seats_used: 2, included_in_plan: false } }, [OWNER, BINA, CARL]);
     renderPage();
-    expect(screen.queryByText("LOCKED:Multiple Doctors")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Upgrade to add your team/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /upgrade to add or re-enable doctors/i })).toHaveAttribute("href", "/admin/settings?tab=subscription");
     expect(screen.getByText(/Your plan no longer includes extra doctors/)).toBeInTheDocument();
     screen.getAllByRole("button", { name: /add doctor/i }).forEach((b) => expect(b).toBeDisabled());
     openMenu("Dr. Carl");
@@ -128,10 +129,10 @@ describe("DoctorsPage", () => {
     expect(await menuItem("Stop bookings")).not.toHaveAttribute("aria-disabled", "true");
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     screen.getAllByRole("button", { name: /edit dr\. bina shah/i }).forEach((b) => expect(b).toBeEnabled());
-    expect(screen.getAllByText(/Not taking bookings \(over seat limit\)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Not taking bookings \(over your plan's doctor limit\)/).length).toBeGreaterThan(0);
     // main doctor is within the single seat
     const ownerRow = screen.getAllByText("Dr. Asha Rao")[0].closest("tr")!;
-    expect(within(ownerRow).queryByText(/over seat limit/)).not.toBeInTheDocument();
+    expect(within(ownerRow).queryByText(/over your plan's doctor limit/)).not.toBeInTheDocument();
   });
 
   it("has_feature but not enabled with 2 active doctors still shows the page", () => {
@@ -155,10 +156,11 @@ describe("DoctorsPage", () => {
     expect(screen.queryByRole("button", { name: /add doctor/i })).not.toBeInTheDocument();
   });
 
-  it("lists the doctors with seat usage, and keeps the owner's personal fields read-only", async () => {
+  it("lists the doctors with the plan's doctor count, and keeps the owner's personal fields read-only", async () => {
     renderPage();
-    expect(screen.getByText(/2 \/ 3/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /contact support/i })).toHaveAttribute("href", "/admin/support");
+    expect(screen.getByTestId("doctors-usage")).toHaveTextContent("Doctors: 2 of 3 on your Premium plan");
+    expect(screen.getByRole("button", { name: /add doctor/i })).toBeEnabled();
+    expect(screen.queryByText(/reached the maximum/i)).not.toBeInTheDocument();
     expect(screen.getAllByText("Dr. Asha Rao").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Dr. Bina Shah").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Main doctor").length).toBeGreaterThan(0);
@@ -175,7 +177,7 @@ describe("DoctorsPage", () => {
     expect(within(dialog).getByLabelText(/Consultation fee/)).not.toBeDisabled();
   });
 
-  it("shows the seat message when creating a doctor hits SEAT_LIMIT", async () => {
+  it("shows the per-clinic maximum message when creating a doctor hits SEAT_LIMIT", async () => {
     mock.current.rpcs.upsert_practitioner = () => ok({ ok: false, error: "SEAT_LIMIT" });
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /add doctor/i }));
@@ -320,68 +322,63 @@ describe("DoctorsPage", () => {
     expect(items.map((i) => i.textContent)).toEqual(["Hours", "Stop bookings", "Deactivate"]);
   });
 
-  describe("buying seats", () => {
+  describe("doctor limit header (multiple doctors is included in Premium)", () => {
     const access = (over: Record<string, unknown> = {}) => ({
-      enabled: true, has_feature: true, seat_limit: 3, seats_used: 2, extra_seats: 0, seat_max: 10, seat_price: 499,
-      purchased_seats: 0, seats_valid_until: null, can_buy_seats: true, ...over,
+      enabled: true, has_feature: true, seat_limit: 15, seats_used: 3, included_in_plan: true, doctor_limit_source: "plan", ...over,
     });
 
-    it("shows Add seats when seats can be bought, and opens the dialog", async () => {
+    it("premium within the limit: 'Doctors: 3 of 15 on your Premium plan', Add doctor enabled, nothing about buying", async () => {
       setState({ access: access() });
       renderPage();
-      fireEvent.click(await screen.findByRole("button", { name: /add seats/i }));
-      expect(screen.getByText("SEATS-DIALOG")).toBeInTheDocument();
-    });
-
-    it("keeps the seats dialog mounted when a refetch turns can_buy_seats off while it is open", async () => {
-      setState({ access: access() });
-      const { rerender } = renderPage();
-      fireEvent.click(await screen.findByRole("button", { name: /add seats/i }));
-      expect(screen.getByText("SEATS-DIALOG")).toBeInTheDocument();
-      setState({ access: access({ can_buy_seats: false }) });
-      rerender(<MemoryRouter><DoctorsPage /></MemoryRouter>);
-      expect(screen.getByText("SEATS-DIALOG")).toBeInTheDocument();
-    });
-
-    it("hides every mention of buying while the seat price is unset", async () => {
-      setState({ access: access({ seat_price: null, can_buy_seats: false }) });
-      renderPage();
-      await screen.findAllByText("Dr. Bina Shah");
+      expect(screen.getByTestId("doctors-usage")).toHaveTextContent("Doctors: 3 of 15 on your Premium plan");
+      expect(screen.getByRole("button", { name: /add doctor/i })).toBeEnabled();
       expect(screen.queryByRole("button", { name: /add seats/i })).not.toBeInTheDocument();
-      expect(screen.queryByText(/bought/i)).not.toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/seat/i);
+      expect(document.body.textContent).not.toMatch(/bought|valid until|per extra doctor/i);
     });
 
-    it("hides Add seats when the plan is not eligible even with a price set", async () => {
-      setState({ access: access({ can_buy_seats: false }) });
+    it("at the limit: shows the maximum message with a support link and disables Add doctor", async () => {
+      setState({ access: access({ seat_limit: 2, seats_used: 2 }) });
       renderPage();
-      await screen.findAllByText("Dr. Bina Shah");
-      expect(screen.queryByRole("button", { name: /add seats/i })).not.toBeInTheDocument();
+      expect(screen.getByText(/You have reached the maximum of 2 doctors for one clinic\. Contact support if you need more\./)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /contact support/i })).toHaveAttribute("href", "/admin/support");
+      expect(screen.getByRole("button", { name: /add doctor/i })).toBeDisabled();
     });
 
-    it("hides Add seats from staff without billing permission", async () => {
-      h.role = "staff"; h.isStaff = true; h.granted = ["practitioners.manage"];
-      setState({ access: access() });
+    it("a per-clinic override above the plan limit shows the override number", async () => {
+      setState({ access: access({ seat_limit: 40, seats_used: 20, doctor_limit_source: "override" }) });
       renderPage();
-      await screen.findAllByText("Dr. Bina Shah");
-      expect(screen.queryByRole("button", { name: /add seats/i })).not.toBeInTheDocument();
+      expect(screen.getByTestId("doctors-usage")).toHaveTextContent("Doctors: 20 of 40 on your Premium plan");
+      expect(screen.getByRole("button", { name: /add doctor/i })).toBeEnabled();
     });
 
-    it("shows bought seats and their end date in the header, no banner when far away", async () => {
-      const far = new Date(Date.now() + 20 * 86400000).toISOString();
-      setState({ access: access({ purchased_seats: 2, seats_valid_until: far }) });
+    it("trial has the same limit as Premium", async () => {
+      setState({ access: access({ seat_limit: 15, seats_used: 1 }) }, [OWNER]);
       renderPage();
-      expect(await screen.findByText(/2 bought, valid until/i)).toBeInTheDocument();
-      expect(screen.queryByText(/renew your plan with seats/i)).not.toBeInTheDocument();
+      expect(screen.getByTestId("doctors-usage")).toHaveTextContent("Doctors: 1 of 15 on your Premium plan");
+      expect(screen.getByRole("button", { name: /add doctor/i })).toBeEnabled();
     });
 
-    it("warns within 7 days of the seats ending", async () => {
-      const soon = new Date(Date.now() + 3 * 86400000).toISOString();
-      setState({ access: access({ purchased_seats: 1, seats_valid_until: soon }) });
+    it("an older database answer without included_in_plan still reads as included when the limit is above 1", async () => {
+      setState({ access: { enabled: true, has_feature: true, seat_limit: 4, seats_used: 2 } });
       renderPage();
-      expect(await screen.findByText(/your extra seats end on/i)).toBeInTheDocument();
-      expect(screen.getByText(/renew your plan with seats to keep them/i)).toBeInTheDocument();
+      expect(screen.getByTestId("doctors-usage")).toHaveTextContent("Doctors: 2 of 4 on your Premium plan");
+    });
+
+    it("a clinic past its plan's limit sees the over-limit badge on the extra doctor, not on the main doctor", async () => {
+      setState({ access: access({ seat_limit: 1, seats_used: 2, included_in_plan: false }) });
+      renderPage();
+      expect(screen.getAllByText("Not taking bookings (over your plan's doctor limit)").length).toBeGreaterThan(0);
+      expect(screen.queryByText(/over seat limit/)).not.toBeInTheDocument();
+    });
+
+    it("hides the doctor count when the access answer is unavailable", () => {
+      setState({ access: null });
+      renderPage();
+      expect(screen.queryByTestId("doctors-usage")).not.toBeInTheDocument();
     });
   });
+
   describe("clinic website link and profile completeness", () => {
     const LONG = "x".repeat(70);
 

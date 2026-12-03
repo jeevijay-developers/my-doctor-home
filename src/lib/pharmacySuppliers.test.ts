@@ -87,3 +87,24 @@ describe("validateGrnLine", () => {
     expect(validateGrnLine({ ...good, manufacturing_date: "2028-01-01" }, today)).toMatch(/manufactur/i);
   });
 });
+
+import { validateSupplierForm, whatsappNumber, priceChangePercent } from "./pharmacySuppliers";
+
+describe("supplier form helpers", () => {
+  const ok = { name: "A", contact_person: "", phone: "", email: "", gstin: "", address: "", drug_licence_no: "", credit_days: "", notes: "" };
+  it("flags bad gstin, phone, email, credit days", () => {
+    const e = validateSupplierForm({ ...ok, gstin: "BAD", phone: "12", email: "x", credit_days: "400" });
+    expect(Object.keys(e).sort()).toEqual(["credit_days", "email", "gstin", "phone"]);
+    expect(validateSupplierForm({ ...ok, gstin: "27ABCDE1234F1Z5", phone: "+91 98765-43210", email: "a@b.in", credit_days: "30" })).toEqual({});
+  });
+  it("builds whatsapp numbers only for Indian mobiles", () => {
+    expect(whatsappNumber("98765 43210")).toBe("919876543210");
+    expect(whatsappNumber("+91 98765 43210")).toBe("919876543210");
+    expect(whatsappNumber("022-2345678")).toBeNull();
+  });
+  it("computes price change", () => {
+    expect(priceChangePercent(110, 100)).toBe(10);
+    expect(priceChangePercent(90, 100)).toBe(-10);
+    expect(priceChangePercent(5, null)).toBeNull();
+  });
+});

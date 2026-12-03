@@ -3,7 +3,7 @@
 export const PRACTITIONER_ERROR_CODES = [
   "PRACTITIONER_REQUIRED", "PRACTITIONER_MISMATCH", "PRACTITIONER_NOT_BOOKABLE", "PRACTITIONER_NOT_FOUND",
   "PRACTITIONER_IN_SERVICE", "USE_QUEUE_TRANSFER", "NOT_TRANSFERABLE", "SLOT_TAKEN", "PRIMARY_PRACTITIONER_REQUIRED",
-  "SEAT_LIMIT", "MULTI_DOCTOR_NOT_ENABLED", "HAS_FUTURE_APPOINTMENTS", "OWNER_ONLY", "PHONE_OWNS_CLINIC",
+  "SEAT_LIMIT", "SEATS_RETIRED", "MULTI_DOCTOR_NOT_ENABLED", "HAS_FUTURE_APPOINTMENTS", "OWNER_ONLY", "PHONE_OWNS_CLINIC",
   "PRACTITIONER_HAS_LOGIN", "NAME_REQUIRED",
   "DOCTOR_LOGIN_FORBIDDEN", "APPOINTMENT_CLOSED", "NOT_ALLOWED", "FORBIDDEN", "DOCTOR_UNAVAILABLE",
   "INVALID_SERVICE", "SERVICE_NOT_OFFERED",
@@ -20,7 +20,8 @@ const MESSAGES: Record<PractitionerErrorCode, string> = {
   NOT_TRANSFERABLE: "Only today's waiting patients can be transferred.",
   SLOT_TAKEN: "The other doctor already has a patient at that time.",
   PRIMARY_PRACTITIONER_REQUIRED: "Make another doctor the main doctor first.",
-  SEAT_LIMIT: "All your doctor seats are in use. Add a seat or stop bookings for another doctor.",
+  SEAT_LIMIT: "You have reached the maximum number of doctors for one clinic. Contact support if you need more.",
+  SEATS_RETIRED: "Doctor seats are no longer sold; multiple doctors is included in Premium.",
   MULTI_DOCTOR_NOT_ENABLED: "Multiple doctors is not enabled for your clinic yet.",
   HAS_FUTURE_APPOINTMENTS: "This doctor still has upcoming appointments. Move or cancel them first.",
   OWNER_ONLY: "Only the clinic owner can do this.",

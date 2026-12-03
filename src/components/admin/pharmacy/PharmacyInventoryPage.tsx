@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +32,9 @@ const PharmacyInventoryPage = () => {
   const canPurchase = can("pharmacy.purchase") || canManage;
   const enabled = !!(visible && doctorId);
 
-  const [tab, setTab] = useState<TabKey>("stock");
+  const [params] = useSearchParams();
+  const startTab = params.get("tab");
+  const [tab, setTab] = useState<TabKey>(startTab === "batches" || startTab === "reorder" ? startTab : "stock");
   const [stockFilters, setStockFilters] = useState<StockFilters>(DEFAULT_STOCK_FILTERS);
   const [batchFilters, setBatchFilters] = useState<BatchFilters>(DEFAULT_BATCH_FILTERS);
   const [itemLabel, setItemLabel] = useState<string | null>(null);

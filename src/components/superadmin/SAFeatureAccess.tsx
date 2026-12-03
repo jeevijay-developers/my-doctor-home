@@ -188,6 +188,11 @@ const SAFeatureAccess = ({ doctorId }: { doctorId: string }) => {
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5">{row.description}</p>
+                  {row.feature_key === "multi_doctor" && (
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      Included in Premium at no extra cost. A clinic's doctor limit is set in the Doctor limit card below.
+                    </p>
+                  )}
                   {row.override_active && (
                     <p className="text-[11px] text-muted-foreground mt-1">
                       Granted {row.override_granted_at ? new Date(row.override_granted_at).toLocaleDateString() : "—"}

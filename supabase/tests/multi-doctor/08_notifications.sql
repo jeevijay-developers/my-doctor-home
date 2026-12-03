@@ -20,9 +20,11 @@ BEGIN
   VALUES (ub, 'authenticated', 'authenticated', ub::text || '@example.test', '{"account_type":"staff"}'::jsonb);
   UPDATE public.profiles SET plan_tier = 'premium', plan_status = 'active', plan_end = now() + interval '30 days'
    WHERE id IN (d, d2);
+  -- d2 must be single-doctor (launch gate off, no override): production has the gate on, so switch it off here.
+  UPDATE public.platform_settings SET value = 'false'::jsonb WHERE key = 'multi_doctor_enabled';
   INSERT INTO public.doctor_feature_overrides (doctor_id, feature_key, enabled, reason, granted_by)
   VALUES (d, 'multi_doctor', true, 'test: booking notifications', d);
-  INSERT INTO public.clinic_doctor_seats (doctor_id, extra_seats, reason) VALUES (d, 2, 'test');
+  INSERT INTO public.clinic_doctor_seats (doctor_id, max_doctors_override, reason) VALUES (d, 3, 'test');
   pa := public.primary_practitioner_id(d);
   INSERT INTO public.practitioners (doctor_id, display_name, slug) VALUES (d, 'Dr B', 'dr-b') RETURNING id INTO pb;
   INSERT INTO public.practitioners (doctor_id, display_name, slug) VALUES (d, 'Dr C', 'dr-c') RETURNING id INTO pc;

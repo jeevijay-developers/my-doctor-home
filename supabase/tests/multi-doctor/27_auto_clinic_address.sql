@@ -12,7 +12,7 @@ BEGIN
    WHERE id = d;
   INSERT INTO public.doctor_feature_overrides (doctor_id, feature_key, enabled, reason, granted_by)
   VALUES (d, 'multi_doctor', true, 'test: auto address', d);
-  INSERT INTO public.clinic_doctor_seats (doctor_id, extra_seats, reason) VALUES (d, 5, 'test');
+  INSERT INTO public.clinic_doctor_seats (doctor_id, max_doctors_override, reason) VALUES (d, 6, 'test');
   PERFORM public.ensure_primary_practitioner(d);
   RETURN d;
 END $$;

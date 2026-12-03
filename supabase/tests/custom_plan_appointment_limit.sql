@@ -113,7 +113,7 @@ BEGIN
     PERFORM public.submit_plan_request('{}'::text[], '{}'::text[], NULL, NULL);
   EXCEPTION WHEN raise_exception THEN rejected := true; msg := SQLERRM;
   END;
-  IF NOT rejected OR msg NOT LIKE '%at least one feature or a new appointment limit%' THEN RAISE EXCEPTION 'an empty request was not refused for the right reason: %', msg; END IF;
+  IF NOT rejected OR msg NOT LIKE '%at least one feature, a new appointment limit%' THEN RAISE EXCEPTION 'an empty request was not refused for the right reason: %', msg; END IF;
 
   -- 8. A Premium doctor cannot ask for a limit (they already have unlimited)
   PERFORM set_config('request.jwt.claims', '', true);

@@ -194,7 +194,6 @@ describe("PrescriptionsPage - template switching", () => {
     const dialog = await openNew();
     await choosePatient(dialog, "Aaryan (8871876376)");
     // Type a medicine name only (invalid on its own) under the General template ...
-    fireEvent.click(await within(dialog).findByRole("button", { name: /add medicine/i }));
     fireEvent.change(within(dialog).getByPlaceholderText("e.g. Paracetamol"), { target: { value: "Amox" } });
     // ... then switch to a template without a medicines section.
     fireEvent.click(within(dialog).getByRole("combobox", { name: "Template" }));

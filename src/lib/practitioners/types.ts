@@ -18,15 +18,22 @@ export interface PublicPractitioner {
 
 /** Shape of the jsonb returned by get_clinic_doctor_access(_doctor_id). */
 export interface ClinicDoctorAccess {
-  enabled: boolean; has_feature: boolean; seat_limit: number | null; seats_used: number;
-  extra_seats: number; seat_max: number; seat_price: number | null;
-  /** Seats bought and valid right now (on top of the ones superadmin granted). */
-  purchased_seats?: number;
-  /** When the soonest-ending purchased seats stop, or null. */
-  seats_valid_until?: string | null;
-  /** Price is set and the plan is an active Premium plan with time left. */
-  can_buy_seats?: boolean;
+  enabled: boolean; has_feature: boolean;
+  /** Doctors this clinic may have (override or the plan's platform maximum; 1 without the feature). */
+  seat_limit: number | null;
+  /** Doctors in use. */
+  seats_used: number;
+  /** Multiple doctors comes with the plan (Premium or trial); no extra cost. Absent on an older database: read it with `includedInPlan`. */
+  included_in_plan?: boolean;
+  /** Where `seat_limit` comes from: the platform maximum ('plan') or a superadmin's per-clinic override. */
+  doctor_limit_source?: "plan" | "override";
+  /** Older databases also send these; seats are no longer sold, so nothing reads them. */
+  extra_seats?: number; seat_max?: number;
 }
+
+/** True when the limit comes with the plan. An older answer without the flag counts as included when more than one doctor is allowed. */
+export const includedInPlan = (a: ClinicDoctorAccess | null | undefined): boolean =>
+  !!a && (a.included_in_plan ?? (a.seat_limit ?? 0) > 1);
 
 type GeneratedPublicPractitioner = Database["public"]["Functions"]["get_public_practitioners"]["Returns"][number];
 type AssertNever<T extends never> = T;

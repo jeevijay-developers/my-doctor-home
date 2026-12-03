@@ -19,7 +19,12 @@ vi.mock("@/lib/pharmacy/inventory", async (orig) => ({
   ]),
 }));
 
-const reports = vi.hoisted(() => ({ fetchReportOverview: vi.fn() }));
+const reports = vi.hoisted(() => ({
+  fetchReportOverview: vi.fn(),
+  fetchSalesReport: vi.fn().mockResolvedValue([]),
+  fetchTopItems: vi.fn().mockResolvedValue([]),
+  fetchSalesByPayment: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("@/lib/pharmacy/reports", async (orig) => ({ ...(await orig<typeof import("@/lib/pharmacy/reports")>()), ...reports }));
 
 const renderIt = () => render(<MemoryRouter><PharmacyDashboard /></MemoryRouter>);
