@@ -29,7 +29,7 @@ const CollectDialog = ({ customer, onClose, onCollected }: Props) => {
     setMethod("cash"); setError(null); setBusy(false);
   }, [customer]);
 
-  const bills = customer?.bills ?? [];
+  const bills = useMemo(() => customer?.bills ?? [], [customer]);
   const total = useMemo(
     () => Math.round(bills.filter((b) => picked.has(b.id)).reduce((s, b) => s + b.amount, 0) * 100) / 100,
     [bills, picked],

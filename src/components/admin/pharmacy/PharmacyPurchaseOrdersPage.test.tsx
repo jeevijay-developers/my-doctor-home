@@ -7,6 +7,7 @@ const access = { visible: true, loading: false };
 const perms = { write: true };
 const stableProfile = { id: "doc-1" };
 vi.mock("@/hooks/usePharmacyAccess", () => ({ usePharmacyAccess: () => access }));
+vi.mock("@/hooks/usePharmacyLicence", () => ({ usePharmacyLicence: () => ({ licenceNo: null, pharmacistReg: null, loading: false }) }));
 vi.mock("@/hooks/useProfile", () => ({
   useProfile: () => ({ profile: stableProfile, isStaff: !perms.write, can: () => perms.write }),
 }));
