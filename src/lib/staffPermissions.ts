@@ -132,6 +132,7 @@ export const ROUTE_PERMISSIONS: { prefix: string; permission: PermissionKey }[] 
   { prefix: "/admin/pharmacy/inventory", permission: "pharmacy.view" },
   { prefix: "/admin/pharmacy/sales", permission: "pharmacy.view" },
   { prefix: "/admin/pharmacy/compliance", permission: "pharmacy.view" },
+  { prefix: "/admin/pharmacy/reports", permission: "pharmacy.view" },
   { prefix: "/admin/pharmacy", permission: "pharmacy.view" },
 ];
 

@@ -36,6 +36,8 @@ export interface CatalogRow {
   reorder_level: number;
   reorder_qty: number;
   shelf_location: string | null;
+  barcode: string | null;
+  max_stock_level: number | null;
   is_active: boolean;
   created_at: string;
   gst_rate: number | null;
@@ -54,6 +56,8 @@ export interface CatalogFilters {
   /** "missing" = active-or-not items that have no GST rate in force today. */
   gst: "all" | "missing";
   lowStockOnly: boolean;
+  /** Only items with no barcode yet, so a clinic can fill them in progressively. */
+  missingBarcode: boolean;
   sort: "name" | "newest";
 }
 
@@ -64,6 +68,7 @@ export const DEFAULT_FILTERS: CatalogFilters = {
   status: "active",
   gst: "all",
   lowStockOnly: false,
+  missingBarcode: false,
   sort: "name",
 };
 
@@ -118,7 +123,7 @@ export function applyCatalogFilters<Q>(query: Q, f: CatalogFilters): Q {
   if (term) {
     const like = `%${term}%`;
     q = q.or(
-      ["name", "generic_name", "brand_name", "manufacturer", "hsn_code"].map((c) => `${c}.ilike.${like}`).join(","),
+      ["name", "generic_name", "brand_name", "manufacturer", "hsn_code", "barcode"].map((c) => `${c}.ilike.${like}`).join(","),
     );
   }
   if (f.form !== "all") q = q.eq("form", f.form);
@@ -126,6 +131,7 @@ export function applyCatalogFilters<Q>(query: Q, f: CatalogFilters): Q {
   if (f.status !== "all") q = q.eq("is_active", f.status === "active");
   if (f.gst === "missing") q = q.is("gst_rate", null);
   if (f.lowStockOnly) q = q.eq("is_low_stock", true);
+  if (f.missingBarcode) q = q.is("barcode", null);
   return q as unknown as Q;
 }
 
@@ -198,6 +204,9 @@ export interface CatalogForm {
   packSize: string;
   reorderLevel: string;
   reorderQty: string;
+  /** Optional ceiling used to suggest how much to order. Blank = none. */
+  maxStockLevel: string;
+  barcode: string;
   shelfLocation: string;
   /** "" = leave unchanged (edit) / not set yet (new). Otherwise one of the GST slabs. */
   gstRate: "" | `${(typeof GST_SLABS)[number]}`;
@@ -210,7 +219,7 @@ export function emptyCatalogForm(today: string = istDateString()): CatalogForm {
   return {
     name: "", genericName: "", brandName: "", strength: "", form: "tablet", manufacturer: "", hsnCode: "",
     scheduleClass: "none", unitOfMeasure: "strip", packSize: "10", reorderLevel: "0", reorderQty: "0",
-    shelfLocation: "", gstRate: "", gstEffectiveFrom: today,
+    maxStockLevel: "", barcode: "", shelfLocation: "", gstRate: "", gstEffectiveFrom: today,
   };
 }
 
@@ -228,6 +237,8 @@ export function rowToForm(row: CatalogRow, today: string = istDateString()): Cat
     packSize: String(Number(row.pack_size)),
     reorderLevel: String(Number(row.reorder_level)),
     reorderQty: String(Number(row.reorder_qty)),
+    maxStockLevel: row.max_stock_level === null || row.max_stock_level === undefined ? "" : String(Number(row.max_stock_level)),
+    barcode: row.barcode ?? "",
     shelfLocation: row.shelf_location ?? "",
     gstRate: "",
     gstEffectiveFrom: today,
@@ -243,6 +254,9 @@ const TEXT_FIELDS: { key: keyof CatalogForm; label: string }[] = [
   { key: "manufacturer", label: "Manufacturer" },
   { key: "shelfLocation", label: "Shelf location" },
 ];
+
+/** Same rule as the database: 4-64 characters of letters, digits, dot, slash and hyphen. */
+export const BARCODE_RE = /^[A-Za-z0-9./-]{4,64}$/;
 
 const toNumber = (s: string): number => (s.trim() === "" ? NaN : Number(s));
 
@@ -266,6 +280,18 @@ export function validateCatalogForm(f: CatalogForm): CatalogFormErrors {
   if (!Number.isFinite(packSize) || packSize <= 0) errors.packSize = "Pack size must be a number above 0.";
   if (!Number.isFinite(reorderLevel) || reorderLevel < 0) errors.reorderLevel = "Reorder level cannot be negative.";
   if (!Number.isFinite(reorderQty) || reorderQty < 0) errors.reorderQty = "Reorder quantity cannot be negative.";
+
+  if (f.maxStockLevel.trim() !== "") {
+    const max = toNumber(f.maxStockLevel);
+    if (!Number.isFinite(max) || max < 0) errors.maxStockLevel = "Maximum stock cannot be negative.";
+    else if (max > 0 && Number.isFinite(reorderLevel) && max < reorderLevel) {
+      errors.maxStockLevel = "Maximum stock cannot be below the reorder level.";
+    }
+  }
+  const barcode = f.barcode.trim();
+  if (barcode !== "" && !BARCODE_RE.test(barcode)) {
+    errors.barcode = "Barcode must be 4 to 64 characters: letters, digits, . / or -.";
+  }
 
   // Same enum checks as the database, so a tampered select cannot reach the RPC.
   const codes = validatePharmacyItemInput({
@@ -304,6 +330,9 @@ export function toUpsertArgs(f: CatalogForm, id: string | null): Record<string, 
     _reorder_level: f.reorderLevel.trim() === "" ? 0 : toNumber(f.reorderLevel),
     _reorder_qty: f.reorderQty.trim() === "" ? 0 : toNumber(f.reorderQty),
     _shelf_location: blankToNull(f.shelfLocation),
+    // NULL would mean "keep what is stored", so an emptied field sends '' (barcode) / 0 (max) to clear it.
+    _barcode: f.barcode.trim(),
+    _max_stock_level: f.maxStockLevel.trim() === "" ? 0 : toNumber(f.maxStockLevel),
   };
 }
 
@@ -326,6 +355,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   EFFECTIVE_FROM_REQUIRED: "Pick the date the GST rate starts.",
   EFFECTIVE_FROM_NOT_AFTER_CURRENT:
     "A GST rate already starts on or after that date. Pick a later date, because past rates are never rewritten.",
+  BARCODE_IN_USE: "Another medicine already uses this barcode.",
+  BARCODE_INVALID: "Barcode must be 4 to 64 characters: letters, digits, . / or -.",
+  MAX_BELOW_REORDER: "Maximum stock cannot be below the reorder level.",
+  MAX_INVALID: "Maximum stock must be a number, 0 or more.",
   NO_ITEMS: "Select at least one medicine.",
   TOO_MANY_ITEMS: `You can change at most ${BULK_LIMIT} medicines at once.`,
   PERMISSION_DENIED: "You do not have permission to change the catalog.",

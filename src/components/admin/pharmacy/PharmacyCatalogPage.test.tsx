@@ -5,13 +5,14 @@ import type { CatalogRow } from "@/lib/pharmacy/catalogList";
 
 let access = { visible: true, loading: false };
 let manage = true;
+let migrationOn = false;
 vi.mock("@/hooks/usePharmacyAccess", () => ({ usePharmacyAccess: () => access }));
 const stableProfile = { id: "doc-1" };
 vi.mock("@/hooks/useProfile", () => ({
   useProfile: () => ({ profile: stableProfile, isStaff: !manage, can: (p: string) => manage || p === "pharmacy.view" }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { from: () => ({ select: () => ({ maybeSingle: () => Promise.resolve({ data: { migration_mode: false } }) }) }) },
+  supabase: { from: () => ({ select: () => ({ maybeSingle: () => Promise.resolve({ data: { migration_mode: migrationOn } }) }) }) },
 }));
 vi.mock("./PharmacyCatalogImportDialog", () => ({
   default: () => null,
@@ -33,13 +34,14 @@ vi.mock("@/lib/pharmacy/catalogList", async (orig) => ({
 const row = (over: Partial<CatalogRow> = {}): CatalogRow => ({
   id: "i1", name: "Dolo 650", generic_name: "Paracetamol", brand_name: null, strength: "650mg", form: "tablet",
   hsn_code: null, manufacturer: "Micro Labs", schedule_class: "none", unit_of_measure: "strip", pack_size: 15,
-  reorder_level: 30, reorder_qty: 60, shelf_location: null, is_active: true, created_at: "2026-12-01T00:00:00Z",
+  reorder_level: 30, reorder_qty: 60, shelf_location: null, barcode: null, max_stock_level: null, is_active: true, created_at: "2026-12-01T00:00:00Z",
   gst_rate: null, gst_effective_from: null, stock_qty: 4, is_low_stock: true, ...over,
 });
 
 beforeEach(() => {
   access = { visible: true, loading: false };
   manage = true;
+  migrationOn = false;
   fetchCatalogPage.mockReset().mockResolvedValue({ rows: [row(), row({ id: "i2", name: "Pan 40", gst_rate: 5, is_low_stock: false, stock_qty: 90 })], total: 2 });
   fetchCatalogSummary.mockReset().mockResolvedValue({ activeItems: 2, gstMissing: 1 });
   fetchCatalogIds.mockReset().mockResolvedValue({ ids: ["i1"], total: 1 });
@@ -47,6 +49,18 @@ beforeEach(() => {
 });
 
 describe("PharmacyCatalogPage", () => {
+  it("offers 'Compare with old software' only while migration mode is on", async () => {
+    migrationOn = true;
+    const on = render(<PharmacyCatalogPage />);
+    expect(await screen.findByRole("button", { name: /compare with old software/i })).toBeInTheDocument();
+    expect(screen.getByText("banner")).toBeInTheDocument();
+    on.unmount();
+    migrationOn = false;
+    render(<PharmacyCatalogPage />);
+    await screen.findAllByText("Dolo 650");
+    expect(screen.queryByRole("button", { name: /compare with old software/i })).not.toBeInTheDocument();
+  });
+
   it("shows a notice when pharmacy is not available", () => {
     access = { visible: false, loading: false };
     render(<PharmacyCatalogPage />);

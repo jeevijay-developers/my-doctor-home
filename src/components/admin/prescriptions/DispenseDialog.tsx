@@ -13,6 +13,8 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { cn } from "@/lib/utils";
 import { formatIstDate } from "@/lib/istDate";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
+import { getPharmacySubstitutes, searchPharmacyForPrescribing, type RxItem } from "@/lib/pharmacy/rxStock";
+import { SEARCH_CONFIRM_TEXT, SubstitutesPopover } from "./RxStock";
 import { dispensePrescription, dispensingErrorMessage } from "@/lib/pharmacy/dispensing";
 import {
   buildSaleLines, defaultQuantity, loadRememberedMatches, normalizeMedicineName, rememberMatches, suggestCatalogMatch,
@@ -162,6 +164,15 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
   const update = (i: number, patch: Partial<RowState>) =>
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
 
+  // The pharmacist picks an in-stock equivalent for one line; the prescription itself is untouched.
+  const swapItem = (i: number, sub: RxItem) => {
+    setItems((list) => (list.some((c) => c.id === sub.itemId) ? list : [...list, {
+      id: sub.itemId, name: sub.name, brand_name: null, generic_name: sub.genericName, strength: sub.strength, unit_of_measure: "unit",
+    }]));
+    setStock((st) => (sub.itemId in st ? st : { ...st, [sub.itemId]: sub.sellableQty }));
+    update(i, { itemId: sub.itemId });
+  };
+
   async function handleDispense() {
     setBusy(true);
     setError(null);
@@ -234,6 +245,30 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
                     <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
                       {problem ?? `${stock[item.id] ?? 0} available`}
                     </p>
+                  )}
+                  {!row.skip && item && normalizeMedicineName(item.name) !== normalizeMedicineName(m.name) && (
+                    <p className="text-xs" data-testid={`dispense-record-${i}`}>
+                      Prescribed: {m.name}{m.strength ? ` ${m.strength}` : ""}, dispensing: {itemLabel(item)}
+                    </p>
+                  )}
+                  {!row.skip && clinicId && item && problem && (
+                    <SubstitutesPopover
+                      load={() => getPharmacySubstitutes(clinicId, item.id)}
+                      onPick={(sub) => swapItem(i, sub)}
+                      triggerLabel="Substitutes"
+                      ariaLabel={`Substitutes for ${m.name}`}
+                    />
+                  )}
+                  {!row.skip && clinicId && !row.itemId && (
+                    <SubstitutesPopover
+                      load={() => searchPharmacyForPrescribing(clinicId, m.name.trim())}
+                      onPick={(sub) => swapItem(i, sub)}
+                      triggerLabel="Find in stock"
+                      ariaLabel={`Find in-stock items for ${m.name}`}
+                      title="In-stock items matching the prescribed name"
+                      confirmText={SEARCH_CONFIRM_TEXT}
+                      emptyText="No in-stock item found for this name."
+                    />
                   )}
                 </div>
               );

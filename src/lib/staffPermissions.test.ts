@@ -120,7 +120,7 @@ describe("pharmacy module", () => {
   });
   it.each([
     "/admin/pharmacy", "/admin/pharmacy/catalog", "/admin/pharmacy/suppliers", "/admin/pharmacy/purchase-orders",
-    "/admin/pharmacy/inventory", "/admin/pharmacy/sales", "/admin/pharmacy/compliance",
+    "/admin/pharmacy/inventory", "/admin/pharmacy/sales", "/admin/pharmacy/compliance", "/admin/pharmacy/reports",
   ])("%s resolves to pharmacy.view", (path) => {
     expect(permissionForPath(path)).toBe("pharmacy.view");
   });

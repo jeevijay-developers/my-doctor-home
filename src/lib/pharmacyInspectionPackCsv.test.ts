@@ -104,3 +104,44 @@ describe("buildInspectionPackCsv", () => {
     expect(csv).toContain("'=SUM(A1:A9)");
   });
 });
+
+describe("buildInspectionPackCsv: dispensing mode and statutory forms", () => {
+  const base: InspectionPackData = { h1_register: [], ndps_register: [], stock_movements: [], license_details: null };
+
+  it("leaves an older pack's CSV unchanged", () => {
+    const csv = buildInspectionPackCsv(base);
+    expect(csv).not.toContain("Schedule K");
+    expect(csv).not.toContain("Record Retention");
+  });
+
+  it("adds Schedule K, forms, Schedule X, day close, mode log and retention notes", () => {
+    const csv = buildInspectionPackCsv({
+      ...base,
+      dispensing_mode: "doctor_dispensary",
+      schedule_k_register: [{ label_number: 3, sale_date: "2026-12-01", patient_name: "Asha", patient_age: 30, patient_gender: "female", item_name: "Amox", strength: "500 mg", batch_number: "B1", qty: 10, prescriber_name_snapshot: null }],
+      ndps_form_3d: [{ entry_date: "2026-12-01", item_name: "Morphine", strength: null, opening_stock: 5, qty_received: 0, received_from: null, document_ref: null, qty_dispensed: 1, qty_returned: 0, qty_other_adjustments: 0, closing_stock: 4, authorised_limit: null, day_closed: true, patient_name: null, patient_address: null, patient_phone: null, illness: null, drug_qty: null, remarks: null }],
+      ndps_form_3e: [],
+      ndps_form_3h: [],
+      schedule_x_register: [],
+      ndps_day_close_status: [{ close_date: "2026-12-01", item_name: "Morphine", movement_count: 1, opening_stock: 5, closing_stock: 4, status: "closed", late_entry_count: 0 }],
+      mode_change_log: [{ from_mode: null, to_mode: "doctor_dispensary", changed_at: "2026-12-01T00:00:00Z" }],
+      retention_notes: { schedule_k: "2 years", ndps_forms: "2 years from the date of last entry" },
+    });
+    expect(csv).toContain("Schedule K Register");
+    expect(csv).toContain("3,2026-12-01,Asha,30,female,Amox 500 mg,B1,10,Not set");
+    expect(csv).toContain("NDPS Form 3D (daily account)");
+    expect(csv).toMatch(/Supplier Invoice No/);
+    expect(csv).toContain("Not recorded");
+    expect(csv).toContain("NDPS Form 3E (per patient)");
+    expect(csv).toContain("Schedule X Register");
+    expect(csv).toContain("NDPS Day Close");
+    expect(csv).toContain("Dispensing Mode Changes");
+    expect(csv).toContain("Schedule K,2 years");
+    expect(csv).toContain("Not recorded in the app");
+  });
+
+  it("omits the Schedule K section for a licensed pharmacy with no rows", () => {
+    const csv = buildInspectionPackCsv({ ...base, dispensing_mode: "licensed_pharmacy", schedule_k_register: [] });
+    expect(csv).not.toContain("Schedule K Register");
+  });
+});

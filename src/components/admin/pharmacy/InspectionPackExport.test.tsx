@@ -130,4 +130,24 @@ describe("InspectionPackExport", () => {
     fireEvent.change(screen.getByLabelText(/^from/i), { target: { value: "2026-01-01" } });
     expect(screen.queryByRole("button", { name: /download pdf/i })).toBeNull();
   });
+
+  it("shows the new registers and retention notes when the pack carries them", async () => {
+    setup({
+      data: {
+        ...emptyPack,
+        dispensing_mode: "doctor_dispensary",
+        schedule_k_register: [{ label_number: 12, sale_date: "2026-12-01", patient_name: "Asha Rao", item_name: "Amox", qty: 5 }],
+        ndps_form_3d: [], ndps_form_3e: [], ndps_form_3h: [], schedule_x_register: [], ndps_day_close_status: [],
+        mode_change_log: [],
+        retention_notes: { schedule_k: "2 years" },
+      },
+      error: null,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /prepare inspection pack/i }));
+    expect(await screen.findByText("Schedule K Register")).toBeInTheDocument();
+    expect(screen.getByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getByText("NDPS Form 3D (daily account)")).toBeInTheDocument();
+    expect(screen.getByText("Schedule K: 2 years")).toBeInTheDocument();
+    expect(screen.getByText(/Not recorded in the app/)).toBeInTheDocument();
+  });
 });

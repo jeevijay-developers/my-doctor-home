@@ -26,6 +26,7 @@ import PharmacyCatalogImportDialog, { MIGRATION_MODE_BANNER } from "./PharmacyCa
 import BulkGstDialog from "./catalog/BulkGstDialog";
 import { GstBadge, ScheduleBadge, StockCell } from "./catalog/CatalogBadges";
 import CatalogItemDialog from "./catalog/CatalogItemDialog";
+import MigrationTools from "./migration/MigrationTools";
 
 const PharmacyCatalogPage = () => {
   const { visible, loading: accessLoading } = usePharmacyAccess();
@@ -171,6 +172,7 @@ const PharmacyCatalogPage = () => {
           {MIGRATION_MODE_BANNER}
         </div>
       )}
+      {canManage && migrationMode && <MigrationTools onSwitchedOver={() => setMigrationMode(false)} />}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -212,7 +214,7 @@ const PharmacyCatalogPage = () => {
           <Input
             aria-label="Search medicines"
             className="pl-8"
-            placeholder="Search name, generic, brand, HSN..."
+            placeholder="Search name, generic, brand, HSN, barcode..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
           />
@@ -251,6 +253,9 @@ const PharmacyCatalogPage = () => {
         </Button>
         <Button size="sm" variant={filters.lowStockOnly ? "default" : "outline"} onClick={() => patchFilters({ lowStockOnly: !filters.lowStockOnly })}>
           Low stock
+        </Button>
+        <Button size="sm" variant={filters.missingBarcode ? "default" : "outline"} onClick={() => patchFilters({ missingBarcode: !filters.missingBarcode })}>
+          Missing barcode
         </Button>
         {!isDefault && <Button size="sm" variant="ghost" onClick={resetFilters}>Clear filters</Button>}
       </div>
@@ -339,6 +344,7 @@ const PharmacyCatalogPage = () => {
                         <TableCell>
                           <div className="font-medium">{r.name} {!r.is_active && <Badge variant="secondary">Inactive</Badge>}</div>
                           {subtitle(r) && <div className="text-xs text-muted-foreground">{subtitle(r)}</div>}
+                          {r.barcode && <div className="text-xs text-muted-foreground font-mono">Barcode {r.barcode}</div>}
                         </TableCell>
                         <TableCell>{FORM_LABELS[r.form]}</TableCell>
                         <TableCell className="text-right">{Number(r.pack_size)}</TableCell>
@@ -362,6 +368,7 @@ const PharmacyCatalogPage = () => {
                       <div className="min-w-0 flex-1">
                         <div className="font-medium break-words">{r.name} {!r.is_active && <Badge variant="secondary">Inactive</Badge>}</div>
                         {subtitle(r) && <div className="text-xs text-muted-foreground">{subtitle(r)}</div>}
+                        {r.barcode && <div className="text-xs text-muted-foreground font-mono">Barcode {r.barcode}</div>}
                       </div>
                       <ScheduleBadge value={r.schedule_class} />
                     </div>

@@ -25,6 +25,7 @@ const PharmacyPurchaseOrdersPage = lazy(() => import("@/components/admin/pharmac
 const PharmacyInventoryPage = lazy(() => import("@/components/admin/pharmacy/PharmacyInventoryPage"));
 const PharmacySalesPage = lazy(() => import("@/components/admin/pharmacy/PharmacySalesPage"));
 const PharmacyCompliancePage = lazy(() => import("@/components/admin/pharmacy/PharmacyCompliancePage"));
+const PharmacyReportsPage = lazy(() => import("@/components/admin/pharmacy/PharmacyReportsPage"));
 const PharmacyRecallPage = lazy(() => import("@/components/admin/pharmacy/PharmacyRecallPage"));
 
 const PageFallback = () => (
@@ -77,6 +78,7 @@ const AdminDashboard = () => (
             <Route path="inventory" element={<PermissionGate permission="pharmacy.view"><PharmacyInventoryPage /></PermissionGate>} />
             <Route path="sales" element={<PermissionGate permission="pharmacy.view"><PharmacySalesPage /></PermissionGate>} />
             <Route path="compliance" element={<PermissionGate permission="pharmacy.view"><PharmacyCompliancePage /></PermissionGate>} />
+            <Route path="reports" element={<PermissionGate permission="pharmacy.view"><PharmacyReportsPage /></PermissionGate>} />
             <Route path="recall" element={<PermissionGate permission="pharmacy.manage"><PharmacyRecallPage /></PermissionGate>} />
           </Route>
           <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />

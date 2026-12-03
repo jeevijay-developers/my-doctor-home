@@ -1027,6 +1027,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "invoices_pharmacy_sale_id_fkey"
+            columns: ["pharmacy_sale_id"]
+            isOneToOne: true
+            referencedRelation: "pharmacy_schedule_k_register"
+            referencedColumns: ["sale_id"]
+          },
+          {
             foreignKeyName: "invoices_practitioner_id_fkey"
             columns: ["practitioner_id"]
             isOneToOne: false
@@ -2592,6 +2599,13 @@ export type Database = {
             referencedRelation: "pharmacy_items"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
         ]
       }
       pharmacy_catalog_imports: {
@@ -2801,6 +2815,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "pharmacy_grn_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
+          {
             foreignKeyName: "pharmacy_grn_lines_po_line_id_fkey"
             columns: ["po_line_id"]
             isOneToOne: false
@@ -2853,10 +2874,18 @@ export type Database = {
             referencedRelation: "pharmacy_items"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "pharmacy_gst_rates_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
         ]
       }
       pharmacy_items: {
         Row: {
+          barcode: string | null
           brand_name: string | null
           created_at: string
           doctor_id: string
@@ -2866,6 +2895,7 @@ export type Database = {
           id: string
           is_active: boolean
           manufacturer: string | null
+          max_stock_level: number | null
           name: string
           pack_size: number
           reorder_level: number
@@ -2878,6 +2908,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          barcode?: string | null
           brand_name?: string | null
           created_at?: string
           doctor_id: string
@@ -2887,6 +2918,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           manufacturer?: string | null
+          max_stock_level?: number | null
           name: string
           pack_size?: number
           reorder_level?: number
@@ -2898,6 +2930,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          barcode?: string | null
           brand_name?: string | null
           created_at?: string
           doctor_id?: string
@@ -2907,6 +2940,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           manufacturer?: string | null
+          max_stock_level?: number | null
           name?: string
           pack_size?: number
           reorder_level?: number
@@ -2924,6 +2958,129 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_label_counters: {
+        Row: {
+          doctor_id: string
+          last_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          doctor_id: string
+          last_number?: number
+        }
+        Update: {
+          doctor_id?: string
+          last_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_label_counters_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_mode_change_log: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          doctor_id: string
+          from_mode: string | null
+          id: string
+          to_mode: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          doctor_id: string
+          from_mode?: string | null
+          id?: string
+          to_mode: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          doctor_id?: string
+          from_mode?: string | null
+          id?: string
+          to_mode?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_mode_change_log_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_ndps_day_close: {
+        Row: {
+          close_date: string
+          closed_at: string
+          closed_by: string | null
+          closing_balance: number
+          doctor_id: string
+          id: string
+          item_id: string
+          opening_balance: number
+        }
+        ComputedFields: never
+        Insert: {
+          close_date: string
+          closed_at?: string
+          closed_by?: string | null
+          closing_balance: number
+          doctor_id: string
+          id?: string
+          item_id: string
+          opening_balance: number
+        }
+        Update: {
+          close_date?: string
+          closed_at?: string
+          closed_by?: string | null
+          closing_balance?: number
+          doctor_id?: string
+          id?: string
+          item_id?: string
+          opening_balance?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_ndps_day_close_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_ndps_day_close_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_ndps_day_close_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_ndps_day_close_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
           },
         ]
       }
@@ -2994,6 +3151,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "pharmacy_items"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_po_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
           },
           {
             foreignKeyName: "pharmacy_po_lines_po_id_fkey"
@@ -3100,6 +3264,13 @@ export type Database = {
             foreignKeyName: "pharmacy_sale_lines_batch_id_fkey"
             columns: ["batch_id"]
             isOneToOne: false
+            referencedRelation: "pharmacy_batches_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
             referencedRelation: "pharmacy_sellable_batches"
             referencedColumns: ["id"]
           },
@@ -3118,11 +3289,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "pharmacy_sale_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
+          {
             foreignKeyName: "pharmacy_sale_lines_sale_id_fkey"
             columns: ["sale_id"]
             isOneToOne: false
             referencedRelation: "pharmacy_sales"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_schedule_k_register"
+            referencedColumns: ["sale_id"]
           },
         ]
       }
@@ -3130,11 +3315,17 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
+          dispensing_mode: string | null
           doctor_id: string
           gst_amount: number
           id: string
           invoice_id: string | null
+          label_number: number | null
+          patient_address_snapshot: string | null
+          patient_age_snapshot: number | null
+          patient_gender_snapshot: string | null
           patient_id: string | null
+          patient_name_snapshot: string | null
           payment_method: string | null
           payment_reference: string | null
           payment_status: string
@@ -3149,11 +3340,17 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by?: string | null
+          dispensing_mode?: string | null
           doctor_id: string
           gst_amount?: number
           id?: string
           invoice_id?: string | null
+          label_number?: number | null
+          patient_address_snapshot?: string | null
+          patient_age_snapshot?: number | null
+          patient_gender_snapshot?: string | null
           patient_id?: string | null
+          patient_name_snapshot?: string | null
           payment_method?: string | null
           payment_reference?: string | null
           payment_status?: string
@@ -3167,11 +3364,17 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string | null
+          dispensing_mode?: string | null
           doctor_id?: string
           gst_amount?: number
           id?: string
           invoice_id?: string | null
+          label_number?: number | null
+          patient_address_snapshot?: string | null
+          patient_age_snapshot?: number | null
+          patient_gender_snapshot?: string | null
           patient_id?: string | null
+          patient_name_snapshot?: string | null
           payment_method?: string | null
           payment_reference?: string | null
           payment_status?: string
@@ -3231,6 +3434,7 @@ export type Database = {
         Row: {
           created_at: string
           dispensing_mode: string
+          dispensing_mode_confirmed_at: string | null
           doctor_id: string
           migration_mode: boolean
           pharmacist_registration_expiry: string | null
@@ -3243,6 +3447,7 @@ export type Database = {
         Insert: {
           created_at?: string
           dispensing_mode?: string
+          dispensing_mode_confirmed_at?: string | null
           doctor_id: string
           migration_mode?: boolean
           pharmacist_registration_expiry?: string | null
@@ -3254,6 +3459,7 @@ export type Database = {
         Update: {
           created_at?: string
           dispensing_mode?: string
+          dispensing_mode_confirmed_at?: string | null
           doctor_id?: string
           migration_mode?: boolean
           pharmacist_registration_expiry?: string | null
@@ -3325,6 +3531,13 @@ export type Database = {
             foreignKeyName: "pharmacy_stock_movements_batch_id_fkey"
             columns: ["batch_id"]
             isOneToOne: false
+            referencedRelation: "pharmacy_batches_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
             referencedRelation: "pharmacy_sellable_batches"
             referencedColumns: ["id"]
           },
@@ -3348,6 +3561,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "pharmacy_items"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
           },
         ]
       }
@@ -5026,8 +5246,59 @@ export type Database = {
           },
         ]
       }
+      pharmacy_batches_v: {
+        Row: {
+          batch_number: string | null
+          created_at: string | null
+          days_to_expiry: number | null
+          doctor_id: string | null
+          expiry_date: string | null
+          expiry_status: string | null
+          form: string | null
+          id: string | null
+          item_id: string | null
+          item_is_active: boolean | null
+          item_name: string | null
+          mrp: number | null
+          shelf_location: string | null
+          stock_qty: number | null
+          strength: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_batches_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
+        ]
+      }
       pharmacy_catalog_v: {
         Row: {
+          barcode: string | null
           brand_name: string | null
           created_at: string | null
           doctor_id: string | null
@@ -5040,6 +5311,7 @@ export type Database = {
           is_active: boolean | null
           is_low_stock: boolean | null
           manufacturer: string | null
+          max_stock_level: number | null
           name: string | null
           pack_size: number | null
           reorder_level: number | null
@@ -5078,6 +5350,54 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      pharmacy_ndps_ledger: {
+        Row: {
+          doctor_id: string | null
+          event_at: string | null
+          event_date: string | null
+          item_id: string | null
+          item_name: string | null
+          movement_id: string | null
+          movement_type: string | null
+          qty_delta: number | null
+          reason: string | null
+          reference_id: string | null
+          reference_table: string | null
+          running_stock: number | null
+          strength: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_stock_movements_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
+        ]
+      }
       pharmacy_ndps_register: {
         Row: {
           doctor_id: string | null
@@ -5112,7 +5432,136 @@ export type Database = {
             referencedRelation: "pharmacy_items"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
         ]
+      }
+      pharmacy_schedule_k_register: {
+        Row: {
+          batch_id: string | null
+          batch_number: string | null
+          doctor_id: string | null
+          event_at: string | null
+          form: string | null
+          item_id: string | null
+          item_name: string | null
+          label_number: number | null
+          patient_address: string | null
+          patient_age: number | null
+          patient_gender: string | null
+          patient_id: string | null
+          patient_name: string | null
+          prescriber_address_snapshot: string | null
+          prescriber_name_snapshot: string | null
+          prescription_id: string | null
+          qty: number | null
+          sale_date: string | null
+          sale_id: string | null
+          sale_line_id: string | null
+          strength: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_sale_lines_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_batches_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_sellable_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients_with_doctors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_prescription_id_fkey"
+            columns: ["prescription_id"]
+            isOneToOne: false
+            referencedRelation: "prescriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_schedule_x_register: {
+        Row: {
+          batch_id: string | null
+          batch_number: string | null
+          direction: string | null
+          doctor_id: string | null
+          event_at: string | null
+          item_id: string | null
+          item_name: string | null
+          patient_id: string | null
+          patient_name: string | null
+          prescriber_address_snapshot: string | null
+          prescriber_name_snapshot: string | null
+          prescription_date: string | null
+          prescription_id: string | null
+          qty: number | null
+          sale_date: string | null
+          sale_id: string | null
+          sale_line_id: string | null
+          strength: string | null
+        }
+        ComputedFields: never
+        Relationships: []
       }
       pharmacy_sellable_batches: {
         Row: {
@@ -5185,6 +5634,50 @@ export type Database = {
             columns: ["item_id"]
             isOneToOne: false
             referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_stock_v"
+            referencedColumns: ["item_id"]
+          },
+        ]
+      }
+      pharmacy_stock_v: {
+        Row: {
+          barcode: string | null
+          batch_count: number | null
+          doctor_id: string | null
+          expired_qty: number | null
+          expired_value_cost: number | null
+          expiring_30_qty: number | null
+          expiring_90_qty: number | null
+          form: string | null
+          has_batches: boolean | null
+          is_active: boolean | null
+          is_low_stock: boolean | null
+          is_out_of_stock: boolean | null
+          item_id: string | null
+          max_stock_level: number | null
+          name: string | null
+          nearest_expiry: string | null
+          reorder_level: number | null
+          reorder_qty: number | null
+          sellable_qty: number | null
+          strength: string | null
+          suggested_order_qty: number | null
+          value_cost: number | null
+          value_mrp: number | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_items_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -5280,6 +5773,10 @@ export type Database = {
           _practitioner_id: string
         }
         Returns: boolean
+      }
+      close_ndps_day: {
+        Args: { _date: string; _doctor_id: string }
+        Returns: number
       }
       compute_prorata_mrp: {
         Args: { _pack_mrp: number; _pack_size: number; _qty: number }
@@ -5511,6 +6008,22 @@ export type Database = {
         Args: { _doctor_id: string; _from: string; _to: string }
         Returns: Json
       }
+      get_inventory_summary: {
+        Args: { _doctor_id: string }
+        Returns: {
+          expired_batches: number
+          expired_qty: number
+          expired_value_cost: number
+          expiring_30_batches: number
+          expiring_30_qty: number
+          expiring_90_batches: number
+          low_stock_items: number
+          out_of_stock_items: number
+          stocked_items: number
+          value_cost: number
+          value_mrp: number
+        }[]
+      }
       get_my_practitioner_revenue: {
         Args: { _from: string; _to: string }
         Returns: Json
@@ -5518,6 +6031,52 @@ export type Database = {
       get_my_queue_status: {
         Args: { _doctor_id: string; _phone: string; _token: string }
         Returns: Json
+      }
+      get_ndps_day_close_status: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          close_date: string
+          closed_at: string
+          closed_by: string
+          closing_stock: number
+          item_id: string
+          item_name: string
+          late_entry_count: number
+          movement_count: number
+          opening_stock: number
+          status: string
+        }[]
+      }
+      get_ndps_form_register: {
+        Args: { _doctor_id: string; _form: string; _from: string; _to: string }
+        Returns: {
+          authorised_limit: number
+          closed_at: string
+          closed_by: string
+          closing_stock: number
+          day_closed: boolean
+          dispensed_to: Json
+          document_ref: string
+          drug_qty: number
+          entry_date: string
+          form: string
+          illness: string
+          item_id: string
+          item_name: string
+          opening_stock: number
+          patient_address: string
+          patient_id: string
+          patient_name: string
+          patient_phone: string
+          qty_dispensed: number
+          qty_other_adjustments: number
+          qty_received: number
+          qty_returned: number
+          received_from: string
+          remarks: string
+          sale_id: string
+          strength: string
+        }[]
       }
       get_or_create_dev_user:
         | {
@@ -5540,6 +6099,49 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      get_pharmacy_expiry_loss: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          batches: number
+          cost_lost: number
+          item_id: string
+          name: string
+          quantity: number
+          strength: string
+        }[]
+      }
+      get_pharmacy_expiry_loss_totals: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          batches: number
+          cost_lost: number
+          items: number
+          quantity: number
+        }[]
+      }
+      get_pharmacy_gst_summary: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          cgst_amount: number
+          gst_amount: number
+          lines: number
+          rate_percent: number
+          returns_gst_amount: number
+          returns_taxable_value: number
+          sgst_amount: number
+          taxable_value: number
+        }[]
+      }
+      get_pharmacy_hsn_summary: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          gst_amount: number
+          hsn_code: string
+          quantity: number
+          rate_percent: number
+          taxable_value: number
+        }[]
+      }
       get_pharmacy_import_access: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -5554,6 +6156,119 @@ export type Database = {
           days_remaining: number
           expiry: string
           kind: string
+        }[]
+      }
+      get_pharmacy_margin_report: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          cost: number
+          item_id: string
+          margin: number
+          margin_percent: number
+          name: string
+          quantity: number
+          revenue_ex_gst: number
+        }[]
+      }
+      get_pharmacy_margin_totals: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          cost: number
+          margin: number
+          margin_percent: number
+          quantity: number
+          revenue_ex_gst: number
+        }[]
+      }
+      get_pharmacy_purchase_summary: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          grns: number
+          items_received: number
+          quantity_received: number
+          supplier_id: string
+          supplier_name: string
+          value_at_cost: number
+        }[]
+      }
+      get_pharmacy_report_overview: {
+        Args: { _doctor_id: string }
+        Returns: {
+          last7_bills: number
+          last7_sales: number
+          month_bills: number
+          month_sales: number
+          today_bills: number
+          today_sales: number
+        }[]
+      }
+      get_pharmacy_sales_by_payment: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          bills: number
+          gross_sales: number
+          net_sales: number
+          payment_method: string
+          returns_amount: number
+        }[]
+      }
+      get_pharmacy_sales_report: {
+        Args: {
+          _doctor_id: string
+          _from: string
+          _group?: string
+          _to: string
+        }
+        Returns: {
+          bills: number
+          gross_sales: number
+          gst_collected: number
+          items_sold: number
+          net_sales: number
+          period: string
+          returns_amount: number
+        }[]
+      }
+      get_pharmacy_stock_for_names: {
+        Args: { _doctor_id: string; _names: string[] }
+        Returns: {
+          input_name: string
+          item_id: string
+          match_kind: string
+          name: string
+          sellable_qty: number
+        }[]
+      }
+      get_pharmacy_substitutes: {
+        Args: { _doctor_id: string; _item_id: string; _limit?: number }
+        Returns: {
+          expiring_90_qty: number
+          form: string
+          generic_name: string
+          item_id: string
+          match_level: string
+          mrp: number
+          name: string
+          nearest_expiry: string
+          schedule_class: string
+          sellable_qty: number
+          strength: string
+        }[]
+      }
+      get_pharmacy_top_items: {
+        Args: {
+          _by?: string
+          _doctor_id: string
+          _from: string
+          _limit?: number
+          _to: string
+        }
+        Returns: {
+          item_id: string
+          name: string
+          quantity: number
+          revenue: number
+          strength: string
         }[]
       }
       get_practitioner_revenue: {
@@ -5621,6 +6336,67 @@ export type Database = {
           reorder_level: number
           reorder_qty: number
         }[]
+      }
+      get_schedule_k_register: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          batch_id: string | null
+          batch_number: string | null
+          doctor_id: string | null
+          event_at: string | null
+          form: string | null
+          item_id: string | null
+          item_name: string | null
+          label_number: number | null
+          patient_address: string | null
+          patient_age: number | null
+          patient_gender: string | null
+          patient_id: string | null
+          patient_name: string | null
+          prescriber_address_snapshot: string | null
+          prescriber_name_snapshot: string | null
+          prescription_id: string | null
+          qty: number | null
+          sale_date: string | null
+          sale_id: string | null
+          sale_line_id: string | null
+          strength: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "pharmacy_schedule_k_register"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      get_schedule_x_register: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          batch_id: string | null
+          batch_number: string | null
+          direction: string | null
+          doctor_id: string | null
+          event_at: string | null
+          item_id: string | null
+          item_name: string | null
+          patient_id: string | null
+          patient_name: string | null
+          prescriber_address_snapshot: string | null
+          prescriber_name_snapshot: string | null
+          prescription_date: string | null
+          prescription_id: string | null
+          qty: number | null
+          sale_date: string | null
+          sale_id: string | null
+          sale_line_id: string | null
+          strength: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "pharmacy_schedule_x_register"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       get_seat_order_quote: { Args: { _qty: number }; Returns: Json }
       get_shared_prescription: {
@@ -5700,6 +6476,20 @@ export type Database = {
         Args: { _format: string; _from: string; _to: string }
         Returns: string
       }
+      lookup_pharmacy_item_by_barcode: {
+        Args: { _code: string; _doctor_id: string }
+        Returns: {
+          form: string
+          is_active: boolean
+          item_id: string
+          mrp: number
+          name: string
+          nearest_expiry: string
+          pack_size: number
+          sellable_qty: number
+          strength: string
+        }[]
+      }
       multi_doctor_setting_valid: {
         Args: { _key: string; _value: Json }
         Returns: boolean
@@ -5724,6 +6514,10 @@ export type Database = {
         Returns: boolean
       }
       patient_import_row_error: { Args: { _r: Json }; Returns: string }
+      pharmacy_caller_can: {
+        Args: { _doctor_id: string; _perm: string }
+        Returns: boolean
+      }
       pharmacy_caller_clinic: { Args: { _permission: string }; Returns: string }
       pharmacy_import_clinic: {
         Args: Record<PropertyKey, never>
@@ -5734,10 +6528,48 @@ export type Database = {
         Returns: boolean
       }
       pharmacy_import_row_error: { Args: { _r: Json }; Returns: string }
+      pharmacy_normalize_barcode: { Args: { _code: string }; Returns: string }
+      pharmacy_report_check: {
+        Args: {
+          _doctor_id: string
+          _from: string
+          _perms: string[]
+          _to: string
+        }
+        Returns: undefined
+      }
+      pharmacy_report_events: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: {
+          amount: number
+          batch_id: string
+          cost: number
+          ev_date: string
+          gst: number
+          item_id: string
+          kind: string
+          qty: number
+          rate: number
+          sale_id: string
+        }[]
+      }
+      pharmacy_rx_can_read: { Args: { _doctor_id: string }; Returns: boolean }
       pharmacy_sale_add_lines: {
         Args: { _doctor_id: string; _lines: Json; _sale_id: string }
         Returns: number[]
       }
+      pharmacy_search_text: {
+        Args: {
+          _brand: string
+          _generic: string
+          _name: string
+          _strength: string
+        }
+        Returns: string
+      }
+      pharmacy_strength_key: { Args: { _t: string }; Returns: string }
+      pharmacy_text_key: { Args: { _t: string }; Returns: string }
+      pharmacy_today: { Args: Record<PropertyKey, never>; Returns: string }
       phone_owns_clinic: { Args: { _digits: string }; Returns: boolean }
       platform_int_setting: {
         Args: { _default: number; _key: string }
@@ -5958,6 +6790,21 @@ export type Database = {
           total_count: number
         }[]
       }
+      search_pharmacy_for_prescribing: {
+        Args: { _doctor_id: string; _limit?: number; _query: string }
+        Returns: {
+          expiring_90_qty: number
+          form: string
+          generic_name: string
+          item_id: string
+          mrp: number
+          name: string
+          nearest_expiry: string
+          schedule_class: string
+          sellable_qty: number
+          strength: string
+        }[]
+      }
       seat_order_quote: {
         Args: { _doctor_id: string; _qty: number }
         Returns: Json
@@ -6132,12 +6979,14 @@ export type Database = {
       }
       upsert_pharmacy_item: {
         Args: {
+          _barcode?: string
           _brand_name: string
           _form: string
           _generic_name: string
           _hsn_code: string
           _id: string
           _manufacturer: string
+          _max_stock_level?: number
           _name: string
           _pack_size: number
           _reorder_level: number
@@ -6186,6 +7035,10 @@ export type Database = {
       withdraw_plan_request: {
         Args: { _request_id: string }
         Returns: undefined
+      }
+      write_off_expired_stock: {
+        Args: { _batch_ids: string[]; _reason?: string }
+        Returns: number
       }
     }
     Enums: {

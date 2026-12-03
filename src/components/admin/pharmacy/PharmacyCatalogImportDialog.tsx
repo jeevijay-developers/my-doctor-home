@@ -18,6 +18,9 @@ import {
 import { importPharmacyCatalog, type ImportOutcome, type SendImportFn } from "@/lib/pharmacyImport";
 import { importErrorMessage } from "@/lib/pharmacyImportApi";
 import { usePharmacyImportAccess } from "@/hooks/usePharmacyImportAccess";
+import { snapshotBatchIds } from "@/lib/pharmacy/migrationData";
+import ImportControlTotals, { PackSizeAssumedNotice } from "./migration/ImportControlTotals";
+import ImportReconciliationCard from "./migration/ImportReconciliationCard";
 
 export const MIGRATION_MODE_BANNER =
   "Running in parallel with your existing system — verify stock counts before switching over.";
@@ -31,7 +34,7 @@ type Props = {
   onMigrationModeChange: (on: boolean) => void;
 };
 
-type Preview = { fileName: string; rows: ImportRow[]; errors: RowError[] };
+type Preview = { fileName: string; rows: ImportRow[]; errors: RowError[]; packSizeAssumed: number };
 
 const MAX_ERRORS_SHOWN = 50;
 const plural = (n: number, word: string) => `${n} ${n === 1 ? word : word.endsWith("ch") ? `${word}es` : `${word}s`}`;
@@ -58,6 +61,9 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
   const [preview, setPreview] = useState<Preview | null>(null);
   const [result, setResult] = useState<Extract<ImportOutcome, { ok: true }> | null>(null);
   const [modeBusy, setModeBusy] = useState(false);
+  // Verified migration: the Import button waits for an acknowledgement when a typed old-software figure does not match.
+  const [totalsBlocked, setTotalsBlocked] = useState(false);
+  const [reconcile, setReconcile] = useState<{ rows: ImportRow[]; before: Set<string> | null } | null>(null);
   const [modeError, setModeError] = useState<string | null>(null);
   const { access, failed: accessFailed, refresh: refreshAccess } = usePharmacyImportAccess(open);
   const runId = useRef(0);
@@ -68,6 +74,7 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
     runId.current += 1;
     importing.current = false;
     setBusy(null); setMessage(null); setPreview(null); setResult(null); setModeError(null);
+    setTotalsBlocked(false); setReconcile(null);
   };
   useEffect(() => { if (open) reset(); }, [open]);
 
@@ -97,7 +104,7 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
       if (id !== runId.current) return;
       const parsed = parsePharmacyCsv(text);
       if (parsed.fileError) { setMessage(parsed.fileError); return; }
-      setPreview({ fileName: file.name, rows: parsed.rows, errors: parsed.errors });
+      setPreview({ fileName: file.name, rows: parsed.rows, errors: parsed.errors, packSizeAssumed: parsed.packSizeAssumedCount ?? 0 });
     } catch {
       if (id === runId.current) setMessage("Could not read that file. Please choose a CSV file.");
     } finally {
@@ -112,12 +119,14 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
     setBusy("importing");
     setMessage(null);
     try {
+      // Remember which batches exist now, so the reconciliation can count only what this import adds.
+      const before = await snapshotBatchIds();
       const res = await importPharmacyCatalog(preview.rows, sendImport, preview.fileName);
       // The catalog and the day's allowance changed even if the dialog was closed meanwhile.
       if (res.ok) onImported();
       void refreshAccess();
       if (id !== runId.current) return;
-      if (res.ok) setResult(res);
+      if (res.ok) { setReconcile({ rows: preview.rows, before }); setResult(res); }
       else setMessage((res as Extract<ImportOutcome, { ok: false }>).message); // no strictNullChecks, so `else` does not narrow
     } finally {
       if (id === runId.current) { importing.current = false; setBusy(null); }
@@ -157,6 +166,7 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
         ) : result ? (
           <div className="space-y-3 text-sm">
             <p className="font-medium text-foreground" role="status">Imported {plural(result.imported, "item")}</p>
+            {preview && preview.packSizeAssumed > 0 && <PackSizeAssumedNotice count={result.imported} />}
             {result.duplicates > 0 && <p className="text-muted-foreground">{result.duplicates} skipped because they already exist</p>}
             {(preview?.errors.length ?? 0) > 0 && (
               <p className="text-muted-foreground">{plural(preview!.errors.length, "row")} with problems were not imported.</p>
@@ -185,6 +195,7 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
                 )}
               </div>
             )}
+            {reconcile && <ImportReconciliationCard rows={reconcile.rows} before={reconcile.before} serverRejected={result.rejectedCount} />}
             <DialogFooter>
               <Button className="bg-royal hover:bg-royal/90" onClick={() => onOpenChange(false)}>Done</Button>
             </DialogFooter>
@@ -220,6 +231,8 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
               <p className="text-muted-foreground">Items that already exist in your catalog are skipped when you import.</p>
               <p className={preview.errors.length > 0 ? "text-destructive" : "text-muted-foreground"}>{preview.errors.length} with problems (skipped)</p>
             </div>
+            <PackSizeAssumedNotice count={preview.packSizeAssumed} />
+            {preview.rows.length > 0 && <ImportControlTotals rows={preview.rows} problemRows={preview.errors.length} onBlockedChange={setTotalsBlocked} />}
             {message && <p className="text-sm text-destructive" role="alert">{message}</p>}
             {preview.errors.length > 0 && (
               <div className="max-h-48 overflow-y-auto rounded-md border border-border divide-y divide-border">
@@ -236,7 +249,7 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
             )}
             <DialogFooter className="gap-2 sm:gap-2">
               <Button variant="outline" onClick={() => { reset(); }}>Choose another file</Button>
-              <Button className="bg-royal hover:bg-royal/90" disabled={preview.rows.length === 0} onClick={startImport}>
+              <Button className="bg-royal hover:bg-royal/90" disabled={preview.rows.length === 0 || totalsBlocked} onClick={startImport}>
                 Import {plural(preview.rows.length, "item")}
               </Button>
             </DialogFooter>
@@ -250,7 +263,7 @@ const PharmacyCatalogImportDialog = ({ open, onOpenChange, onImported, migration
               <li>
                 <span className="font-medium">Fill in the columns.</span>
                 <ul className="mt-1 list-disc pl-5 space-y-0.5 text-muted-foreground">
-                  <li>Required: Item Name, Form and Pack Size.</li>
+                  <li>Required: Item Name. Pack Size is read when the file has it; without a Pack Size column every item gets 1 and you are warned.</li>
                   <li>Optional: Generic Name, Strength, Manufacturer, HSN Code, Schedule Class and Unit of Measure.</li>
                   <li>Opening stock, optional: Opening Stock Qty, with Batch Number, Expiry Date and MRP for any row that has stock. Cost Price defaults to MRP when left blank.</li>
                   <li>Dates are written DD/MM/YYYY, for example 15/03/2027. Month-only expiry such as 03/2027 means the last day of that month.</li>

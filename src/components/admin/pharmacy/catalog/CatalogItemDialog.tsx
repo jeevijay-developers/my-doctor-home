@@ -51,7 +51,7 @@ export default function CatalogItemDialog({ open, onOpenChange, item, onSaved }:
 
   const set = <K extends keyof CatalogForm>(key: K, value: CatalogForm[K]) => setForm((f) => ({ ...f, [key]: value }));
 
-  const text = (key: keyof CatalogForm, label: string, opts?: { placeholder?: string; inputMode?: "numeric" | "decimal" }) => (
+  const text = (key: keyof CatalogForm, label: string, opts?: { placeholder?: string; inputMode?: "numeric" | "decimal"; hint?: string; noEnterSubmit?: boolean }) => (
     <div className="space-y-1">
       <Label htmlFor={`cat-${key}`}>{label}</Label>
       <Input
@@ -61,7 +61,10 @@ export default function CatalogItemDialog({ open, onOpenChange, item, onSaved }:
         inputMode={opts?.inputMode}
         aria-invalid={!!errors[key]}
         onChange={(e) => set(key, e.target.value as never)}
+        // A USB wedge scanner types the code and then presses Enter: that must only finish the entry.
+        onKeyDown={opts?.noEnterSubmit ? (e) => { if (e.key === "Enter") e.preventDefault(); } : undefined}
       />
+      {opts?.hint && !errors[key] && <p className="text-xs text-muted-foreground">{opts.hint}</p>}
       {errors[key] && <p className="text-xs text-destructive">{errors[key]}</p>}
     </div>
   );
@@ -141,8 +144,17 @@ export default function CatalogItemDialog({ open, onOpenChange, item, onSaved }:
           {text("packSize", "Units per pack *", { inputMode: "decimal" })}
           {text("hsnCode", "HSN code", { placeholder: "4 to 8 digits", inputMode: "numeric" })}
           {text("shelfLocation", "Shelf location", { placeholder: "e.g. A2" })}
+          {text("barcode", "Barcode", { placeholder: "Scan or type the code", hint: "Scan the pack barcode into this box", noEnterSubmit: true })}
+          <div className="hidden sm:block" aria-hidden />
           {text("reorderLevel", "Reorder when stock falls below", { inputMode: "decimal" })}
           {text("reorderQty", "Reorder quantity", { inputMode: "decimal" })}
+          <div className="sm:col-span-2 space-y-1">
+            {text("maxStockLevel", "Maximum stock (optional)", { inputMode: "decimal" })}
+            <p className="text-xs text-muted-foreground">
+              Suggested order quantity when stock is low: with a maximum, the maximum minus what you have; otherwise the reorder quantity, or the
+              shortfall below the reorder level when no reorder quantity is set.
+            </p>
+          </div>
 
           <div className="space-y-1">
             <Label htmlFor="cat-gst">GST rate</Label>

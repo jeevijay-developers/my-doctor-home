@@ -15,6 +15,11 @@ import {
   validateInspectionRange,
   EMPTY_NOTICE,
   NOT_SET,
+  RETENTION_LABELS,
+  ndpsDailyCells,
+  ndpsDailyHead,
+  ndpsPatientCells,
+  ndpsPatientHead,
   type InspectionPackData,
 } from "@/lib/pharmacyInspectionPackCsv";
 import { Button } from "@/components/ui/button";
@@ -84,6 +89,16 @@ export default function InspectionPackExport({ doctorId }: Props) {
       ndps_register: d.ndps_register ?? [],
       stock_movements: d.stock_movements ?? [],
       license_details: d.license_details ?? null,
+      // New registers: kept as undefined when an older server omits them, so they are simply not shown.
+      dispensing_mode: d.dispensing_mode,
+      schedule_k_register: d.schedule_k_register,
+      schedule_x_register: d.schedule_x_register,
+      ndps_form_3d: d.ndps_form_3d,
+      ndps_form_3e: d.ndps_form_3e,
+      ndps_form_3h: d.ndps_form_3h,
+      ndps_day_close_status: d.ndps_day_close_status,
+      mode_change_log: d.mode_change_log,
+      retention_notes: d.retention_notes,
     });
     setPackRange({ ...range });
   };
@@ -239,6 +254,98 @@ export default function InspectionPackExport({ doctorId }: Props) {
                 </tr>
               ))}
             </PackSection>
+
+            {pack.dispensing_mode !== undefined && (
+              <p className="text-sm">Dispensing mode: {pack.dispensing_mode ?? "Not confirmed"}</p>
+            )}
+            {pack.schedule_k_register && (pack.dispensing_mode === "doctor_dispensary" || pack.schedule_k_register.length > 0) && (
+              <PackSection title="Schedule K Register" empty={pack.schedule_k_register.length === 0}
+                head={["Label No", "Date", "Patient", "Medicine", "Qty"]}>
+                {pack.schedule_k_register.map((r, i) => (
+                  <tr key={`k-${r.label_number}-${i}`} data-pharmacy-pack-row>
+                    <td>{r.label_number}</td>
+                    <td>{packDate(r.sale_date)}</td>
+                    <td>{r.patient_name || NOT_SET}</td>
+                    <td>{r.item_name}</td>
+                    <td className="text-right">{r.qty}</td>
+                  </tr>
+                ))}
+              </PackSection>
+            )}
+            {pack.ndps_form_3d && (
+              <PackSection title="NDPS Form 3D (daily account)" empty={pack.ndps_form_3d.length === 0} head={ndpsDailyHead()}>
+                {pack.ndps_form_3d.map((r, i) => (
+                  <tr key={`3d-${i}`} data-pharmacy-pack-row>{ndpsDailyCells(r).map((c, j) => <td key={j}>{String(c)}</td>)}</tr>
+                ))}
+              </PackSection>
+            )}
+            {pack.ndps_form_3e && (
+              <PackSection title="NDPS Form 3E (per patient)" empty={pack.ndps_form_3e.length === 0} head={ndpsPatientHead()}>
+                {pack.ndps_form_3e.map((r, i) => (
+                  <tr key={`3e-${i}`} data-pharmacy-pack-row>{ndpsPatientCells(r).map((c, j) => <td key={j}>{String(c)}</td>)}</tr>
+                ))}
+              </PackSection>
+            )}
+            {pack.ndps_form_3h && (
+              <PackSection title="NDPS Form 3H (daily account, reduced)" empty={pack.ndps_form_3h.length === 0} head={ndpsDailyHead()}>
+                {pack.ndps_form_3h.map((r, i) => (
+                  <tr key={`3h-${i}`} data-pharmacy-pack-row>{ndpsDailyCells(r).map((c, j) => <td key={j}>{String(c)}</td>)}</tr>
+                ))}
+              </PackSection>
+            )}
+            {pack.schedule_x_register && (
+              <PackSection title="Schedule X Register" empty={pack.schedule_x_register.length === 0}
+                head={["Date", "Direction", "Patient", "Medicine", "Qty"]}>
+                {pack.schedule_x_register.map((r, i) => (
+                  <tr key={`x-${i}`} data-pharmacy-pack-row>
+                    <td>{packDate(r.sale_date)}</td>
+                    <td>{r.direction}</td>
+                    <td>{r.patient_name || NOT_SET}</td>
+                    <td>{r.item_name}</td>
+                    <td className="text-right">{r.qty}</td>
+                  </tr>
+                ))}
+              </PackSection>
+            )}
+            {pack.ndps_day_close_status && (
+              <PackSection title="NDPS Day Close" empty={pack.ndps_day_close_status.length === 0}
+                head={["Date", "Medicine", "Status", "Opening", "Closing"]}>
+                {pack.ndps_day_close_status.map((r, i) => (
+                  <tr key={`dc-${i}`} data-pharmacy-pack-row>
+                    <td>{packDate(r.close_date)}</td>
+                    <td>{r.item_name}</td>
+                    <td>{r.status}</td>
+                    <td className="text-right">{r.opening_stock}</td>
+                    <td className="text-right">{r.closing_stock}</td>
+                  </tr>
+                ))}
+              </PackSection>
+            )}
+            {pack.mode_change_log && pack.mode_change_log.length > 0 && (
+              <PackSection title="Dispensing Mode Changes" empty={false} head={["Date", "From", "To"]}>
+                {pack.mode_change_log.map((r, i) => (
+                  <tr key={`mc-${i}`} data-pharmacy-pack-row>
+                    <td>{packDate(r.changed_at)}</td>
+                    <td>{r.from_mode ?? "Not confirmed"}</td>
+                    <td>{r.to_mode}</td>
+                  </tr>
+                ))}
+              </PackSection>
+            )}
+            {pack.retention_notes && (
+              <div data-pharmacy-pack-row>
+                <h3 className="mb-2 font-semibold">Record Retention</h3>
+                <ul className="text-sm">
+                  {Object.entries(pack.retention_notes).map(([k, v]) => (
+                    <li key={k}>{RETENTION_LABELS[k] ?? k}: {v}</li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-gray-600">
+                  Not recorded in the app: authorised limit, supplier invoice or consignment note number, patient
+                  registration numbers (Form 3F), signatures. Complete these on the printed form.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
