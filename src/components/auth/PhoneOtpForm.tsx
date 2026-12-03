@@ -12,6 +12,7 @@ import { CountryCodeSelect } from "@/components/ui/country-code-select";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { otpService } from "@/lib/auth/otp/otpService";
+import { normalizePhoneNumber } from "@/lib/auth/otp/productionOtpService";
 import { supabase } from "@/integrations/supabase/client";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ interface Props {
   mode: "login" | "signup";
   onAuthenticated: (session: Session) => void;
   onRequestSignup?: () => void;
+  onRequestLogin?: () => void;
   onAccountTypeChange?: (type: "doctor" | "mr") => void;
 }
 
@@ -49,7 +51,7 @@ async function checkAccountTypeMismatch(userId: string, chosen: "doctor" | "mr")
   return null;
 }
 
-export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, onAccountTypeChange }: Props) {
+export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, onRequestLogin, onAccountTypeChange }: Props) {
   const [step, setStep] = useState<"enter-phone" | "enter-otp">("enter-phone");
   const [phone, setPhone] = useState("");
   const [fullName, setFullName] = useState("");
@@ -61,6 +63,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
   const [loading, setLoading] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [showSignupLink, setShowSignupLink] = useState(false);
+  const [showLoginLink, setShowLoginLink] = useState(false);
   const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState<string | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
@@ -88,6 +91,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
     if (inFlight.current) return;
     setPhoneError(null);
     setShowSignupLink(false);
+    setShowLoginLink(false);
 
     if (mode === "signup" && !agreedToPolicies) {
       setPhoneError("Please agree to the Terms of Service and Privacy Policy.");
@@ -116,6 +120,21 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
     inFlight.current = true;
     setLoading(true);
     try {
+      if (mode === "signup" && accountType === "mr") {
+        const { data: checkData, error: checkError } = await supabase.functions.invoke("check-phone-registration", {
+          body: { phone: normalizePhoneNumber(phone), account_type: "mr" },
+        });
+        if (checkError || checkData?.allowed !== true) {
+          setPhoneError(
+            checkError
+              ? "Couldn't verify this number right now. Please try again."
+              : "This number is already registered on Doctylia. Please log in, or use a different number to register as an MR."
+          );
+          if (!checkError) setShowLoginLink(true);
+          return;
+        }
+      }
+
       const res = await otpService.sendOtp({
         phone,
         mode,
@@ -438,6 +457,16 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
             onClick={() => onRequestSignup?.()}
           >
             Sign up instead
+          </button>
+        )}
+        {showLoginLink && (
+          <button
+            type="button"
+            className="text-xs font-medium hover:underline mt-1 block"
+            style={{ color: PRIMARY }}
+            onClick={() => onRequestLogin?.()}
+          >
+            Log In
           </button>
         )}
       </div>
