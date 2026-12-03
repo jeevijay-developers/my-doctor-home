@@ -19,6 +19,8 @@ export const PHARMACY_SECTIONS: readonly PharmacySection[] = [
     description: "Order from suppliers and receive stock." },
   { key: "suppliers", label: "Suppliers", path: "/admin/pharmacy/suppliers", permission: "pharmacy.view",
     description: "Supplier details and licences." },
+  { key: "reports", label: "Reports", path: "/admin/pharmacy/reports", permission: "pharmacy.view",
+    description: "Sales, GST, margin and stock reports." },
   { key: "compliance", label: "Compliance", path: "/admin/pharmacy/compliance", permission: "pharmacy.view",
     description: "Licence expiry, Schedule H1 and NDPS registers, inspection pack." },
   { key: "recall", label: "Batch recall", path: "/admin/pharmacy/recall", permission: "pharmacy.manage",

@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plus, Trash2, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Loader2, Plus, ScanLine, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
+import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
+import { BarcodeLookupError, lookupItemByBarcode } from "@/lib/pharmacy/barcodeLookup";
+import { ScanButton } from "@/components/admin/pharmacy/scan/BarcodeCameraDialog";
+import SalePatientPicker from "@/components/admin/pharmacy/sale/SalePatientPicker";
+import { patientRequired, saleErrorMessage, useDispensingMode, type SalePatient } from "@/lib/pharmacy/salePatient";
 import {
   createOtcSale,
   dispensingErrorMessage,
@@ -39,8 +45,13 @@ const table = (name: string) => (supabase as unknown as { from: (t: string) => a
 
 const PharmacySalesPage = () => {
   const { visible, loading } = usePharmacyAccess();
-  const { can } = useProfile();
+  const { can, profile } = useProfile();
+  const doctorId = profile?.id ?? null;
   const canDispense = can("pharmacy.dispense");
+  const { mode, confirmed } = useDispensingMode(profile?.id);
+  const needPatient = patientRequired(mode, confirmed);
+  const [patient, setPatient] = useState<SalePatient | null>(null);
+  const [patientError, setPatientError] = useState<string | null>(null);
 
   const [tab, setTab] = useState("new");
   const [query, setQuery] = useState("");
@@ -49,6 +60,12 @@ const PharmacySalesPage = () => {
   const [method, setMethod] = useState<"" | PaymentMethod>("cash");
   const [reference, setReference] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const [scanText, setScanText] = useState("");
+  const [scanMsg, setScanMsg] = useState<{ tone: "ok" | "warn"; text: string; catalogLink?: boolean } | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const cartRef = useRef<CartLine[]>([]);
+  cartRef.current = cart;
 
   const [sales, setSales] = useState<SaleRow[]>([]);
   const [salesLoading, setSalesLoading] = useState(false);
@@ -87,6 +104,54 @@ const PharmacySalesPage = () => {
     if (visible && tab === "recent") void loadSales();
   }, [visible, tab, loadSales]);
 
+  useEffect(() => {
+    if (!flashId) return;
+    const t = setTimeout(() => setFlashId(null), 1200);
+    return () => clearTimeout(t);
+  }, [flashId]);
+
+  const handleScan = useCallback(
+    async (raw: string) => {
+      setScanText("");
+      const code = raw.trim();
+      if (!code || !doctorId) return;
+      try {
+        const found = await lookupItemByBarcode(doctorId, code);
+        if (!found) {
+          setScanMsg({ tone: "warn", text: "Barcode not in your catalog", catalogLink: true });
+          return;
+        }
+        const { item } = found;
+        const label = [item.name, item.strength].filter(Boolean).join(" ");
+        if (!item.is_active) {
+          setScanMsg({ tone: "warn", text: `${label} is inactive and cannot be sold` });
+          return;
+        }
+        if (!(item.sellable_qty > 0)) {
+          setScanMsg({ tone: "warn", text: `${label} is out of stock` });
+          return;
+        }
+        const existing = cartRef.current.find((l) => l.itemId === item.item_id);
+        if (existing && existing.qty + 1 > item.sellable_qty) {
+          setScanMsg({ tone: "warn", text: `Only ${item.sellable_qty} of ${label} in stock` });
+          return;
+        }
+        setCart((c) =>
+          c.some((l) => l.itemId === item.item_id)
+            ? c.map((l) => (l.itemId === item.item_id ? { ...l, qty: l.qty + 1 } : l))
+            : [...c, { itemId: item.item_id, name: label, qty: 1 }],
+        );
+        setFlashId(item.item_id);
+        setScanMsg({ tone: "ok", text: `Added ${label}` });
+      } catch (e) {
+        setScanMsg({ tone: "warn", text: e instanceof BarcodeLookupError ? e.message : "Could not look up the barcode" });
+      }
+    },
+    [doctorId],
+  );
+
+  useBarcodeScanner({ enabled: visible && canDispense && tab === "new" && !openSale, onScan: handleScan });
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -110,10 +175,15 @@ const PharmacySalesPage = () => {
   };
 
   const submit = async () => {
+    if (needPatient && !patient) {
+      setPatientError("Choose the patient for this sale.");
+      return;
+    }
+    setPatientError(null);
     setSaving(true);
     try {
       await createOtcSale(
-        null,
+        patient?.patientId ?? null,
         cart.map(({ itemId, qty }) => ({ itemId, qty })),
         method === "" ? null : method,
         reference.trim() === "" ? null : reference.trim(),
@@ -121,8 +191,11 @@ const PharmacySalesPage = () => {
       toast.success("Sale recorded");
       setCart([]);
       setReference("");
+      setPatient(null);
       setTab("recent");
     } catch (e) {
+      const pe = saleErrorMessage(e);
+      if (pe) setPatientError(pe);
       toast.error(dispensingErrorMessage(e));
     } finally {
       setSaving(false);
@@ -149,6 +222,48 @@ const PharmacySalesPage = () => {
             <p className="text-sm text-muted-foreground">You do not have permission to sell medicines.</p>
           ) : (
             <Card className="p-4 space-y-4">
+              <div className="space-y-2">
+                <label htmlFor="sale-scan" className="text-sm font-medium">
+                  Scan barcode
+                </label>
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleScan(scanText);
+                  }}
+                >
+                  <div className="relative flex-1">
+                    <ScanLine className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <Input
+                      id="sale-scan"
+                      data-scan-target
+                      autoFocus
+                      autoComplete="off"
+                      inputMode="text"
+                      className="pl-9"
+                      value={scanText}
+                      onChange={(e) => setScanText(e.target.value)}
+                      placeholder="Scan with a USB scanner or type the code and press Enter"
+                    />
+                  </div>
+                  <ScanButton onScan={(c) => void handleScan(c)} />
+                </form>
+                <div role="status" aria-live="polite" className="min-h-5 text-sm">
+                  {scanMsg && (
+                    <span className={scanMsg.tone === "ok" ? "text-success" : "text-warning"}>
+                      {scanMsg.text}
+                      {scanMsg.catalogLink && (
+                        <>
+                          {" "}
+                          <Link to="/admin/pharmacy/catalog" className="underline">Open the Catalog</Link>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </div>
+              </div>
+
               <div className="space-y-2">
                 <label htmlFor="sale-item-search" className="text-sm font-medium">
                   Add medicine
@@ -182,7 +297,10 @@ const PharmacySalesPage = () => {
               {cart.length > 0 && (
                 <ul className="space-y-2">
                   {cart.map((l) => (
-                    <li key={l.itemId} className="flex items-center gap-2">
+                    <li
+                      key={l.itemId}
+                      className={`flex items-center gap-2 rounded-md px-1 transition-colors duration-500 ${flashId === l.itemId ? "bg-success/20" : ""}`}
+                    >
                       <span className="flex-1 text-sm">{l.name}</span>
                       <Input
                         type="number"
@@ -235,6 +353,9 @@ const PharmacySalesPage = () => {
                 )}
               </div>
 
+              {needPatient && profile && (
+                <SalePatientPicker clinicId={profile.id} value={patient} onChange={setPatient} error={patientError} />
+              )}
               <p className="text-xs text-muted-foreground">
                 Batches are picked earliest-expiry first and the price comes from each batch's MRP when you confirm.
               </p>

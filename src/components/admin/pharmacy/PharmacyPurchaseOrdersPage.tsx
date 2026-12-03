@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { useProfile } from "@/hooks/useProfile";
 import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
+import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
+import { BarcodeLookupError, lookupItemByBarcode } from "@/lib/pharmacy/barcodeLookup";
+import { ScanBar, type ScanMessage } from "@/components/admin/pharmacy/scan/ScanBar";
 import { istDayKey } from "@/lib/istDate";
 import {
   calculatePoLineTotal,
@@ -57,20 +61,53 @@ const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
 
 type PoDraftLine = { item_id: string; ordered_qty: string; unit_cost: string };
 
+export const PO_PREFILL_MAX_LINES = 200;
+export type PoPrefill = { source: string; lines: { itemId: string; qty: number }[] };
+
+/** Turns the Reorder tab's router-state prefill into draft PO lines, listing what was left out. */
+export function buildPrefillLines(prefill: PoPrefill | null | undefined, items: ItemOption[]) {
+  const known = new Map(items.map((i) => [i.id, i]));
+  const lines: PoDraftLine[] = [];
+  let skipped = 0;
+  let truncated = false;
+  const seen = new Set<string>();
+  for (const l of prefill?.lines ?? []) {
+    if (!l || typeof l.itemId !== "string" || !known.has(l.itemId) || seen.has(l.itemId)) {
+      skipped++;
+      continue;
+    }
+    if (lines.length >= PO_PREFILL_MAX_LINES) {
+      truncated = true;
+      continue;
+    }
+    seen.add(l.itemId);
+    const qty = Number(l.qty);
+    lines.push({ item_id: l.itemId, ordered_qty: qty > 0 ? String(qty) : "", unit_cost: "" });
+  }
+  return { lines, skipped, truncated };
+}
+
 const CreatePoDialog = ({
   open,
   onOpenChange,
   suppliers,
   items,
   onCreated,
+  initialLines,
+  prefillNote,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   suppliers: PharmacySupplier[];
   items: ItemOption[];
   onCreated: () => void;
+  initialLines?: PoDraftLine[];
+  prefillNote?: string | null;
 }) => {
   const { toast } = useToast();
+  const { profile } = useProfile();
+  const doctorId = profile?.id ?? null;
+  const [scanMsg, setScanMsg] = useState<ScanMessage | null>(null);
   const [supplierId, setSupplierId] = useState("");
   const [expected, setExpected] = useState("");
   const [lines, setLines] = useState<PoDraftLine[]>([{ item_id: "", ordered_qty: "", unit_cost: "" }]);
@@ -80,9 +117,38 @@ const CreatePoDialog = ({
     if (open) {
       setSupplierId("");
       setExpected("");
-      setLines([{ item_id: "", ordered_qty: "", unit_cost: "" }]);
+      setLines(initialLines && initialLines.length ? initialLines : [{ item_id: "", ordered_qty: "", unit_cost: "" }]);
+      setScanMsg(null);
     }
+    // initialLines is read only when the dialog opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const handleScan = useCallback(
+    async (code: string) => {
+      if (!doctorId) return;
+      try {
+        const found = await lookupItemByBarcode(doctorId, code);
+        if (!found) return setScanMsg({ tone: "warn", text: "Barcode not in your catalog" });
+        const { item } = found;
+        const label = [item.name, item.strength].filter(Boolean).join(" ");
+        if (!item.is_active) return setScanMsg({ tone: "warn", text: `${label} is inactive` });
+        setLines((ls) => {
+          if (ls.some((l) => l.item_id === item.item_id)) {
+            return ls.map((l) => (l.item_id === item.item_id ? { ...l, ordered_qty: String((Number(l.ordered_qty) || 0) + 1) } : l));
+          }
+          const fresh = { item_id: item.item_id, ordered_qty: "1", unit_cost: "" };
+          const blank = ls.findIndex((l) => !l.item_id && !l.ordered_qty && !l.unit_cost);
+          return blank >= 0 ? ls.map((l, i) => (i === blank ? fresh : l)) : [...ls, fresh];
+        });
+        setScanMsg({ tone: "ok", text: `Added ${label}` });
+      } catch (e) {
+        setScanMsg({ tone: "warn", text: e instanceof BarcodeLookupError ? e.message : "Could not look up the barcode" });
+      }
+    },
+    [doctorId],
+  );
+  useBarcodeScanner({ enabled: open, onScan: handleScan });
 
   const parsed: PharmacyPOLineInput[] = lines.map((l) => ({
     item_id: l.item_id,
@@ -137,6 +203,9 @@ const CreatePoDialog = ({
               <Input id="po-expected" type="date" min={istDayKey(new Date())} value={expected} onChange={(e) => setExpected(e.target.value)} />
             </div>
           </div>
+
+          {prefillNote && <p role="note" className="text-sm rounded-md bg-muted px-3 py-2">{prefillNote}</p>}
+          <ScanBar id="po-scan" label="Scan to add or increase an item" onCode={(c) => void handleScan(c)} message={scanMsg} />
 
           <div className="space-y-2">
             {lines.map((l, i) => (
@@ -217,13 +286,21 @@ const GrnDialog = ({
   onReceived: () => void;
 }) => {
   const { toast } = useToast();
+  const { profile } = useProfile();
+  const doctorId = profile?.id ?? null;
+  const [scanMsg, setScanMsg] = useState<ScanMessage | null>(null);
+  const [activeLine, setActiveLine] = useState<number | null>(null);
+  const linesRef = useRef<GrnDraftLine[]>([]);
   const [supplierId, setSupplierId] = useState("");
   const [lines, setLines] = useState<GrnDraftLine[]>([blankGrnLine()]);
   const [saving, setSaving] = useState(false);
   const today = istDayKey(new Date());
+  linesRef.current = lines;
 
   useEffect(() => {
     if (!open) return;
+    setScanMsg(null);
+    setActiveLine(null);
     setSupplierId(po?.supplier_id ?? "");
     if (!po) {
       setLines([blankGrnLine()]);
@@ -261,6 +338,44 @@ const GrnDialog = ({
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const setLine = (i: number, patch: Partial<GrnDraftLine>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
+
+  // Scanning a pack selects its line and fills batch/expiry from a GS1 code. Never posts anything.
+  const handleScan = useCallback(
+    async (code: string) => {
+      if (!doctorId) return;
+      try {
+        const found = await lookupItemByBarcode(doctorId, code);
+        if (!found) return setScanMsg({ tone: "warn", text: "Barcode not in your catalog" });
+        const { item, gs1 } = found;
+        const label = [item.name, item.strength].filter(Boolean).join(" ");
+        const current = linesRef.current;
+        let idx = current.findIndex((l) => l.item_id === item.item_id && !l.batch_number);
+        if (idx < 0) idx = current.findIndex((l) => l.item_id === item.item_id);
+        if (idx < 0) {
+          if (po) return setScanMsg({ tone: "warn", text: "Not on this purchase order" });
+          if (!item.is_active) return setScanMsg({ tone: "warn", text: `${label} is inactive` });
+          const blank = current.findIndex((l) => !l.item_id && !l.batch_number && !l.expiry_date && !l.received_qty);
+          const fresh: GrnDraftLine = { ...blankGrnLine(), item_id: item.item_id };
+          idx = blank >= 0 ? blank : current.length;
+          setLines((ls) => (blank >= 0 ? ls.map((l, i) => (i === blank ? fresh : l)) : [...ls, fresh]));
+          linesRef.current = blank >= 0 ? current.map((l, i) => (i === blank ? fresh : l)) : [...current, fresh];
+        }
+        const existing = linesRef.current[idx];
+        const patch: Partial<GrnDraftLine> = {};
+        if (gs1?.batch && !existing.batch_number.trim()) patch.batch_number = gs1.batch;
+        if (gs1?.expiry && !existing.expiry_date) patch.expiry_date = gs1.expiry;
+        if (gs1?.qty && !existing.po_line_id && !existing.received_qty) patch.received_qty = String(gs1.qty);
+        if (Object.keys(patch).length) setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+        setActiveLine(idx);
+        const filled = patch.batch_number || patch.expiry_date ? " - batch/expiry filled from the pack" : "";
+        setScanMsg({ tone: "ok", text: `Line ${idx + 1}: ${label}${filled}` });
+      } catch (e) {
+        setScanMsg({ tone: "warn", text: e instanceof BarcodeLookupError ? e.message : "Could not look up the barcode" });
+      }
+    },
+    [doctorId, po],
+  );
+  useBarcodeScanner({ enabled: open, onScan: handleScan });
 
   const toInput = (l: GrnDraftLine): PharmacyGRNLineInput => ({
     ...(l.po_line_id ? { po_line_id: l.po_line_id } : {}),
@@ -312,8 +427,10 @@ const GrnDialog = ({
             </div>
           )}
 
+          <ScanBar id="grn-scan" label="Scan a pack to select its line" onCode={(c) => void handleScan(c)} message={scanMsg} />
+
           {lines.map((l, i) => (
-            <Card key={i} className="p-3 space-y-2">
+            <Card key={i} className={`p-3 space-y-2 ${activeLine === i ? "ring-2 ring-royal" : ""}`}>
               <div className="flex items-center justify-between gap-2">
                 {l.po_line_id ? (
                   <span className="font-medium text-sm">{itemById.get(l.item_id) ? itemLabel(itemById.get(l.item_id)!) : "Item"}</span>
@@ -375,6 +492,10 @@ const PharmacyPurchaseOrdersPage = () => {
   const { isStaff, can } = useProfile();
   const { toast } = useToast();
   const canWrite = !isStaff || can("pharmacy.purchase");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [prefillLines, setPrefillLines] = useState<PoDraftLine[] | undefined>();
+  const [prefillNote, setPrefillNote] = useState<string | null>(null);
 
   const [pos, setPos] = useState<PharmacyPurchaseOrder[]>([]);
   const [suppliers, setSuppliers] = useState<PharmacySupplier[]>([]);
@@ -407,6 +528,28 @@ const PharmacyPurchaseOrdersPage = () => {
   useEffect(() => {
     if (visible) void load();
   }, [visible, load]);
+
+  // Reorder tab -> new PO: consume location.state.prefill once, then clear it so a refresh does not reopen it.
+  const prefill = (location.state as { prefill?: PoPrefill } | null)?.prefill;
+  const consumedPrefill = useRef(false);
+  useEffect(() => {
+    if (!prefill || consumedPrefill.current || !visible || loading) return;
+    consumedPrefill.current = true;
+    if (canWrite) {
+      const { lines, skipped, truncated } = buildPrefillLines(prefill, items);
+      if (lines.length) {
+        const notes = [`${lines.length} item${lines.length === 1 ? "" : "s"} added from reorder suggestions. Choose a supplier and fill in the costs.`];
+        if (skipped) notes.push(`${skipped} item${skipped === 1 ? " was" : "s were"} left out (not in your active catalog).`);
+        if (truncated) notes.push(`Only the first ${PO_PREFILL_MAX_LINES} items were added.`);
+        setPrefillLines(lines);
+        setPrefillNote(notes.join(" "));
+        setCreateOpen(true);
+      } else {
+        toast({ title: "None of the suggested items are in your active catalog", variant: "destructive" });
+      }
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [prefill, visible, loading, canWrite, items, navigate, location.pathname, toast]);
 
   const supplierName = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name])), [suppliers]);
 
@@ -506,7 +649,21 @@ const PharmacyPurchaseOrdersPage = () => {
         )}
       </div>
 
-      <CreatePoDialog open={createOpen} onOpenChange={setCreateOpen} suppliers={suppliers} items={items} onCreated={load} />
+      <CreatePoDialog
+        open={createOpen}
+        onOpenChange={(o) => {
+          setCreateOpen(o);
+          if (!o) {
+            setPrefillLines(undefined);
+            setPrefillNote(null);
+          }
+        }}
+        suppliers={suppliers}
+        items={items}
+        onCreated={load}
+        initialLines={prefillLines}
+        prefillNote={prefillNote}
+      />
       <GrnDialog open={grnOpen} onOpenChange={setGrnOpen} po={grnPo} suppliers={suppliers} items={items} onReceived={load} />
     </div>
   );

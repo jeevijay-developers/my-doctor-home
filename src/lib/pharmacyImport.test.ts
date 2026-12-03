@@ -5,7 +5,7 @@ import type { ImportRow } from "./pharmacyCsv";
 const row = (overrides: Partial<ImportRow> = {}): ImportRow => ({
   line: 1, name: "Paracetamol", genericName: null, brandName: null, strength: null, form: "tablet",
   manufacturer: null, hsnCode: null, scheduleClass: "none", unitOfMeasure: "tablet", packSize: 10,
-  batchNumber: null, expiryDate: null, mrp: null, openingStockQty: 0, costPrice: null, costPriceAssumed: false,
+  batchNumber: null, expiryDate: null, mrp: null, openingStockQty: 0, costPrice: null, costPriceAssumed: false, packSizeAssumed: false,
   ...overrides,
 });
 

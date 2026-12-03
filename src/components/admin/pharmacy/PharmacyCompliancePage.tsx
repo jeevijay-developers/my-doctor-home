@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { AppliedRange } from "@/components/admin/pharmacy/compliance/RegisterParts";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,20 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useProfile } from "@/hooks/useProfile";
 import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
 import InspectionPackExport from "@/components/admin/pharmacy/InspectionPackExport";
+import DispensingModeCard from "@/components/admin/pharmacy/compliance/DispensingModeCard";
+import DayCloseTab from "@/components/admin/pharmacy/compliance/DayCloseTab";
+import NdpsFormsTab from "@/components/admin/pharmacy/compliance/NdpsFormsTab";
+import { ScheduleKTab, ScheduleXTab } from "@/components/admin/pharmacy/compliance/ScheduleTabs";
+import { ExportCsvButton } from "@/components/admin/pharmacy/compliance/RegisterParts";
+import { csvCell } from "@/lib/pharmacy/inventoryList";
 import {
+  complianceErrorMessage,
+  countOpenPastDays,
+  fetchDayCloseStatus,
+  fetchDispensingMode,
+  dmy,
+  istStamp,
+  istToday,
   fetchH1Register,
   fetchLicenseAlerts,
   fetchLicenseDetails,
@@ -18,6 +32,8 @@ import {
   licenseAlertSeverity,
   saveLicenseDetails,
   validateInspectionRange,
+  type DayCloseRow,
+  type DispensingModeState,
   type H1RegisterRow,
   type LicenseAlert,
   type NdpsRegisterRow,
@@ -25,6 +41,28 @@ import {
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 const fmt = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+
+// Print only the registers card: everything else (sidebar, header, other cards) is hidden.
+const PRINT_CSS = `@media print {
+  body * { visibility: hidden; }
+  [data-register-print-root], [data-register-print-root] * { visibility: visible; }
+  [data-register-print-root] { position: absolute; left: 0; top: 0; width: 100%; border: 0; box-shadow: none; }
+}`;
+
+const REGISTER_NAMES: Record<string, string> = {
+  h1: "Schedule H1 register",
+  k: "Schedule K register",
+  ndps: "NDPS register",
+  forms: "NDPS Forms 3D / 3E / 3H",
+  x: "Schedule X register",
+  close: "NDPS day close",
+};
+
+const line = (cells: unknown[]) => cells.map(csvCell).join(",");
+const h1ToCsv = (rows: H1RegisterRow[]) =>
+  [line(["Date", "Medicine", "Event", "Qty", "Prescriber"]), ...rows.map((r) => line([fmt(r.event_at), r.item_name, r.direction, r.qty, r.prescriber_name_snapshot ?? ""]))].join("\r\n");
+const ndpsToCsv = (rows: NdpsRegisterRow[]) =>
+  [line(["Date", "Medicine", "Event", "Change", "Running balance"]), ...rows.map((r) => line([fmt(r.event_at), r.item_name, r.movement_type, r.qty_delta, r.running_balance]))].join("\r\n");
 
 const RANGE_ERRORS = {
   INVALID_DATE_RANGE: "The start date must be on or before the end date.",
@@ -44,6 +82,11 @@ const PharmacyCompliancePage = () => {
   const [ndps, setNdps] = useState<NdpsRegisterRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [modeState, setModeState] = useState<DispensingModeState>({ mode: null, confirmed: false });
+  const [applied, setApplied] = useState<AppliedRange>({ from: "", to: "", key: 0 });
+  const [dayClose, setDayClose] = useState<DayCloseRow[] | null>(null);
+  const [dayError, setDayError] = useState<string | null>(null);
+  const [tab, setTab] = useState("h1");
 
   const [licNo, setLicNo] = useState("");
   const [licExp, setLicExp] = useState("");
@@ -73,6 +116,22 @@ const PharmacyCompliancePage = () => {
       .catch((e: Error) => setError(e.message));
   }, [visible, doctorId, loadAlerts]);
 
+  const loadMode = useCallback(async () => {
+    if (!doctorId) return;
+    try {
+      setModeState(await fetchDispensingMode(doctorId));
+    } catch {
+      setModeState({ mode: null, confirmed: false });
+    }
+  }, [doctorId]);
+
+  useEffect(() => {
+    if (visible && doctorId) void loadMode();
+  }, [visible, doctorId, loadMode]);
+
+  const showK = modeState.confirmed && modeState.mode === "doctor_dispensary";
+  const activeTab = tab === "k" && !showK ? "h1" : tab;
+
   const range = validateInspectionRange(new Date(from), new Date(to));
 
   const loadRegisters = async () => {
@@ -80,11 +139,23 @@ const PharmacyCompliancePage = () => {
     setLoading(true);
     setError(null);
     try {
-      const [h, n] = await Promise.all([fetchH1Register(doctorId, from, to), fetchNdpsRegister(doctorId, from, to)]);
-      setH1(h);
-      setNdps(n);
-    } catch (e) {
-      setError((e as Error).message);
+      const [h, n, d] = await Promise.allSettled([
+        fetchH1Register(doctorId, from, to),
+        fetchNdpsRegister(doctorId, from, to),
+        fetchDayCloseStatus(doctorId, from, to),
+      ]);
+      if (h.status === "fulfilled") setH1(h.value);
+      if (n.status === "fulfilled") setNdps(n.value);
+      const failed = [h, n].find((r) => r.status === "rejected") as PromiseRejectedResult | undefined;
+      if (failed) setError((failed.reason as Error).message);
+      if (d.status === "fulfilled") {
+        setDayClose(d.value);
+        setDayError(null);
+      } else {
+        setDayClose(null);
+        setDayError(complianceErrorMessage(d.reason));
+      }
+      setApplied((a) => ({ from, to, key: a.key + 1 }));
     } finally {
       setLoading(false);
     }
@@ -105,6 +176,18 @@ const PharmacyCompliancePage = () => {
       setSaveMsg((e as Error).message);
     }
   };
+
+  const refreshDayClose = async () => {
+    if (!doctorId || applied.key === 0) return;
+    try {
+      setDayClose(await fetchDayCloseStatus(doctorId, applied.from, applied.to));
+      setDayError(null);
+    } catch (e) {
+      setDayError(complianceErrorMessage(e));
+    }
+  };
+
+  const openPast = countOpenPastDays(dayClose ?? [], istToday());
 
   if (accessLoading) return null;
   if (!visible) {
@@ -143,7 +226,11 @@ const PharmacyCompliancePage = () => {
         </Alert>
       )}
 
-      <Card>
+      <div className="print:hidden">
+        {doctorId && <DispensingModeCard doctorId={doctorId} isOwner={!isStaff} onChanged={loadMode} />}
+      </div>
+
+      <Card className="print:hidden">
         <CardHeader>
           <CardTitle className="text-base">Licence and registration</CardTitle>
         </CardHeader>
@@ -177,12 +264,20 @@ const PharmacyCompliancePage = () => {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
+      <style>{PRINT_CSS}</style>
+      <Card data-register-print-root>
+        <CardHeader className="print:hidden">
           <CardTitle className="text-base">Statutory registers</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="hidden print:block space-y-1 border-b pb-3" data-testid="print-header">
+            <p className="text-lg font-semibold">{profile?.clinic_name || "Pharmacy"}</p>
+            <p className="text-sm">Pharmacy licence no.: {licNo || "Not set"}</p>
+            <p className="text-sm">{REGISTER_NAMES[activeTab]}</p>
+            <p className="text-sm">Period: {dmy(applied.from || from)} to {dmy(applied.to || to)}</p>
+            <p className="text-xs">Generated {istStamp()} IST</p>
+          </div>
+          <div className="flex flex-wrap items-end gap-3 print:hidden">
             <div>
               <Label htmlFor="range-from">From</Label>
               <Input id="range-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -194,18 +289,28 @@ const PharmacyCompliancePage = () => {
             <Button onClick={loadRegisters} disabled={!range.ok || loading}>
               {loading ? "Loading..." : "Show registers"}
             </Button>
+            <Button type="button" variant="outline" onClick={() => window.print()}>Print</Button>
           </div>
           {"reason" in range && <p className="text-sm text-destructive">{RANGE_ERRORS[range.reason]}</p>}
 
-          {doctorId && <InspectionPackExport doctorId={doctorId} />}
+          {doctorId && <div className="print:hidden"><InspectionPackExport doctorId={doctorId} /></div>}
 
-          <Tabs defaultValue="h1">
-            <TabsList>
+          <Tabs value={activeTab} onValueChange={setTab}>
+            <TabsList className="h-auto flex-wrap print:hidden">
               <TabsTrigger value="h1">Schedule H1</TabsTrigger>
+              {showK && <TabsTrigger value="k">Schedule K</TabsTrigger>}
               <TabsTrigger value="ndps">NDPS</TabsTrigger>
+              <TabsTrigger value="forms">NDPS forms</TabsTrigger>
+              <TabsTrigger value="x">Schedule X</TabsTrigger>
+              <TabsTrigger value="close">
+                {openPast > 0 ? `Day close (${openPast} open)` : "Day close"}
+              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="h1">
+              <div className="mb-2 flex justify-end">
+                <ExportCsvButton filename={`schedule-h1-${from}-to-${to}.csv`} build={() => h1ToCsv(h1)} disabled={h1.length === 0} />
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -238,6 +343,9 @@ const PharmacyCompliancePage = () => {
             </TabsContent>
 
             <TabsContent value="ndps">
+              <div className="mb-2 flex justify-end">
+                <ExportCsvButton filename={`ndps-register-${from}-to-${to}.csv`} build={() => ndpsToCsv(ndps)} disabled={ndps.length === 0} />
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -268,6 +376,29 @@ const PharmacyCompliancePage = () => {
                 </table>
               </div>
             </TabsContent>
+
+            {doctorId && showK && (
+              <TabsContent value="k"><ScheduleKTab doctorId={doctorId} applied={applied} /></TabsContent>
+            )}
+            {doctorId && (
+              <TabsContent value="forms"><NdpsFormsTab doctorId={doctorId} applied={applied} /></TabsContent>
+            )}
+            {doctorId && (
+              <TabsContent value="x"><ScheduleXTab doctorId={doctorId} applied={applied} /></TabsContent>
+            )}
+            {doctorId && (
+              <TabsContent value="close">
+                <DayCloseTab
+                  doctorId={doctorId}
+                  rows={dayClose}
+                  from={applied.from || from}
+                  to={applied.to || to}
+                  canClose={can("pharmacy.manage")}
+                  onClosed={refreshDayClose}
+                  error={dayError}
+                />
+              </TabsContent>
+            )}
           </Tabs>
         </CardContent>
       </Card>

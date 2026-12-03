@@ -40,19 +40,25 @@ describe("applyCatalogFilters", () => {
     applyCatalogFilters(q, DEFAULT_FILTERS);
     expect(calls).toEqual([["eq", "is_active", true]]);
   });
-  it("searches five columns with one or() and applies every filter", () => {
+  it("searches six columns (incl. barcode) with one or() and applies every filter", () => {
     const { q, calls } = recorder();
     applyCatalogFilters(q, {
       ...DEFAULT_FILTERS, search: "dolo", form: "tablet", schedule: "h1", status: "inactive", gst: "missing", lowStockOnly: true,
     });
     const or = calls.find((c) => c[0] === "or")![1] as string;
-    expect(or.split(",")).toHaveLength(5);
+    expect(or.split(",")).toHaveLength(6);
+    expect(or).toContain("barcode.ilike.%dolo%");
     expect(or).toContain("name.ilike.%dolo%");
     expect(calls).toContainEqual(["eq", "form", "tablet"]);
     expect(calls).toContainEqual(["eq", "schedule_class", "h1"]);
     expect(calls).toContainEqual(["eq", "is_active", false]);
     expect(calls).toContainEqual(["is", "gst_rate", null]);
     expect(calls).toContainEqual(["eq", "is_low_stock", true]);
+  });
+  it("filters items without a barcode", () => {
+    const { q, calls } = recorder();
+    applyCatalogFilters(q, { ...DEFAULT_FILTERS, missingBarcode: true });
+    expect(calls).toContainEqual(["is", "barcode", null]);
   });
   it("does not filter status when showing all", () => {
     const { q, calls } = recorder();
@@ -84,6 +90,16 @@ describe("validateCatalogForm", () => {
     expect(validateCatalogForm({ ...ok(), gstRate: "5", gstEffectiveFrom: "" }).gstEffectiveFrom).toBeTruthy();
     expect(validateCatalogForm({ ...ok(), gstRate: "5" })).toEqual({});
   });
+  it("checks barcode and maximum stock only when given", () => {
+    expect(validateCatalogForm({ ...ok(), barcode: "8901234567890" })).toEqual({});
+    expect(validateCatalogForm({ ...ok(), barcode: "abc" }).barcode).toBeTruthy();
+    expect(validateCatalogForm({ ...ok(), barcode: "ab cd12" }).barcode).toBeTruthy();
+    expect(validateCatalogForm({ ...ok(), barcode: "x".repeat(65) }).barcode).toBeTruthy();
+    expect(validateCatalogForm({ ...ok(), reorderLevel: "20", maxStockLevel: "10" }).maxStockLevel).toBeTruthy();
+    expect(validateCatalogForm({ ...ok(), reorderLevel: "20", maxStockLevel: "20" }).maxStockLevel).toBeUndefined();
+    expect(validateCatalogForm({ ...ok(), maxStockLevel: "-1" }).maxStockLevel).toBeTruthy();
+    expect(validateCatalogForm({ ...ok(), maxStockLevel: "" }).maxStockLevel).toBeUndefined();
+  });
   it("rejects values outside the allowed lists", () => {
     const bad = { ...ok(), form: "pill" as never, scheduleClass: "z" as never, unitOfMeasure: "box" as never };
     const e = validateCatalogForm(bad);
@@ -103,12 +119,19 @@ describe("toUpsertArgs / rowToForm", () => {
     const row: CatalogRow = {
       id: "i1", name: "Dolo 650", generic_name: "Paracetamol", brand_name: null, strength: "650mg", form: "tablet",
       hsn_code: "30049099", manufacturer: "Micro Labs", schedule_class: "none", unit_of_measure: "strip",
-      pack_size: 15, reorder_level: 30, reorder_qty: 60, shelf_location: "A2", is_active: true,
+      pack_size: 15, reorder_level: 30, reorder_qty: 60, shelf_location: "A2", barcode: "8901234567890", max_stock_level: 100, is_active: true,
       created_at: "2026-12-01T00:00:00Z", gst_rate: 5, gst_effective_from: "2026-01-01", stock_qty: 10, is_low_stock: true,
     };
     const form = rowToForm(row, "2026-12-03");
     expect(form.gstRate).toBe(""); // editing never changes the rate unless the user picks one
-    expect(toUpsertArgs(form, "i1")).toMatchObject({ _id: "i1", _name: "Dolo 650", _pack_size: 15, _generic_name: "Paracetamol" });
+    expect(toUpsertArgs(form, "i1")).toMatchObject({
+      _id: "i1", _name: "Dolo 650", _pack_size: 15, _generic_name: "Paracetamol", _barcode: "8901234567890", _max_stock_level: 100,
+    });
+  });
+  it("sends '' and 0 for emptied barcode and maximum so they clear instead of keeping the stored value", () => {
+    const args = toUpsertArgs({ ...emptyCatalogForm(), name: "Dolo", barcode: "  ", maxStockLevel: "" }, "i1");
+    expect(args._barcode).toBe("");
+    expect(args._max_stock_level).toBe(0);
   });
 });
 
@@ -127,6 +150,10 @@ describe("catalogErrorMessage", () => {
     expect(catalogErrorMessage(new Error("DUPLICATE_ITEM"))).toMatch(/already have/);
     expect(catalogErrorMessage(new Error("EFFECTIVE_FROM_NOT_AFTER_CURRENT"))).toMatch(/later date/);
     expect(catalogErrorMessage(new Error("new row violates row-level security policy"))).toMatch(/permission/);
+    expect(catalogErrorMessage(new Error("BARCODE_IN_USE"))).toMatch(/barcode/i);
+    expect(catalogErrorMessage(new Error("BARCODE_INVALID"))).toMatch(/4 to 64/);
+    expect(catalogErrorMessage(new Error("MAX_BELOW_REORDER"))).toMatch(/reorder level/);
+    expect(catalogErrorMessage(new Error("MAX_INVALID"))).toMatch(/Maximum/);
     expect(catalogErrorMessage(new Error("boom"))).toMatch(/try again/);
   });
 });

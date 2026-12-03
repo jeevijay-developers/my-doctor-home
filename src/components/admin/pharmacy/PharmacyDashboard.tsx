@@ -5,15 +5,29 @@ import { useProfile } from "@/hooks/useProfile";
 import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
 import { visiblePharmacySections } from "@/lib/pharmacy/sections";
 import { expiryStatus, fetchBatches, fetchReorderAlerts, istDateString } from "@/lib/pharmacy/inventory";
+import { fetchReportOverview, type OverviewRow } from "@/lib/pharmacy/reports";
+import { fmtRupeesShort } from "./reports/reportFormat";
+import { DispensingModePrompt } from "./compliance/DispensingModeCard";
 
 interface Headline { lowStock: number; expiringSoon: number; expired: number }
 
 const PharmacyDashboard = () => {
-  const { profile, can } = useProfile();
+  const { profile, can, isStaff } = useProfile();
   const { visible, loading } = usePharmacyAccess();
   const doctorId = profile?.id as string | undefined;
   const [headline, setHeadline] = useState<Headline | null>(null);
   const canView = can("pharmacy.view");
+  const [overview, setOverview] = useState<OverviewRow | null>(null);
+
+  useEffect(() => {
+    if (!visible || !doctorId || !canView) return;
+    let cancelled = false;
+    // Sales numbers are a convenience too: any failure just hides the cards.
+    fetchReportOverview(doctorId)
+      .then((o) => { if (!cancelled) setOverview(o); })
+      .catch(() => { if (!cancelled) setOverview(null); });
+    return () => { cancelled = true; };
+  }, [visible, doctorId, canView]);
 
   useEffect(() => {
     if (!visible || !doctorId || !canView) return;
@@ -44,6 +58,7 @@ const PharmacyDashboard = () => {
   return (
     <div className="p-4 md:p-6 space-y-4">
       <h1 className="font-heading font-bold text-xl text-primary">Pharmacy</h1>
+      {doctorId && <DispensingModePrompt doctorId={doctorId} isOwner={!isStaff} />}
 
       {headline && (
         <div className="grid grid-cols-3 gap-3" data-testid="pharmacy-headline">
@@ -56,6 +71,21 @@ const PharmacyDashboard = () => {
           <Card><CardContent className="p-4">
             <p className="text-2xl font-bold">{headline.expired}</p><p className="text-xs text-muted-foreground">Expired batches with stock</p>
           </CardContent></Card>
+        </div>
+      )}
+
+      {overview && (
+        <div className="grid grid-cols-3 gap-3" data-testid="pharmacy-sales-overview" aria-label="Sales overview, GST included">
+          {([
+            ["Today", overview.today_sales, overview.today_bills],
+            ["Last 7 days", overview.last7_sales, overview.last7_bills],
+            ["This month", overview.month_sales, overview.month_bills],
+          ] as const).map(([label, sales, bills]) => (
+            <Card key={label}><CardContent className="p-4">
+              <p className="text-2xl font-bold tabular-nums">{fmtRupeesShort(sales)}</p>
+              <p className="text-xs text-muted-foreground">{label} sales, {bills} bill{bills === 1 ? "" : "s"}</p>
+            </CardContent></Card>
+          ))}
         </div>
       )}
 

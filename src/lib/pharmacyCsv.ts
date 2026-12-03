@@ -23,6 +23,8 @@ export type ImportRow = {
   scheduleClass: ScheduleClass;
   unitOfMeasure: UnitOfMeasure;
   packSize: number;
+  /** True when the file has no Pack Size column, so 1 was assumed (not read from the file). */
+  packSizeAssumed: boolean;
   batchNumber: string | null;
   expiryDate: string | null; // YYYY-MM-DD
   mrp: number | null;
@@ -79,9 +81,11 @@ const HEADER_ALIASES: Record<string, Field> = {
 
 const normaliseHeader = (h: string) => cleanCell(h).toLowerCase().replace(/[^a-z0-9]/g, "");
 
+// Pack Size is NOT required: Busy-style per-unit exports have no pack concept at all. A file without
+// a Pack Size column gets 1 for every item (flagged on the row and in the preview); a Pack Size
+// column that exists must still hold a positive number on every row.
 const REQUIRED: { field: Field; label: string }[] = [
   { field: "name", label: "Item Name" },
-  { field: "packSize", label: "Pack Size" },
 ];
 
 const FORMS: Record<string, ItemForm> = {
@@ -192,7 +196,7 @@ const toNumber = (raw: string): number => {
 const MAX_TEXT = 200;
 const MAX_NAME = 120;
 
-function validateRow(line: number, get: (f: Field) => string): { row?: ImportRow; error?: RowError } {
+function validateRow(line: number, get: (f: Field) => string, hasPackColumn: boolean): { row?: ImportRow; error?: RowError } {
   const messages: string[] = [];
   const name = get("name").replace(/\s+/g, " ");
   if (name.length < 2 || name.length > MAX_NAME) messages.push(`Item Name must be 2 to ${MAX_NAME} characters.`);
@@ -207,9 +211,12 @@ function validateRow(line: number, get: (f: Field) => string): { row?: ImportRow
 
   const unitOfMeasure = UNITS[get("unitOfMeasure").toLowerCase()] ?? "unit";
 
+  const packSizeAssumed = !hasPackColumn;
   const packSizeRaw = get("packSize");
-  const packSize = parsePackSize(packSizeRaw);
-  if (!packSizeRaw || !Number.isFinite(packSize) || packSize <= 0) messages.push("Pack Size must be a positive number.");
+  const packSize = packSizeAssumed ? 1 : parsePackSize(packSizeRaw);
+  if (!packSizeAssumed && (!packSizeRaw || !Number.isFinite(packSize) || packSize <= 0)) {
+    messages.push("Pack Size must be a positive number.");
+  }
 
   const qtyRaw = get("openingStockQty");
   const openingStockQty = qtyRaw ? toNumber(qtyRaw) : 0;
@@ -271,15 +278,26 @@ function validateRow(line: number, get: (f: Field) => string): { row?: ImportRow
       manufacturer, hsnCode,
       scheduleClass: scheduleClass as ScheduleClass,
       unitOfMeasure: unitOfMeasure as UnitOfMeasure,
-      packSize,
+      packSize, packSizeAssumed,
       batchNumber, expiryDate, mrp, openingStockQty, costPrice, costPriceAssumed,
     },
   };
 }
 
-export type ParsedPharmacyCsv = { rows: ImportRow[]; errors: RowError[]; fileError: string | null };
+export type ParsedPharmacyCsv = {
+  rows: ImportRow[];
+  errors: RowError[];
+  fileError: string | null;
+  /** Rows (that passed) whose pack size is the assumed 1 because the file has no Pack Size column. */
+  packSizeAssumedCount?: number;
+};
 
-export function parsePharmacyCsv(text: string): ParsedPharmacyCsv {
+export const MAX_COMPARE_ROWS = 20000;
+export const MAX_COMPARE_BYTES = 12 * 1024 * 1024;
+
+/** `maxRows` is 1000 for an import; the parallel-run comparison reads a whole closing-stock report. */
+export function parsePharmacyCsv(text: string, opts: { maxRows?: number } = {}): ParsedPharmacyCsv {
+  const maxRows = opts.maxRows ?? MAX_IMPORT_ROWS;
   const fail = (fileError: string): ParsedPharmacyCsv => ({ rows: [], errors: [], fileError });
   const lines = parseCsvLines(text);
   if (lines.length === 0) return fail("The file is empty.");
@@ -305,8 +323,8 @@ export function parsePharmacyCsv(text: string): ParsedPharmacyCsv {
 
   const data = lines.slice(headerAt + 1);
   if (data.length === 0) return fail("The file has no item rows below the header.");
-  if (data.length > MAX_IMPORT_ROWS) {
-    return fail(`A file can have at most ${MAX_IMPORT_ROWS} items (this one has ${data.length}).`);
+  if (data.length > maxRows) {
+    return fail(`A file can have at most ${maxRows} items (this one has ${data.length}).`);
   }
 
   const rows: ImportRow[] = [];
@@ -318,11 +336,11 @@ export function parsePharmacyCsv(text: string): ParsedPharmacyCsv {
     };
     // Report footers ("Grand Total", "Total") are not items.
     if (/^(grand\s*|sub\s*)?total(s)?\b/i.test(get("name"))) continue;
-    const { row, error } = validateRow(line, get);
+    const { row, error } = validateRow(line, get, columnOf.packSize !== undefined);
     if (row) rows.push(row);
     if (error) errors.push(error);
   }
-  return { rows, errors, fileError: null };
+  return { rows, errors, fileError: null, packSizeAssumedCount: rows.filter((r) => r.packSizeAssumed).length };
 }
 
 // Same identity as the database unique index uq_pharmacy_items_doctor_name (values trimmed).

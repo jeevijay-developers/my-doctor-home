@@ -1,154 +1,84 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useProfile } from "@/hooks/useProfile";
 import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
+import { useToast } from "@/hooks/use-toast";
 import {
-  adjustStock,
-  expiryStatus,
-  fetchBatches,
-  fetchInventoryItems,
-  fetchMovements,
-  fetchReorderAlerts,
-  inventoryErrorMessage,
-  istDateString,
-  summarizeStock,
-  validateAdjustment,
-  type ExpiryStatus,
-  type InventoryBatch,
-  type InventoryItem,
-  type StockMovement,
-} from "@/lib/pharmacy/inventory";
-import type { ReorderAlertRow } from "@/lib/pharmacy/inventoryTypes";
+  DEFAULT_BATCH_FILTERS, DEFAULT_STOCK_FILTERS, fetchExpiredBatchIds, fetchInventorySummary, writeOffErrorMessage,
+  type BatchFilters, type BatchRow, type InventorySummary, type StockFilters, type StockRow,
+} from "@/lib/pharmacy/inventoryList";
+import AdjustDialog, { type AdjustTarget } from "./inventory/AdjustDialog";
+import BatchesTab from "./inventory/BatchesTab";
+import HistoryDialog, { type HistoryTarget } from "./inventory/HistoryDialog";
+import InventoryKpis from "./inventory/InventoryKpis";
+import { fmtMoney, fmtQty } from "./inventory/inventoryFormat";
+import ReorderTab from "./inventory/ReorderTab";
+import StockTab from "./inventory/StockTab";
+import WriteOffDialog from "./inventory/WriteOffDialog";
 
-const fmtDate = (iso: string) =>
-  new Date(iso.length <= 10 ? iso + "T00:00:00Z" : iso).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric" });
-const fmtDateTime = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-
-const EXPIRY_STYLE: Record<ExpiryStatus, { label: string; className: string }> = {
-  expired: { label: "Expired - cannot be sold", className: "bg-destructive text-destructive-foreground" },
-  critical: { label: "Expires within 30 days", className: "bg-destructive/15 text-destructive" },
-  warning: { label: "Expires within 90 days", className: "bg-warning/20 text-warning" },
-  ok: { label: "OK", className: "bg-success/15 text-success" },
-};
-
-const ExpiryBadge = ({ status }: { status: ExpiryStatus }) => (
-  <Badge variant="outline" className={`border-transparent ${EXPIRY_STYLE[status].className}`}>
-    {EXPIRY_STYLE[status].label}
-  </Badge>
-);
-
-type BatchFilter = "all" | "expiring" | "expired";
+type TabKey = "stock" | "batches" | "reorder";
 
 const PharmacyInventoryPage = () => {
   const { visible, loading: accessLoading } = usePharmacyAccess();
   const { profile, can } = useProfile();
+  const { toast } = useToast();
   const doctorId = profile?.id as string | undefined;
   const canManage = can("pharmacy.manage");
+  const canPurchase = can("pharmacy.purchase") || canManage;
+  const enabled = !!(visible && doctorId);
 
-  const [items, setItems] = useState<InventoryItem[]>([]);
-  const [batches, setBatches] = useState<InventoryBatch[]>([]);
-  const [alerts, setAlerts] = useState<ReorderAlertRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [stockSearch, setStockSearch] = useState("");
-  const [batchSearch, setBatchSearch] = useState("");
-  const [filter, setFilter] = useState<BatchFilter>("all");
+  const [tab, setTab] = useState<TabKey>("stock");
+  const [stockFilters, setStockFilters] = useState<StockFilters>(DEFAULT_STOCK_FILTERS);
+  const [batchFilters, setBatchFilters] = useState<BatchFilters>(DEFAULT_BATCH_FILTERS);
+  const [itemLabel, setItemLabel] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [summary, setSummary] = useState<InventorySummary | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
 
-  const [adjusting, setAdjusting] = useState<InventoryBatch | null>(null);
-  const [delta, setDelta] = useState("");
-  const [reason, setReason] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const [historyFor, setHistoryFor] = useState<InventoryBatch | null>(null);
-  const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [movLoading, setMovLoading] = useState(false);
-  const [movError, setMovError] = useState<string | null>(null);
-
-  const today = istDateString();
-  const itemName = useMemo(() => new Map(items.map((i) => [i.id, i.name])), [items]);
-
-  const load = useCallback(async () => {
-    if (!doctorId) return;
-    setError(null);
-    try {
-      const [i, b, a] = await Promise.all([fetchInventoryItems(doctorId), fetchBatches(doctorId), fetchReorderAlerts(doctorId)]);
-      setItems(i);
-      setBatches(b);
-      setAlerts(a);
-    } catch (e) {
-      setError(inventoryErrorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [doctorId]);
+  const [adjusting, setAdjusting] = useState<AdjustTarget | null>(null);
+  const [historyFor, setHistoryFor] = useState<HistoryTarget | null>(null);
+  const [writeOff, setWriteOff] = useState<{ ids: string[]; summary: string } | null>(null);
 
   useEffect(() => {
-    if (visible && doctorId) void load();
-  }, [visible, doctorId, load]);
+    if (!enabled || !doctorId) return;
+    let live = true;
+    fetchInventorySummary(doctorId)
+      .then((s) => { if (live) { setSummary(s); setSummaryError(null); } })
+      .catch((e: Error) => { if (live) setSummaryError(e.message); });
+    return () => { live = false; };
+  }, [enabled, doctorId, refreshKey]);
 
-  const summaries = useMemo(() => summarizeStock(items, batches, today), [items, batches, today]);
-  const stockRows = summaries.filter((s) => s.item.name.toLowerCase().includes(stockSearch.trim().toLowerCase()));
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
-  const batchRows = batches.filter((b) => {
-    const st = expiryStatus(b.expiry_date, today);
-    if (filter === "expired" && st !== "expired") return false;
-    if (filter === "expiring" && st === "ok") return false;
-    if (filter === "expiring" && st === "expired") return false;
-    const q = batchSearch.trim().toLowerCase();
-    return !q || b.batch_number.toLowerCase().includes(q) || (itemName.get(b.item_id) ?? "").toLowerCase().includes(q);
-  });
+  // KPI cards jump to the matching list.
+  const showStock = (filter: StockFilters["filter"]) => { setStockFilters({ ...DEFAULT_STOCK_FILTERS, filter, sort: filter === "low" || filter === "out" ? "stock_asc" : "name" }); setTab("stock"); };
+  const showBatches = (status: BatchFilters["status"]) => { setBatchFilters({ ...DEFAULT_BATCH_FILTERS, status }); setItemLabel(null); setTab("batches"); };
+  const viewItemBatches = (s: StockRow) => { setBatchFilters({ ...DEFAULT_BATCH_FILTERS, itemId: s.item_id, showEmpty: true }); setItemLabel(s.name); setTab("batches"); };
 
-  const openAdjust = (b: InventoryBatch) => {
-    setAdjusting(b);
-    setDelta("");
-    setReason("");
-    setFormError(null);
-  };
-
-  const submitAdjust = async () => {
-    if (!adjusting) return;
-    const d = Number(delta);
-    const check = validateAdjustment({ delta: delta.trim() === "" ? NaN : d, reason, currentStock: Number(adjusting.stock_qty) });
-    if (!check.ok) {
-      setFormError(check.error ?? "Invalid adjustment.");
-      return;
-    }
-    setSaving(true);
-    setFormError(null);
+  const startWriteOffAll = async () => {
+    if (!doctorId) return;
     try {
-      await adjustStock(adjusting.id, d, reason);
-      setAdjusting(null);
-      await load();
+      const ids = await fetchExpiredBatchIds(doctorId);
+      if (ids.length === 0) { toast({ title: "No expired stock to write off" }); refresh(); return; }
+      const s = summary;
+      const partial = s && s.expiredBatches > ids.length;
+      setWriteOff({
+        ids,
+        summary: s
+          ? `${partial ? `The ${ids.length} oldest of ${s.expiredBatches}` : `${s.expiredBatches}`} expired batch${ids.length === 1 ? "" : "es"} will be removed from stock (${fmtQty(s.expiredQty)} units${canManage ? `, cost ${fmtMoney(s.expiredValueCost)}` : ""}).`
+          : `${ids.length} expired batches will be removed from stock.`,
+      });
     } catch (e) {
-      setFormError(inventoryErrorMessage(e));
-    } finally {
-      setSaving(false);
+      toast({ title: "Could not load expired batches", description: writeOffErrorMessage(e), variant: "destructive" });
     }
   };
 
-  const openHistory = async (b: InventoryBatch) => {
-    setHistoryFor(b);
-    setMovements([]);
-    setMovError(null);
-    setMovLoading(true);
-    try {
-      setMovements(await fetchMovements(b.id));
-    } catch (e) {
-      setMovError(inventoryErrorMessage(e));
-    } finally {
-      setMovLoading(false);
-    }
-  };
+  const startWriteOffOne = (b: BatchRow) =>
+    setWriteOff({ ids: [b.id], summary: `${b.item_name}, batch ${b.batch_number}: ${fmtQty(b.stock_qty)} units will be removed from stock.` });
 
   if (accessLoading) return null;
   if (!visible) {
@@ -159,284 +89,78 @@ const PharmacyInventoryPage = () => {
     );
   }
 
-  const BatchActions = ({ b }: { b: InventoryBatch }) => (
-    <div className="flex gap-2">
-      {canManage && (
-        <Button size="sm" variant="outline" onClick={() => openAdjust(b)}>
-          Adjust stock
-        </Button>
-      )}
-      <Button size="sm" variant="ghost" onClick={() => void openHistory(b)}>
-        History
-      </Button>
-    </div>
-  );
-
-  const Empty = ({ children }: { children: string }) => (
-    <p className="text-sm text-muted-foreground py-6 text-center">{children}</p>
-  );
-  const Loading = () => <p className="text-sm text-muted-foreground py-6 text-center">Loading...</p>;
+  const expiredCount = summary?.expiredBatches ?? 0;
 
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <div>
-        <h1 className="font-heading font-bold text-xl text-primary">Inventory</h1>
-        <p className="text-sm text-muted-foreground">Stock levels, batches and expiry. Expired stock cannot be sold.</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="font-heading font-bold text-xl text-primary">Inventory</h1>
+          <p className="text-sm text-muted-foreground">Stock levels, batches and expiry. Expired stock cannot be sold.</p>
+        </div>
+        <Button size="sm" variant="outline" onClick={refresh} aria-label="Refresh inventory"><RefreshCw className="h-4 w-4 mr-1" />Refresh</Button>
       </div>
 
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+      {summaryError && (
+        <Alert variant="destructive"><AlertDescription>Could not load the summary: {summaryError}</AlertDescription></Alert>
+      )}
+
+      <InventoryKpis
+        summary={summaryError ? null : summary}
+        showCost={canManage}
+        onLow={() => setTab("reorder")}
+        onOut={() => showStock("out")}
+        onExpiring={() => showBatches("expiring")}
+        onExpired={() => showBatches("expired")}
+      />
+
+      {expiredCount > 0 && canManage && (
+        <Alert>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>{expiredCount} expired batch{expiredCount === 1 ? " is" : "es are"} still on the shelf. They cannot be sold; write them off once they are removed.</span>
+            <Button size="sm" variant="outline" onClick={() => void startWriteOffAll()}>Write off expired stock</Button>
+          </AlertDescription>
         </Alert>
       )}
 
-      <Tabs defaultValue="stock">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
         <TabsList>
           <TabsTrigger value="stock">Stock</TabsTrigger>
-          <TabsTrigger value="batches">Batches</TabsTrigger>
-          <TabsTrigger value="reorder">Reorder</TabsTrigger>
+          <TabsTrigger value="batches">
+            Batches{expiredCount > 0 && <Badge variant="outline" className="ml-2 border-transparent bg-destructive/15 text-destructive">{expiredCount} expired</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="reorder">
+            Reorder{summary && summary.lowStockItems > 0 && <Badge variant="outline" className="ml-2 border-transparent bg-warning/20 text-warning">{summary.lowStockItems}</Badge>}
+          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="stock" className="space-y-3">
-          <Input placeholder="Search items" aria-label="Search items" value={stockSearch} onChange={(e) => setStockSearch(e.target.value)} className="max-w-xs" />
-          {loading ? (
-            <Loading />
-          ) : stockRows.length === 0 ? (
-            <Empty>No items found.</Empty>
-          ) : (
-            <>
-              <Card className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Item</TableHead>
-                      <TableHead>Sellable stock</TableHead>
-                      <TableHead>Expired</TableHead>
-                      <TableHead>Batches</TableHead>
-                      <TableHead>Nearest expiry</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {stockRows.map((s) => (
-                      <TableRow key={s.item.id}>
-                        <TableCell className="font-medium">
-                          {s.item.name} {s.lowStock && <Badge variant="outline" className="ml-2 bg-warning/20 text-warning border-transparent">Low stock</Badge>}
-                        </TableCell>
-                        <TableCell>{s.sellableQty}</TableCell>
-                        <TableCell>{s.expiredQty > 0 ? `${s.expiredQty} (cannot be sold)` : "0"}</TableCell>
-                        <TableCell>{s.batchCount}</TableCell>
-                        <TableCell>{s.nearestExpiry ? fmtDate(s.nearestExpiry) : "-"}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Card>
-              <div className="md:hidden space-y-2">
-                {stockRows.map((s) => (
-                  <Card key={s.item.id}>
-                    <CardContent className="p-3 text-sm space-y-1">
-                      <div className="font-medium">
-                        {s.item.name} {s.lowStock && <Badge variant="outline" className="ml-1 bg-warning/20 text-warning border-transparent">Low stock</Badge>}
-                      </div>
-                      <div>Sellable: {s.sellableQty}</div>
-                      {s.expiredQty > 0 && <div className="text-destructive">Expired: {s.expiredQty} (cannot be sold)</div>}
-                      <div className="text-muted-foreground">
-                        {s.batchCount} batches{s.nearestExpiry ? `, nearest expiry ${fmtDate(s.nearestExpiry)}` : ""}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </>
-          )}
-        </TabsContent>
-
-        <TabsContent value="batches" className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input placeholder="Search item or batch" aria-label="Search batches" value={batchSearch} onChange={(e) => setBatchSearch(e.target.value)} className="max-w-xs" />
-            {(
-              [
-                ["all", "All"],
-                ["expiring", "Expiring <=90d"],
-                ["expired", "Expired"],
-              ] as const
-            ).map(([key, label]) => (
-              <Button key={key} size="sm" variant={filter === key ? "default" : "outline"} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-                {label}
-              </Button>
-            ))}
-          </div>
-          {loading ? (
-            <Loading />
-          ) : batchRows.length === 0 ? (
-            <Empty>No batches found.</Empty>
-          ) : (
-            <>
-              <Card className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Item</TableHead>
-                      <TableHead>Batch</TableHead>
-                      <TableHead>Expiry</TableHead>
-                      <TableHead>Qty</TableHead>
-                      <TableHead>MRP</TableHead>
-                      <TableHead>Shelf</TableHead>
-                      <TableHead />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {batchRows.map((b) => (
-                      <TableRow key={b.id}>
-                        <TableCell className="font-medium">{itemName.get(b.item_id) ?? "Unknown item"}</TableCell>
-                        <TableCell>{b.batch_number}</TableCell>
-                        <TableCell className="space-y-1">
-                          <div>{fmtDate(b.expiry_date)}</div>
-                          <ExpiryBadge status={expiryStatus(b.expiry_date, today)} />
-                        </TableCell>
-                        <TableCell>{b.stock_qty}</TableCell>
-                        <TableCell>{b.mrp}</TableCell>
-                        <TableCell>{b.shelf_location ?? "-"}</TableCell>
-                        <TableCell>
-                          <BatchActions b={b} />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Card>
-              <div className="md:hidden space-y-2">
-                {batchRows.map((b) => (
-                  <Card key={b.id}>
-                    <CardContent className="p-3 text-sm space-y-1">
-                      <div className="font-medium">{itemName.get(b.item_id) ?? "Unknown item"}</div>
-                      <div>Batch {b.batch_number}, qty {b.stock_qty}, MRP {b.mrp}</div>
-                      <div>Expiry {fmtDate(b.expiry_date)}</div>
-                      <ExpiryBadge status={expiryStatus(b.expiry_date, today)} />
-                      {b.shelf_location && <div className="text-muted-foreground">Shelf {b.shelf_location}</div>}
-                      <BatchActions b={b} />
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </>
-          )}
-        </TabsContent>
-
-        <TabsContent value="reorder" className="space-y-3">
-          {loading ? (
-            <Loading />
-          ) : alerts.length === 0 ? (
-            <Empty>Nothing needs reordering right now.</Empty>
-          ) : (
-            <>
-              <Card className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Item</TableHead>
-                      <TableHead>Current stock</TableHead>
-                      <TableHead>Reorder level</TableHead>
-                      <TableHead>Suggested reorder qty</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {alerts.map((a) => (
-                      <TableRow key={a.itemId}>
-                        <TableCell className="font-medium">{a.itemName}</TableCell>
-                        <TableCell>{a.currentStock}</TableCell>
-                        <TableCell>{a.reorderLevel}</TableCell>
-                        <TableCell>{a.reorderQty}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Card>
-              <div className="md:hidden space-y-2">
-                {alerts.map((a) => (
-                  <Card key={a.itemId}>
-                    <CardContent className="p-3 text-sm space-y-1">
-                      <div className="font-medium">{a.itemName}</div>
-                      <div>Current {a.currentStock} / level {a.reorderLevel}</div>
-                      <div>Suggested reorder: {a.reorderQty}</div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </>
-          )}
-        </TabsContent>
+        {doctorId && (
+          <>
+            <TabsContent value="stock">
+              <StockTab doctorId={doctorId} enabled={enabled && tab === "stock"} refreshKey={refreshKey} filters={stockFilters} onFilters={setStockFilters} showCost={canManage} onViewBatches={viewItemBatches} />
+            </TabsContent>
+            <TabsContent value="batches">
+              <BatchesTab
+                doctorId={doctorId} enabled={enabled && tab === "batches"} refreshKey={refreshKey} filters={batchFilters}
+                onFilters={setBatchFilters} itemLabel={itemLabel} canManage={canManage}
+                onAdjust={setAdjusting} onHistory={setHistoryFor} onWriteOff={startWriteOffOne}
+              />
+            </TabsContent>
+            <TabsContent value="reorder">
+              <ReorderTab doctorId={doctorId} enabled={enabled && tab === "reorder"} refreshKey={refreshKey} canPurchase={canPurchase} />
+            </TabsContent>
+          </>
+        )}
       </Tabs>
 
-      <Dialog open={!!adjusting} onOpenChange={(o) => !o && setAdjusting(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Adjust stock</DialogTitle>
-            <DialogDescription>
-              {adjusting ? `${itemName.get(adjusting.item_id) ?? "Item"}, batch ${adjusting.batch_number}. Current stock: ${adjusting.stock_qty}.` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="adj-delta">Change (use - to remove)</Label>
-              <Input id="adj-delta" type="number" value={delta} onChange={(e) => setDelta(e.target.value)} placeholder="e.g. -5 or 10" />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="adj-reason">Reason (required)</Label>
-              <Textarea id="adj-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
-            </div>
-            {formError && (
-              <Alert variant="destructive">
-                <AlertDescription>{formError}</AlertDescription>
-              </Alert>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAdjusting(null)}>
-              Cancel
-            </Button>
-            <Button onClick={() => void submitAdjust()} disabled={saving}>
-              {saving ? "Saving..." : "Save adjustment"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!historyFor} onOpenChange={(o) => !o && setHistoryFor(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Stock history</DialogTitle>
-            <DialogDescription>
-              {historyFor ? `${itemName.get(historyFor.item_id) ?? "Item"}, batch ${historyFor.batch_number}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          {movError && (
-            <Alert variant="destructive">
-              <AlertDescription>{movError}</AlertDescription>
-            </Alert>
-          )}
-          {movLoading ? (
-            <Loading />
-          ) : movements.length === 0 && !movError ? (
-            <Empty>No movements recorded.</Empty>
-          ) : (
-            <ul className="max-h-80 overflow-y-auto divide-y text-sm">
-              {movements.map((m) => (
-                <li key={m.id} className="py-2">
-                  <div className="flex justify-between">
-                    <span className="font-medium">{m.movement_type.replace(/_/g, " ")}</span>
-                    <span className={m.qty_delta < 0 ? "text-destructive" : "text-success"}>
-                      {m.qty_delta > 0 ? `+${m.qty_delta}` : m.qty_delta}
-                    </span>
-                  </div>
-                  {m.reason && <div className="text-muted-foreground">{m.reason}</div>}
-                  <div className="text-xs text-muted-foreground">{fmtDateTime(m.created_at)}</div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DialogContent>
-      </Dialog>
+      <AdjustDialog batch={adjusting} onClose={() => setAdjusting(null)} onDone={() => { setAdjusting(null); toast({ title: "Stock adjusted" }); refresh(); }} />
+      <HistoryDialog batch={historyFor} onClose={() => setHistoryFor(null)} />
+      <WriteOffDialog
+        batchIds={writeOff?.ids ?? null}
+        summary={writeOff?.summary ?? ""}
+        onClose={() => setWriteOff(null)}
+        onDone={(n) => { setWriteOff(null); toast({ title: `${n} expired batch${n === 1 ? "" : "es"} written off` }); refresh(); }}
+      />
     </div>
   );
 };

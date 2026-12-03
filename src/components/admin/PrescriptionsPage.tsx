@@ -39,6 +39,10 @@ import { announcePrescriptionSend, sendPrescriptionOnWhatsApp } from "@/lib/pres
 import { usePractitioners } from "@/hooks/usePractitioners";
 import PractitionerSelect, { ALL_DOCTORS } from "./PractitionerSelect";
 import { Badge } from "@/components/ui/badge";
+import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
+import { MedicineNameCombobox } from "./prescriptions/MedicineNameCombobox";
+import { RxStockLine } from "./prescriptions/RxStock";
+import { getPharmacySubstitutes, medicineNameFor, stockKey, useRxStock, type RxItem, type RxStockEntry } from "@/lib/pharmacy/rxStock";
 import { slipDoctor } from "@/lib/practitioners/slipDoctor";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { usePrescriptionTemplates } from "@/hooks/usePrescriptionTemplates";
@@ -180,14 +184,27 @@ const validateSingleMedicine = (m: MedicineFormItem): string | null => {
 // One medicine's fields — used inside both the "New Prescription" dialog and
 // the prescription Edit form. Renders as a compact "1. Name" summary line
 // once saved, or the full editable card while being filled in/re-edited.
+// `rx` is the screen-only pharmacy aid (stock chip, suggestions, substitutes); it is never
+// saved or printed, and is undefined (plain inputs, no extra requests) without pharmacy access.
+type RxPharmacyAid = { doctorId: string; entry: RxStockEntry | undefined };
+
 const MedicineRowEditor = ({
-  item, index, onChange, onRemove,
+  item, index, onChange, onRemove, rx,
 }: {
   item: MedicineFormItem;
   index: number;
   onChange: (next: MedicineFormItem) => void;
   onRemove: () => void;
+  rx?: RxPharmacyAid;
 }) => {
+  const stockLine = rx ? (
+    <RxStockLine
+      entry={rx.entry}
+      medicineLabel={item.name.trim() || `medicine ${index + 1}`}
+      loadSubstitutes={(itemId) => getPharmacySubstitutes(rx.doctorId, itemId)}
+      onUseSubstitute={(sub: RxItem) => onChange({ ...item, name: medicineNameFor(sub) })}
+    />
+  ) : null;
   if (item.saved) {
     return (
       <Card className="border-border/60 shadow-none">
@@ -208,6 +225,7 @@ const MedicineRowEditor = ({
               ].filter(Boolean).join(" · ")}
             </div>
           </button>
+          {stockLine}
           <div className="flex items-center gap-1 flex-shrink-0">
             <Button
               type="button"
@@ -260,7 +278,11 @@ const MedicineRowEditor = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1">
             <Label className="text-xs">Medicine Name *</Label>
-            <Input className="h-9" value={item.name} onChange={(e) => onChange({ ...item, name: e.target.value })} placeholder="e.g. Paracetamol" />
+            <MedicineNameCombobox
+              className="h-9" value={item.name} onChange={(name) => onChange({ ...item, name })} placeholder="e.g. Paracetamol"
+              doctorId={rx?.doctorId} enabled={!!rx}
+            />
+            {stockLine}
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Strength/Dose *</Label>
@@ -309,7 +331,12 @@ const MedicinesEditor = ({
 }: {
   items: MedicineFormItem[];
   onChange: (next: MedicineFormItem[]) => void;
-}) => (
+}) => {
+  const { profile } = useProfile();
+  const { visible: pharmacyVisible } = usePharmacyAccess();
+  const doctorId = pharmacyVisible ? profile?.id : undefined;
+  const stock = useRxStock(doctorId, items.map((m) => m.name), !!doctorId);
+  return (
   <div className="space-y-1.5">
     <Label className="flex items-center gap-1.5"><Pill className="h-3.5 w-3.5" /> Medicines</Label>
     {items.length > 0 && (
@@ -321,6 +348,7 @@ const MedicinesEditor = ({
             index={i}
             onChange={(next) => onChange(items.map((p, pi) => (pi === i ? next : p)))}
             onRemove={() => onChange(items.filter((_, pi) => pi !== i))}
+            rx={doctorId ? { doctorId, entry: stock.get(stockKey(m.name)) } : undefined}
           />
         ))}
       </div>
@@ -329,7 +357,8 @@ const MedicinesEditor = ({
       <Plus className="h-3.5 w-3.5 mr-1" /> Add Medicine
     </Button>
   </div>
-);
+  );
+};
 
 // Compact read-only render of the structured medicine list, used in the
 // table row summary and the detail Sheet — falls back to the legacy free

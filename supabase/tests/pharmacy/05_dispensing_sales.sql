@@ -155,7 +155,7 @@ BEGIN
   res := pg_temp.q(d2, format('SELECT public.create_otc_sale(NULL, %L::jsonb, ''cash'', NULL)', lines));
   IF res = 'NO_ERROR' THEN RAISE EXCEPTION 'selling another clinic''s item must be refused'; END IF;
 
-  SELECT count(*) INTO n FROM public.pharmacy_sales;
+  SELECT count(*) INTO n FROM public.pharmacy_sales WHERE doctor_id IN (d, d2);
   IF n <> 0 THEN RAISE EXCEPTION 'refused calls left % sales behind', n; END IF;
 
   -- ---- 2. Empty sale, insufficient stock, missing GST: refused AND atomic ----
@@ -177,7 +177,7 @@ BEGIN
   IF res NOT LIKE '%INSUFFICIENT_STOCK%' THEN RAISE EXCEPTION 'second-line failure expected, got %', res; END IF;
   SELECT stock_qty INTO v FROM public.pharmacy_batches WHERE id = b1;
   IF v <> 3 THEN RAISE EXCEPTION 'failed sale must roll stock back, b1 has %', v; END IF;
-  SELECT count(*) INTO n FROM public.pharmacy_sales;
+  SELECT count(*) INTO n FROM public.pharmacy_sales WHERE doctor_id IN (d, d2);
   IF n <> 0 THEN RAISE EXCEPTION 'failed sales left % rows behind', n; END IF;
 
   -- ---- 3. OTC sale: FEFO across two batches, GST, invoice, stock movements ----
