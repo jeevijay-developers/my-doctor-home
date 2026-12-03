@@ -2,11 +2,13 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { Check, SlidersHorizontal, Star } from "lucide-react";
 import { usePlanPrices } from "@/hooks/usePlanPrices";
+import { annualSavings } from "@/lib/planPrices";
 import { DEFAULT_APPOINTMENT_CAP, getTierFeatures } from "@/lib/planFeatures";
 import { CUSTOM_PLAN_COPY, CUSTOM_PLAN_FEATURES } from "@/lib/customPlanMarketing";
 
 const PricingSection = () => {
-  const { proPrice, premiumPrice } = usePlanPrices();
+  const { proPrice, premiumPrice, proAnnualPrice, premiumAnnualPrice } = usePlanPrices();
+  const savingFor = (monthly: number, annual: number) => annualSavings(monthly, annual).amount;
 
   const plans = [
     {
@@ -15,6 +17,7 @@ const PricingSection = () => {
       badge: "Solo Practitioner",
       desc: "Designed for solo doctors modernizing their private clinic or OPD chamber.",
       price: proPrice,
+      annualPrice: proAnnualPrice,
       cta: "Start Free 7-Day Trial",
       popular: false,
     },
@@ -24,6 +27,7 @@ const PricingSection = () => {
       badge: "Full Autopilot",
       desc: "Complete clinical control with staff roles, online consultation, and no appointment limits.",
       price: premiumPrice,
+      annualPrice: premiumAnnualPrice,
       cta: "Upgrade to Premium Clinic",
       popular: true,
     },
@@ -81,6 +85,10 @@ const PricingSection = () => {
                       ₹{p.price.toLocaleString("en-IN")}
                     </span>
                     <span className="text-xs text-muted-foreground sm:text-sm">/ month</span>
+                    <span className="w-full text-xs font-medium text-royal sm:text-sm">
+                      or ₹{p.annualPrice.toLocaleString("en-IN")} / year
+                      {savingFor(p.price, p.annualPrice) > 0 && ` · save ₹${savingFor(p.price, p.annualPrice).toLocaleString("en-IN")}`}
+                    </span>
                   </div>
                   <ul className="space-y-2 sm:space-y-3">
                     {getTierFeatures(p.key, DEFAULT_APPOINTMENT_CAP).map((f, fi) => (

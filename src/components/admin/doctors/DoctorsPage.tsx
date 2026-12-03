@@ -1,11 +1,11 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Clock, ExternalLink, Loader2, MoreVertical, Pencil, Plus, Stethoscope, UserRound, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Clock, ExternalLink, Loader2, Lock, MoreVertical, Pencil, Plus, Stethoscope, UserRound, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
-import type { Practitioner } from "@/lib/practitioners/types";
+import { includedInPlan, type Practitioner } from "@/lib/practitioners/types";
 import { practitionersOverSeats } from "@/lib/practitioners/seats";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { PERMISSION_PRESETS, type Permissions } from "@/lib/staffPermissions";
@@ -23,18 +23,15 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import LockedFeatureCard from "../LockedFeatureCard";
 import DoctorFormDialog from "./DoctorFormDialog";
 import DoctorHoursEditor from "./DoctorHoursEditor";
 import DeactivateDoctorDialog from "./DeactivateDoctorDialog";
-import BuyDoctorSeatsDialog from "./BuyDoctorSeatsDialog";
-import { formatIstDate } from "@/lib/istDate";
 import {
   bioNote, completenessChipLabel, practitionerCompleteness,
 } from "@/lib/profileCompleteness";
 import { clinicSitePath } from "@/lib/clinicSlug";
 
-const SEATS_ENDING_SOON_MS = 7 * 24 * 60 * 60 * 1000;
+const SETTINGS_PLANS = "/admin/settings?tab=subscription";
 
 type DoctorLogin = { id: string; practitioner_id: string | null; staff_name: string; status: string };
 type RpcResult = { ok?: boolean; error?: string } | null;
@@ -56,6 +53,13 @@ const DoctorsPage = () => {
   const showPage = isMulti || canAdd;
   const overSeatIds = practitionersOverSeats(practitioners, access ? access.seat_limit : null);
   const addBlockedReason = "Your plan no longer includes extra doctors. Upgrade to add or re-enable doctors.";
+  // Multiple doctors comes with the plan: the limit is the platform maximum (or this clinic's own
+  // override). A clinic that is at it can still edit and re-enable nothing new until a doctor is removed.
+  const doctorLimit = access?.seat_limit ?? null;
+  const atLimit = canAdd && doctorLimit != null && (access?.seats_used ?? 0) >= doctorLimit;
+  const limitReason = `You have reached the maximum of ${doctorLimit} doctors for one clinic. Contact support if you need more.`;
+  const addDisabled = !canAdd || atLimit;
+  const addTitle = !canAdd ? addBlockedReason : atLimit ? limitReason : undefined;
 
   const [logins, setLogins] = useState<DoctorLogin[]>([]);
   const [editing, setEditing] = useState<Practitioner | null>(null);
@@ -65,7 +69,6 @@ const DoctorsPage = () => {
   const [loginFor, setLoginFor] = useState<Practitioner | null>(null);
   const [removingLogin, setRemovingLogin] = useState<{ doctor: Practitioner; login: DoctorLogin } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [seatsOpen, setSeatsOpen] = useState(false);
 
   const clinicSlug = ((profile as { slug?: string | null } | null)?.slug ?? "").trim() || null;
   const activeCount = practitioners.filter((p) => p.is_active).length;
@@ -135,10 +138,18 @@ const DoctorsPage = () => {
   if (!showPage && !access?.has_feature) {
     return (
       <div className="max-w-6xl mx-auto">
-        <LockedFeatureCard
-          featureName="Multiple Doctors"
-          description="Add the other doctors who see patients at your clinic, each with their own hours, queue and fee. Available on Premium."
-        />
+        <Card className="border-dashed border-2 border-border">
+          <CardContent className="py-16 flex flex-col items-center text-center gap-3 max-w-md mx-auto">
+            <div className="h-14 w-14 rounded-full bg-royal/10 flex items-center justify-center text-royal">
+              <Lock className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <h2 className="font-heading font-bold text-xl text-primary">Doctors</h2>
+            <p className="text-sm text-muted-foreground">Multiple doctors is included in the Premium plan. Upgrade to add your team.</p>
+            <Button asChild className="bg-royal hover:bg-royal/90 mt-2">
+              <Link to={SETTINGS_PLANS}>View plans</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -159,13 +170,6 @@ const DoctorsPage = () => {
     );
   }
 
-  // Seat purchase UI exists only while a seat price is set AND the server says this clinic may buy.
-  const sellsSeats = access?.seat_price != null;
-  const canBuySeats = sellsSeats && !!access?.can_buy_seats && (isOwner || can("billing.manage"));
-  const purchased = sellsSeats ? access?.purchased_seats ?? 0 : 0;
-  const seatsEnd = sellsSeats && purchased > 0 && access?.seats_valid_until ? new Date(access.seats_valid_until) : null;
-  const seatsEndingSoon = !!seatsEnd && seatsEnd.getTime() > Date.now() && seatsEnd.getTime() - Date.now() <= SEATS_ENDING_SOON_MS;
-
   const clinicFee = profile?.consultation_fee ?? null;
   const feeText = (p: Practitioner) =>
     p.consultation_fee != null ? `₹${p.consultation_fee}` : clinicFee != null ? `₹${clinicFee} (clinic fee)` : "Clinic fee";
@@ -176,7 +180,7 @@ const DoctorsPage = () => {
     if (!p.is_active) out.push({ label: "Inactive", className: "bg-muted text-muted-foreground" });
     else if (!p.is_bookable) out.push({ label: "Not taking bookings", className: "bg-warning/15 text-warning border-warning/30" });
     if (p.is_active && !p.online_booking) out.push({ label: "Online booking off", className: "bg-muted text-muted-foreground" });
-    if (p.is_active && p.is_bookable && overSeatIds.has(p.id)) out.push({ label: "Not taking bookings (over seat limit)", className: "bg-warning/15 text-warning border-warning/30" });
+    if (p.is_active && p.is_bookable && overSeatIds.has(p.id)) out.push({ label: "Not taking bookings (over your plan's doctor limit)", className: "bg-warning/15 text-warning border-warning/30" });
     if (loginOf(p)) out.push({ label: "Has login", className: "bg-success/15 text-success border-success/30" });
     return out;
   };
@@ -322,13 +326,12 @@ const DoctorsPage = () => {
           <h1 className="font-heading font-bold text-2xl text-primary flex items-center gap-2">
             <Stethoscope className="h-6 w-6 text-royal" /> Doctors
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {access && (
-              <>Doctor seats used: <span className="font-semibold text-foreground">{access.seats_used} / {access.seat_limit}</span>{" · "}</>
-            )}
-            {purchased > 0 && seatsEnd && <>{purchased} bought, valid until {formatIstDate(seatsEnd)}{" · "}</>}
-            {!sellsSeats && <>Need more seats? <Link to="/admin/support" className="text-royal font-medium hover:underline">Contact support</Link></>}
-          </p>
+          {access && access.seat_limit != null && (
+            <p className="text-sm text-muted-foreground mt-0.5" data-testid="doctors-usage">
+              Doctors: <span className="font-semibold text-foreground">{access.seats_used} of {access.seat_limit}</span>
+              {(includedInPlan(access) || access.seat_limit > 1) && " on your Premium plan"}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
         {clinicSlug && (
@@ -339,23 +342,21 @@ const DoctorsPage = () => {
             </a>
           </Button>
         )}
-        {canBuySeats && (
-          <Button variant="outline" onClick={() => setSeatsOpen(true)}>
-            <Plus className="h-4 w-4 mr-1" /> Add seats
-          </Button>
-        )}
         {canManage && (
-          <Button className="bg-royal hover:bg-royal/90" disabled={!canAdd} title={!canAdd ? addBlockedReason : undefined} onClick={() => { setEditing(null); setFormOpen(true); }}>
+          <Button className="bg-royal hover:bg-royal/90" disabled={addDisabled} title={addTitle} onClick={() => { setEditing(null); setFormOpen(true); }}>
             <Plus className="h-4 w-4 mr-1" /> Add doctor
           </Button>
         )}
         </div>
       </div>
 
-      {seatsEndingSoon && seatsEnd && (
+      {atLimit && (
         <div role="status" className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-foreground">
           <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-warning" aria-hidden="true" />
-          <p>Your extra seats end on {formatIstDate(seatsEnd)}. Renew your plan with seats to keep them.</p>
+          <p>
+            {limitReason}{" "}
+            <Link to="/admin/support" className="text-royal font-medium hover:underline">Contact support</Link>
+          </p>
         </div>
       )}
 
@@ -365,7 +366,8 @@ const DoctorsPage = () => {
           <p>
             Your plan no longer includes extra doctors. Existing doctors and bookings stay; only the first {access?.seat_limit ?? 1}{" "}
             {(access?.seat_limit ?? 1) === 1 ? "doctor" : "doctors"} (main doctor first) can take new bookings.
-            Upgrade to add or re-enable doctors.
+            Multiple doctors is included in the Premium plan.{" "}
+            <Link to={SETTINGS_PLANS} className="text-royal font-medium hover:underline">Upgrade to add or re-enable doctors</Link>.
           </p>
         </div>
       )}
@@ -451,7 +453,6 @@ const DoctorsPage = () => {
           <DeactivateDoctorDialog practitioner={deactivating} clinicId={clinicId} onClose={() => setDeactivating(null)} onDone={refetch} />
         </>
       )}
-      {(canBuySeats || seatsOpen) && <BuyDoctorSeatsDialog open={seatsOpen} onOpenChange={setSeatsOpen} />}
       <DoctorLoginDialog doctor={loginFor} onClose={() => setLoginFor(null)} onCreated={loadLogins} />
 
       <AlertDialog open={!!removingLogin} onOpenChange={(o) => !o && setRemovingLogin(null)}>

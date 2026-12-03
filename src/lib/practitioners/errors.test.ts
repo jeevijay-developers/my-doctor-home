@@ -8,6 +8,10 @@ describe("practitionerErrorMessage", () => {
   it("finds a code inside a Postgres error message", () => {
     expect(practitionerErrorMessage('new row violates ... SEAT_LIMIT')).toBe(practitionerErrorMessage("SEAT_LIMIT"));
   });
+  it("says the doctor limit is per clinic and that seats are retired", () => {
+    expect(practitionerErrorMessage("SEAT_LIMIT")).toBe("You have reached the maximum number of doctors for one clinic. Contact support if you need more.");
+    expect(practitionerErrorMessage("SEATS_RETIRED")).toBe("Doctor seats are no longer sold; multiple doctors is included in Premium.");
+  });
   it("returns null for unrelated errors", () => {
     expect(practitionerErrorMessage("SLOT_FULL")).toBeNull();
   });

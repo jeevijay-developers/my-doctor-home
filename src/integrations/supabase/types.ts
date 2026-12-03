@@ -2447,6 +2447,7 @@ export type Database = {
       pending_plans: {
         Row: {
           activation_date: string
+          billing_period: string
           created_at: string | null
           doctor_id: string
           id: string
@@ -2456,6 +2457,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           activation_date: string
+          billing_period?: string
           created_at?: string | null
           doctor_id: string
           id?: string
@@ -2464,6 +2466,7 @@ export type Database = {
         }
         Update: {
           activation_date?: string
+          billing_period?: string
           created_at?: string | null
           doctor_id?: string
           id?: string
@@ -2708,6 +2711,8 @@ export type Database = {
           received_by: string | null
           received_date: string
           supplier_id: string
+          supplier_invoice_date: string | null
+          supplier_invoice_number: string | null
         }
         ComputedFields: never
         Insert: {
@@ -2719,6 +2724,8 @@ export type Database = {
           received_by?: string | null
           received_date?: string
           supplier_id: string
+          supplier_invoice_date?: string | null
+          supplier_invoice_number?: string | null
         }
         Update: {
           created_at?: string
@@ -2729,6 +2736,8 @@ export type Database = {
           received_by?: string | null
           received_date?: string
           supplier_id?: string
+          supplier_invoice_date?: string | null
+          supplier_invoice_number?: string | null
         }
         Relationships: [
           {
@@ -3170,6 +3179,7 @@ export type Database = {
       }
       pharmacy_purchase_orders: {
         Row: {
+          closed_reason: string | null
           created_at: string
           created_by: string | null
           doctor_id: string
@@ -3182,6 +3192,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          closed_reason?: string | null
           created_at?: string
           created_by?: string | null
           doctor_id: string
@@ -3193,6 +3204,7 @@ export type Database = {
           supplier_id: string
         }
         Update: {
+          closed_reason?: string | null
           created_at?: string
           created_by?: string | null
           doctor_id?: string
@@ -3216,6 +3228,96 @@ export type Database = {
             columns: ["supplier_id"]
             isOneToOne: false
             referencedRelation: "pharmacy_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_recalls: {
+        Row: {
+          anonymous_sales: number
+          batch_id: string | null
+          batch_number: string
+          created_at: string
+          created_by: string | null
+          doctor_id: string
+          expiry_date: string | null
+          id: string
+          item_name: string
+          note: string | null
+          patients_notified: number
+          reason_code: string
+          sales_count: number
+          stock_zeroed: number
+          strength: string | null
+          supplier_name: string | null
+          unreachable_sales: number
+        }
+        ComputedFields: never
+        Insert: {
+          anonymous_sales?: number
+          batch_id?: string | null
+          batch_number: string
+          created_at?: string
+          created_by?: string | null
+          doctor_id: string
+          expiry_date?: string | null
+          id?: string
+          item_name: string
+          note?: string | null
+          patients_notified?: number
+          reason_code: string
+          sales_count?: number
+          stock_zeroed?: number
+          strength?: string | null
+          supplier_name?: string | null
+          unreachable_sales?: number
+        }
+        Update: {
+          anonymous_sales?: number
+          batch_id?: string | null
+          batch_number?: string
+          created_at?: string
+          created_by?: string | null
+          doctor_id?: string
+          expiry_date?: string | null
+          id?: string
+          item_name?: string
+          note?: string | null
+          patients_notified?: number
+          reason_code?: string
+          sales_count?: number
+          stock_zeroed?: number
+          strength?: string | null
+          supplier_name?: string | null
+          unreachable_sales?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_recalls_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_recalls_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_batches_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_recalls_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_sellable_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_recalls_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -3576,12 +3678,15 @@ export type Database = {
           address: string | null
           contact_person: string | null
           created_at: string
+          credit_days: number | null
           doctor_id: string
+          drug_licence_no: string | null
           email: string | null
           gstin: string | null
           id: string
           is_active: boolean
           name: string
+          notes: string | null
           phone: string | null
         }
         ComputedFields: never
@@ -3589,24 +3694,30 @@ export type Database = {
           address?: string | null
           contact_person?: string | null
           created_at?: string
+          credit_days?: number | null
           doctor_id: string
+          drug_licence_no?: string | null
           email?: string | null
           gstin?: string | null
           id?: string
           is_active?: boolean
           name: string
+          notes?: string | null
           phone?: string | null
         }
         Update: {
           address?: string | null
           contact_person?: string | null
           created_at?: string
+          credit_days?: number | null
           doctor_id?: string
+          drug_licence_no?: string | null
           email?: string | null
           gstin?: string | null
           id?: string
           is_active?: boolean
           name?: string
+          notes?: string | null
           phone?: string | null
         }
         Relationships: [
@@ -3725,6 +3836,7 @@ export type Database = {
       plan_upgrade_payments: {
         Row: {
           amount: number
+          billing_period: string
           created_at: string
           currency: string
           doctor_id: string
@@ -3749,6 +3861,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount: number
+          billing_period?: string
           created_at?: string
           currency?: string
           doctor_id: string
@@ -3772,6 +3885,7 @@ export type Database = {
         }
         Update: {
           amount?: number
+          billing_period?: string
           created_at?: string
           currency?: string
           doctor_id?: string
@@ -4156,6 +4270,7 @@ export type Database = {
           onboarding_completed: boolean
           phone: string | null
           pincode: string | null
+          plan_billing_period: string
           plan_end: string | null
           plan_status: Database["public"]["Enums"]["plan_status"]
           plan_tier: string
@@ -4203,6 +4318,7 @@ export type Database = {
           onboarding_completed?: boolean
           phone?: string | null
           pincode?: string | null
+          plan_billing_period?: string
           plan_end?: string | null
           plan_status?: Database["public"]["Enums"]["plan_status"]
           plan_tier?: string
@@ -4249,6 +4365,7 @@ export type Database = {
           onboarding_completed?: boolean
           phone?: string | null
           pincode?: string | null
+          plan_billing_period?: string
           plan_end?: string | null
           plan_status?: Database["public"]["Enums"]["plan_status"]
           plan_tier?: string
@@ -5778,6 +5895,10 @@ export type Database = {
         Args: { _date: string; _doctor_id: string }
         Returns: number
       }
+      close_po_short: {
+        Args: { _po_id: string; _reason: string }
+        Returns: undefined
+      }
       compute_prorata_mrp: {
         Args: { _pack_mrp: number; _pack_size: number; _qty: number }
         Returns: number
@@ -5951,6 +6072,7 @@ export type Database = {
           standard_cap: number
         }[]
       }
+      get_batch_recall_context: { Args: { _batch_id: string }; Returns: Json }
       get_batch_recall_trace: {
         Args: { _batch_id: string }
         Returns: {
@@ -6119,6 +6241,17 @@ export type Database = {
           quantity: number
         }[]
       }
+      get_pharmacy_grns_page: {
+        Args: {
+          _doctor_id: string
+          _from?: string
+          _limit?: number
+          _offset?: number
+          _search?: string
+          _to?: string
+        }
+        Returns: Json
+      }
       get_pharmacy_gst_summary: {
         Args: { _doctor_id: string; _from: string; _to: string }
         Returns: {
@@ -6180,6 +6313,21 @@ export type Database = {
           revenue_ex_gst: number
         }[]
       }
+      get_pharmacy_outstanding: { Args: { _doctor_id: string }; Returns: Json }
+      get_pharmacy_po_detail: { Args: { _po_id: string }; Returns: Json }
+      get_pharmacy_pos_page: {
+        Args: {
+          _doctor_id: string
+          _from?: string
+          _limit?: number
+          _offset?: number
+          _search?: string
+          _status?: string
+          _supplier_id?: string
+          _to?: string
+        }
+        Returns: Json
+      }
       get_pharmacy_purchase_summary: {
         Args: { _doctor_id: string; _from: string; _to: string }
         Returns: {
@@ -6190,6 +6338,10 @@ export type Database = {
           supplier_name: string
           value_at_cost: number
         }[]
+      }
+      get_pharmacy_recalls_page: {
+        Args: { _doctor_id: string; _limit?: number; _offset?: number }
+        Returns: Json
       }
       get_pharmacy_report_overview: {
         Args: { _doctor_id: string }
@@ -6202,6 +6354,11 @@ export type Database = {
           today_sales: number
         }[]
       }
+      get_pharmacy_sale_detail: { Args: { _sale_id: string }; Returns: Json }
+      get_pharmacy_sale_preview: {
+        Args: { _doctor_id: string; _lines: Json }
+        Returns: Json
+      }
       get_pharmacy_sales_by_payment: {
         Args: { _doctor_id: string; _from: string; _to: string }
         Returns: {
@@ -6211,6 +6368,18 @@ export type Database = {
           payment_method: string
           returns_amount: number
         }[]
+      }
+      get_pharmacy_sales_page: {
+        Args: {
+          _doctor_id: string
+          _from?: string
+          _limit?: number
+          _offset?: number
+          _search?: string
+          _status?: string
+          _to?: string
+        }
+        Returns: Json
       }
       get_pharmacy_sales_report: {
         Args: {
@@ -6254,6 +6423,14 @@ export type Database = {
           sellable_qty: number
           strength: string
         }[]
+      }
+      get_pharmacy_supplier_detail: {
+        Args: { _supplier_id: string }
+        Returns: Json
+      }
+      get_pharmacy_suppliers_overview: {
+        Args: { _doctor_id: string; _search?: string; _status?: string }
+        Returns: Json
       }
       get_pharmacy_top_items: {
         Args: {
@@ -6490,6 +6667,14 @@ export type Database = {
           strength: string
         }[]
       }
+      mark_pharmacy_sale_paid: {
+        Args: { _method: string; _reference?: string; _sale_id: string }
+        Returns: undefined
+      }
+      mark_pharmacy_sales_paid: {
+        Args: { _method: string; _sale_ids: string[] }
+        Returns: number
+      }
       multi_doctor_setting_valid: {
         Args: { _key: string; _value: Json }
         Returns: boolean
@@ -6649,10 +6834,24 @@ export type Database = {
         Args: { _lines: Json; _po_id: string; _supplier_id: string }
         Returns: string
       }
+      receive_grn_with_invoice: {
+        Args: {
+          _invoice_date: string
+          _invoice_number: string
+          _lines: Json
+          _po_id: string
+          _supplier_id: string
+        }
+        Returns: string
+      }
       release_provisional_patient: { Args: { _pid: string }; Returns: boolean }
       renewal_seats_check: {
         Args: { _doctor_id: string; _qty: number }
         Returns: Json
+      }
+      replace_draft_po: {
+        Args: { _expected_date: string; _lines: Json; _po_id: string }
+        Returns: undefined
       }
       request_patient_import_limit: {
         Args: { _note?: string; _requested: number }
@@ -6869,6 +7068,15 @@ export type Database = {
         Args: { _on: boolean }
         Returns: undefined
       }
+      set_pharmacy_supplier_terms: {
+        Args: {
+          _credit_days: number
+          _drug_licence_no: string
+          _notes: string
+          _supplier_id: string
+        }
+        Returns: undefined
+      }
       set_practitioner_status: {
         Args: { _id: string; _is_active: boolean; _is_bookable: boolean }
         Returns: Json
@@ -6906,6 +7114,10 @@ export type Database = {
       staff_has_permission: {
         Args: { _permission: string; _user_id: string }
         Returns: boolean
+      }
+      start_batch_recall: {
+        Args: { _batch_id: string; _note?: string; _reason_code: string }
+        Returns: Json
       }
       storage_patient_object_visible: {
         Args: { _name: string }

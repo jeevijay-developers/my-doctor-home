@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Minus, Plus } from "lucide-react";
-import { usePractitioners } from "@/hooks/usePractitioners";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePlanAccess } from "@/hooks/usePlanAccess";
@@ -13,15 +11,14 @@ import { approveTestPayment } from "@/lib/testPayment";
 import { paymentErrorInfo } from "@/lib/paymentErrors";
 import { TIER_LABELS, TIER_PRICES, hasNoActivePlan, getTierFeatures, getDoctorTierPrice, DEFAULT_APPOINTMENT_CAP } from "@/lib/planFeatures";
 import { usePlanPrices, planPricesToRecord } from "@/hooks/usePlanPrices";
-import { applyCustomPlanToBullets } from "@/lib/customPlan";
+import { applyCustomPlanToBullets, isCustomPlanActive } from "@/lib/customPlan";
+import { annualPerMonth, annualSavings, type BillingPeriod } from "@/lib/planPrices";
 import { useCustomPlan } from "@/hooks/useCustomPlan";
 import TestModeBadge from "@/components/shared/TestModeBadge";
 import { formatDistanceToNow, parseISO } from "date-fns";
 
 type Order = { order_id: string; amount: number; currency: string; payment_id: string };
 type CheckoutResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
-
-const SEATS_GATE_MS = 8000;
 
 const UpgradeCheckoutDialog = ({
   targetTier,
@@ -35,33 +32,11 @@ const UpgradeCheckoutDialog = ({
   const { isMock, unavailable } = usePaymentMode();
   const [unavailableNow, setUnavailableNow] = useState(false);
   const paymentsUnavailable = unavailable || unavailableNow;
-  const { proPrice, premiumPrice, loading: pricesLoading } = usePlanPrices();
+  const { proPrice, premiumPrice, proAnnualPrice, premiumAnnualPrice, loading: pricesLoading } = usePlanPrices();
   const livePrices = planPricesToRecord({ proPrice, premiumPrice });
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  // Optional "Extra doctors" row on a Premium renewal: only for a clinic that already runs more
-  // than one doctor or holds purchased seats, and only while a seat price is set. Everyone else
-  // gets the dialog exactly as it was. The server computes the real amount.
-  const { active: activeDoctors, access: doctorAccess, isMulti, loading: practLoading } = usePractitioners();
-  const seatPrice = doctorAccess?.seat_price ?? null;
-  const purchasedSeats = doctorAccess?.purchased_seats ?? 0;
-  const showSeatRow = targetTier === "premium" && seatPrice != null && (activeDoctors.length >= 2 || purchasedSeats > 0);
-  const maxExtraSeats = Math.max(0, (doctorAccess?.seat_max ?? 0) - 1);
-  const [seatsChoice, setSeatsChoice] = useState<number | null>(null);
-  const extraSeats = showSeatRow ? Math.min(seatsChoice ?? purchasedSeats, maxExtraSeats) : 0;
-
-  // A multi-doctor clinic must not renew before we know its seats, or the renewal silently drops
-  // them. Single-doctor clinics are never gated. A hung fetch only blocks Pay for a short while.
-  const seatsUnknown = !!isMulti && (!!practLoading || !doctorAccess);
-  const [gateTimedOut, setGateTimedOut] = useState(false);
-  useEffect(() => {
-    if (!seatsUnknown) { setGateTimedOut(false); return; }
-    const t = setTimeout(() => setGateTimedOut(true), SEATS_GATE_MS);
-    return () => clearTimeout(t);
-  }, [seatsUnknown]);
-  const seatsGate = seatsUnknown && !gateTimedOut;
-  const seatsGateExpired = seatsUnknown && gateTimedOut;
+  const [period, setPeriod] = useState<BillingPeriod>("monthly");
 
   // Staff without profile access get a stub profile with no plan fields; never
   // guess "trial" for them (that made the dialog promise an instant upgrade).
@@ -79,7 +54,19 @@ const UpgradeCheckoutDialog = ({
     targetTier,
   ).filter((b) => b.kind !== "removed").map((b) => b.text);
   const planPrice = getDoctorTierPrice(targetTier, profile, livePrices, customPlan);
-  const price = planPrice + extraSeats * (seatPrice ?? 0);
+  // Annual is sold at the standard annual price only: a custom plan or a per-doctor custom price is monthly
+  // (the server refuses annual in those cases too, with the same rule as getDoctorTierPrice).
+  const currentTier = profile?.plan_tier || "pro";
+  const hasManualPrice =
+    profile?.custom_plan_price != null &&
+    (currentTier === targetTier || ((currentTier === "free" || currentTier === "trial") && targetTier === "pro"));
+  const hasCustomPrice = hasManualPrice || (isCustomPlanActive(customPlan) && customPlan.base_tier === targetTier);
+  const annualAvailable = !hasCustomPrice;
+  const annual = annualAvailable && period === "annual";
+  const monthlyStandard = livePrices[targetTier] ?? 0;
+  const annualStandard = targetTier === "premium" ? premiumAnnualPrice : proAnnualPrice;
+  const saving = annualSavings(monthlyStandard, annualStandard);
+  const price = annual ? annualStandard : planPrice;
 
   // Check if plan will be scheduled or activated immediately
   const planEnd = profile?.plan_end ? parseISO(profile.plan_end) : null;
@@ -91,7 +78,7 @@ const UpgradeCheckoutDialog = ({
     : fromStatus === null
       ? "Your plan updates after payment."
       : "Your plan updates immediately after payment.";
-  const checkoutReady = !pricesLoading && !customPlanLoading && !seatsGate;
+  const checkoutReady = !pricesLoading && !customPlanLoading;
 
   const handleResult = async (o: Order, response: CheckoutResponse) => {
     // Only one verification may run at a time (a double click must not pay twice).
@@ -114,9 +101,6 @@ const UpgradeCheckoutDialog = ({
       return;
     }
 
-    if (data?.seats_clamped) {
-      toast.warning("Some seats couldn't be added — the clinic will refund the difference.", { duration: 8000 });
-    }
     if (data?.scheduled) {
       const activationDate = data?.activation_date ? new Date(data.activation_date) : new Date();
       toast.success(`Your ${toLabel} plan is scheduled to activate on ${activationDate.toLocaleDateString()} when your current plan expires.`);
@@ -133,7 +117,7 @@ const UpgradeCheckoutDialog = ({
     // change (see e2e/plan-gating.spec.ts's downgrade test, which reloads
     // rather than expecting live propagation). Brief delay so the success
     // toast is visible before the reload.
-    setTimeout(() => window.location.reload(), data?.seats_clamped ? 4000 : willBeScheduled ? 2000 : 900);
+    setTimeout(() => window.location.reload(), willBeScheduled ? 2000 : 900);
   };
 
   // Test payments: order -> automatic approval -> verify, with no popup and no extra click.
@@ -141,7 +125,8 @@ const UpgradeCheckoutDialog = ({
     if (busy || !checkoutReady || paymentsUnavailable) return;
     setBusy(true);
     const { data, error } = await supabase.functions.invoke("create-plan-upgrade-order", {
-      body: extraSeats > 0 ? { target_tier: targetTier, seats: extraSeats } : { target_tier: targetTier },
+      // Monthly sends no billing_period (the server default), so an older order function still works.
+      body: annual ? { target_tier: targetTier, billing_period: "annual" } : { target_tier: targetTier },
     });
     if (error || !data?.payment_id) {
       const info = await paymentErrorInfo(error, "Couldn't start checkout. Please try again shortly.");
@@ -172,8 +157,41 @@ const UpgradeCheckoutDialog = ({
         </DialogHeader>
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Pay ₹{price}/month to {noActivePlan ? "reactivate" : "switch"} to {toLabel} — {schedulingMessage}
+            Pay ₹{price.toLocaleString("en-IN")}{annual ? " for one year" : "/month"} to {noActivePlan ? "reactivate" : "switch"} to {toLabel} — {schedulingMessage}
           </p>
+          {annualAvailable && (
+            <div role="radiogroup" aria-label="Billing period" className="grid grid-cols-2 gap-2">
+              {([
+                { key: "monthly" as const, title: "Monthly", detail: `₹${monthlyStandard.toLocaleString("en-IN")}/month` },
+                {
+                  key: "annual" as const,
+                  title: "Annual",
+                  detail: `₹${annualStandard.toLocaleString("en-IN")}/year · ₹${Math.round(annualPerMonth(annualStandard)).toLocaleString("en-IN")}/month`,
+                },
+              ]).map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={period === o.key}
+                  onClick={() => setPeriod(o.key)}
+                  disabled={busy}
+                  className={`rounded-lg border p-3 text-left text-sm transition-colors ${period === o.key ? "border-royal bg-royal/5" : "border-border hover:bg-muted/50"}`}
+                >
+                  <span className="flex items-center gap-2 font-semibold text-foreground">
+                    {o.title}
+                    {o.key === "annual" && saving.amount > 0 && (
+                      <span className="rounded-full bg-spark px-1.5 py-0.5 text-[10px] font-bold uppercase text-navy">Save ₹{saving.amount.toLocaleString("en-IN")}</span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{o.detail}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {hasCustomPrice && (
+            <p className="text-xs text-muted-foreground">Your custom price is billed monthly. Annual billing is available on standard prices.</p>
+          )}
           <div>
             <p className="text-xs font-medium mb-1.5">{toLabel} includes:</p>
             <ul className="space-y-1 text-sm text-muted-foreground">
@@ -184,39 +202,13 @@ const UpgradeCheckoutDialog = ({
               ))}
             </ul>
           </div>
-          {showSeatRow && (
-            <div className="rounded-md border p-3 space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium">Extra doctors</p>
-                  <p className="text-xs text-muted-foreground">₹{seatPrice}/month each, on top of the plan</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button type="button" size="icon" variant="outline" className="h-8 w-8" aria-label="Fewer extra doctors"
-                    disabled={busy || extraSeats <= 0} onClick={() => setSeatsChoice(Math.max(0, extraSeats - 1))}>
-                    <Minus className="h-4 w-4" />
-                  </Button>
-                  <span className="w-6 text-center font-semibold tabular-nums">{extraSeats}</span>
-                  <Button type="button" size="icon" variant="outline" className="h-8 w-8" aria-label="More extra doctors"
-                    disabled={busy || extraSeats >= maxExtraSeats} onClick={() => setSeatsChoice(Math.min(maxExtraSeats, extraSeats + 1))}>
-                    <Plus className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">Total: ₹{price}/month (₹{planPrice} plan{extraSeats > 0 ? ` + ${extraSeats} × ₹${seatPrice}` : ""})</p>
-            </div>
-          )}
-          {seatsGate && <p role="status" className="text-xs text-muted-foreground">Checking your doctor seats…</p>}
-          {seatsGateExpired && (
-            <p role="alert" className="text-xs text-warning">Your extra doctor seats won't be included in this renewal.</p>
-          )}
           {paymentsUnavailable && (
             <p role="alert" className="text-xs text-warning">
               Online payments are not available right now. Please <a href="/contact" className="underline">contact support</a> to {noActivePlan ? "reactivate" : "change"} your plan.
             </p>
           )}
           <Button onClick={startCheckout} disabled={busy || !checkoutReady || paymentsUnavailable} className="w-full">
-            {busy ? "Processing…" : `Pay ₹${price} & ${willBeScheduled ? "Schedule" : noActivePlan ? "Reactivate" : "Upgrade"}`}
+            {busy ? "Processing…" : `Pay ₹${price.toLocaleString("en-IN")} & ${willBeScheduled ? "Schedule" : noActivePlan ? "Reactivate" : "Upgrade"}`}
           </Button>
         </div>
 

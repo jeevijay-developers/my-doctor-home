@@ -21,7 +21,7 @@ import {
   type PaymentTxnStatus,
   type PaymentStatusBucket,
 } from "@/lib/subscriptionRevenue";
-import { usePlanPrices, planPricesToRecord } from "@/hooks/usePlanPrices";
+import { usePlanPrices, planPricesToRecord, annualPricesToRecord } from "@/hooks/usePlanPrices";
 
 interface UpgradePaymentRow {
   id: string;
@@ -33,6 +33,7 @@ interface UpgradePaymentRow {
   is_mock: boolean;
   created_at: string;
   kind?: string | null;
+  billing_period?: string | null;
   seats_quantity?: number | null;
   needs_refund?: boolean | null;
   needs_refund_reason?: string | null;
@@ -45,6 +46,7 @@ interface SubscriberProfileRow {
   plan_tier: string | null;
   custom_plan_price: number | null;
   plan_end: string | null;
+  plan_billing_period?: string | null;
 }
 
 type StatusFilter = "all" | PaymentStatusBucket;
@@ -59,7 +61,7 @@ const BADGE_CLASS: Record<PaymentStatusBucket, string> = {
 };
 
 const SABilling = () => {
-  const { proPrice, premiumPrice } = usePlanPrices();
+  const { proPrice, premiumPrice, proAnnualPrice, premiumAnnualPrice } = usePlanPrices();
   const [payments, setPayments] = useState<UpgradePaymentRow[]>([]);
   const [subscribers, setSubscribers] = useState<SubscriberProfileRow[]>([]);
   const [customPlans, setCustomPlans] = useState<Map<string, CustomPlan>>(new Map());
@@ -70,7 +72,7 @@ const SABilling = () => {
   const loadPayments = async () => {
     const { data, error } = await supabase
       .from("plan_upgrade_payments")
-      .select("id, doctor_id, from_tier, target_tier, amount, status, is_mock, created_at, kind, seats_quantity, needs_refund, needs_refund_reason, profiles(full_name, clinic_name)")
+      .select("id, doctor_id, from_tier, target_tier, amount, status, is_mock, created_at, kind, billing_period, seats_quantity, needs_refund, needs_refund_reason, profiles(full_name, clinic_name)")
       .order("created_at", { ascending: false });
     if (error) {
       toast({ title: "Failed to load subscription payments", description: error.message, variant: "destructive" });
@@ -81,7 +83,7 @@ const SABilling = () => {
 
   const loadSubscribers = async () => {
     const [{ data }, { data: plans }] = await Promise.all([
-      supabase.from("profiles").select("id, plan_status, plan_tier, custom_plan_price, plan_end"),
+      supabase.from("profiles").select("id, plan_status, plan_tier, custom_plan_price, plan_end, plan_billing_period"),
       supabase.from("doctor_custom_plans" as any).select("*").eq("status", "active"),
     ]);
     setSubscribers((data ?? []) as SubscriberProfileRow[]);
@@ -122,7 +124,7 @@ const SABilling = () => {
   }, []);
 
   const totals = computeRevenueTotals(payments);
-  const estimatedMRR = computeEstimatedMRR(subscribers, planPricesToRecord({ proPrice, premiumPrice }), customPlans, new Date(), seatPeriods);
+  const estimatedMRR = computeEstimatedMRR(subscribers, planPricesToRecord({ proPrice, premiumPrice }), customPlans, new Date(), seatPeriods, annualPricesToRecord({ proAnnualPrice, premiumAnnualPrice }));
 
   const statCards = [
     { label: "Today's Subscription Revenue", value: `₹${totals.today.toLocaleString("en-IN")}`, icon: Calendar, gradient: "from-royal to-teal" },
@@ -154,6 +156,7 @@ const SABilling = () => {
       "From Tier": p.from_tier,
       "Target Tier": p.target_tier,
       Kind: paymentKindLabel(p.kind, p.seats_quantity),
+      "Billing Period": p.billing_period === "annual" ? "Annual" : "Monthly",
       "Amount (INR)": p.amount,
       Status: p.status,
       Mock: p.is_mock ? "yes" : "no",
@@ -244,7 +247,7 @@ const SABilling = () => {
                           <div>
                             <div className="font-medium text-foreground text-sm">{p.profiles?.full_name || p.doctor_id}</div>
                             <div className="text-xs text-muted-foreground capitalize">
-                              {p.kind === "seats" ? paymentKindLabel(p.kind, p.seats_quantity) : `${p.from_tier} → ${p.target_tier}${p.seats_quantity ? ` · ${paymentKindLabel(p.kind, p.seats_quantity)}` : ""}`} · {new Date(p.created_at).toLocaleDateString()}
+                              {p.kind === "seats" ? paymentKindLabel(p.kind, p.seats_quantity) : `${p.from_tier} → ${p.target_tier}${p.billing_period === "annual" ? " (annual)" : ""}${p.seats_quantity ? ` · ${paymentKindLabel(p.kind, p.seats_quantity)}` : ""}`} · {new Date(p.created_at).toLocaleDateString()}
                             </div>
                           </div>
                         </div>

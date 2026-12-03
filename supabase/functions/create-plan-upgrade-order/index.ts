@@ -6,7 +6,7 @@
 // (a patient paying a doctor).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isExplicitMockMode, paymentsUnavailable, mockId, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
-import { parseRenewalSeats, quoteErrorResponse, renewalTotalRupees, seatPriceFromSetting } from "../_shared/seatOrder.ts";
+import { SEATS_RETIRED_CODE, SEATS_RETIRED_MESSAGE, seatsRequested } from "../_shared/seatOrder.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -16,13 +16,8 @@ const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { pe
 
 // Fallback prices in case platform_settings does not have keys seeded yet.
 const FALLBACK_TIER_PRICES: Record<string, number> = { pro: 1499, premium: 3999 };
-
-// doctor_seat_max (default 15) bounds the optional renewal `seats` field.
-async function seatMaxSetting(): Promise<number> {
-  const { data } = await admin.from("platform_settings").select("value").eq("key", "doctor_seat_max").maybeSingle();
-  const n = Number(data?.value);
-  return Number.isInteger(n) && n >= 1 ? n : 15;
-}
+// Annual (12 months, paid once). Superadmin edits these in platform_settings.
+const FALLBACK_ANNUAL_PRICES: Record<string, number> = { pro: 18000, premium: 25000 };
 
 Deno.serve(async (req) => {
   const preflight = beginPaymentRequest(req);
@@ -49,27 +44,36 @@ Deno.serve(async (req) => {
     return json(400, { error: "target_tier must be 'pro' or 'premium'" });
   }
 
-  // Optional extra-doctor seats bundled into a Premium renewal. Absent / 0 =
-  // exactly the plan-only order below; the range is checked here, the price is
-  // read server-side further down.
-  const seatsRequested = body?.seats !== undefined && body?.seats !== null && body?.seats !== 0;
-  const seatsParsed = parseRenewalSeats(body?.seats, seatsRequested ? await seatMaxSetting() : 15);
-  if (!seatsParsed.ok) return json(400, { error: seatsParsed.error });
-  const seats = seatsParsed.seats;
-  if (seats > 0 && targetTier !== "premium") return json(400, { error: "SEATS_NEED_PREMIUM" });
+  // 'monthly' (default, also when absent) or 'annual'. Anything else is refused, never guessed.
+  const billingPeriod = body?.billing_period === undefined || body?.billing_period === null ? "monthly" : body.billing_period;
+  if (billingPeriod !== "monthly" && billingPeriod !== "annual") {
+    return json(400, { error: "billing_period must be 'monthly' or 'annual'" });
+  }
+  const annual = billingPeriod === "annual";
+
+  // Extra doctor seats are retired (Premium includes multiple doctors): a request that carries seats is
+  // refused loudly, never ignored. The order amount below is the plan price only.
+  if (seatsRequested(body?.seats)) {
+    return json(400, { error: SEATS_RETIRED_MESSAGE, code: SEATS_RETIRED_CODE });
+  }
 
   // Fetch dynamic default prices from platform_settings
   const { data: pricingRows } = await admin
     .from("platform_settings")
     .select("key, value")
-    .in("key", ["pro_default_price", "premium_default_price"]);
+    .in("key", ["pro_default_price", "premium_default_price", "pro_annual_price", "premium_annual_price"]);
 
   const tierPrices: Record<string, number> = { ...FALLBACK_TIER_PRICES };
+  const annualPrices: Record<string, number> = { ...FALLBACK_ANNUAL_PRICES };
   for (const row of pricingRows ?? []) {
     if (row.key === "pro_default_price" && row.value != null) {
       tierPrices.pro = Number(row.value);
     } else if (row.key === "premium_default_price" && row.value != null) {
       tierPrices.premium = Number(row.value);
+    } else if (row.key === "pro_annual_price" && row.value != null) {
+      annualPrices.pro = Number(row.value);
+    } else if (row.key === "premium_annual_price" && row.value != null) {
+      annualPrices.premium = Number(row.value);
     }
   }
 
@@ -115,8 +119,8 @@ Deno.serve(async (req) => {
     return json(409, { error: "You already have a plan scheduled. Cancel it from Settings before buying another." });
   }
 
-  let amountRupees = tierPrices[targetTier];
-  if (customPrice != null && (fromTier === targetTier || ((fromTier === "free" || fromTier === "trial") && targetTier === "pro"))) {
+  let amountRupees = annual ? annualPrices[targetTier] : tierPrices[targetTier];
+  if (!annual && customPrice != null && (fromTier === targetTier || ((fromTier === "free" || fromTier === "trial") && targetTier === "pro"))) {
     amountRupees = customPrice;
   }
 
@@ -129,41 +133,25 @@ Deno.serve(async (req) => {
     .eq("doctor_id", doctorId)
     .eq("status", "active")
     .maybeSingle();
-  if (
-    customPlan &&
+  const customPlanApplies =
+    !!customPlan &&
     customPlan.base_tier === targetTier &&
     new Date(customPlan.valid_from) <= new Date() &&
-    (!customPlan.valid_until || new Date(customPlan.valid_until) > new Date())
-  ) {
-    amountRupees = Number(customPlan.monthly_price);
+    (!customPlan.valid_until || new Date(customPlan.valid_until) > new Date());
+  if (customPlanApplies && !annual) {
+    amountRupees = Number(customPlan!.monthly_price);
+  }
+  // Custom prices (an approved custom plan, or a per-doctor price) are monthly prices:
+  // annual is only sold at the standard annual price.
+  const manualPriceApplies = customPrice != null && (fromTier === targetTier || ((fromTier === "free" || fromTier === "trial") && targetTier === "pro"));
+  if (annual && (customPlanApplies || manualPriceApplies)) {
+    return json(409, { error: "Annual billing is not available with a custom price. Choose monthly billing.", code: "ANNUAL_NOT_AVAILABLE_FOR_CUSTOM_PRICE" });
   }
   // Garbage settings (NaN / negative / zero) must not become a free or broken order.
   if (!Number.isFinite(amountRupees) || amountRupees <= 0) {
     console.error("create-plan-upgrade-order: invalid price", { doctorId, targetTier, amountRupees });
     return json(500, { error: "Pricing is not configured correctly. Please contact support." });
   }
-  // Extra doctor seats ride on the Premium renewal at the platform seat price,
-  // read here at order time (never from the client).
-  let seatUnitPrice: number | null = null;
-  if (seats > 0) {
-    // Entitlement + range gate in SQL (same rules as the apply step). Never
-    // proceed on a failed or malformed answer.
-    const { data: chk, error: chkErr } = await admin.rpc("renewal_seats_check", { _doctor_id: doctorId, _qty: seats });
-    if (chkErr || !chk || typeof chk !== "object") {
-      console.error("create-plan-upgrade-order: renewal_seats_check failed", { doctorId, message: chkErr?.message });
-      return json(500, { error: "Could not check your seats. Please try again." });
-    }
-    const c = chk as { ok?: boolean; error?: string };
-    if (c.ok !== true) {
-      const r = quoteErrorResponse(c.error);
-      return json(r.status, { error: r.error });
-    }
-    const { data: priceRow } = await admin.from("platform_settings").select("value").eq("key", "doctor_seat_price").maybeSingle();
-    seatUnitPrice = seatPriceFromSetting(priceRow?.value);
-    if (seatUnitPrice == null) return json(409, { error: "PRICE_NOT_SET" });
-    amountRupees = renewalTotalRupees(amountRupees, seats, seatUnitPrice);
-  }
-  const seatColumns = seats > 0 ? { seats_quantity: seats, unit_price: seatUnitPrice } : {};
   const amountPaise = Math.round(amountRupees * 100);
 
   const orderId = mockId("order");
@@ -174,10 +162,10 @@ Deno.serve(async (req) => {
     amount: amountRupees,
     currency: "INR",
     status: "created",
+    billing_period: billingPeriod,
     razorpay_order_id: orderId,
     raw_response: { mock: true, order_id: orderId, amount: amountPaise },
     is_mock: true,
-    ...seatColumns,
   }).select("id").single();
   if (insErr) return json(500, { error: insErr.message });
 
@@ -186,6 +174,7 @@ Deno.serve(async (req) => {
     amount: amountPaise,
     currency: "INR",
     payment_id: paymentRow.id,
+    billing_period: billingPeriod,
     mode: "mock",
   });
 });
