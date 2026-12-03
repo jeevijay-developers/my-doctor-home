@@ -264,6 +264,7 @@ const Auth = () => {
                 mode={mode}
                 onAuthenticated={handleAuthenticated}
                 onRequestSignup={() => setMode("signup")}
+                onRequestLogin={() => setMode("login")}
                 onAccountTypeChange={setAccountType}
               />
 
