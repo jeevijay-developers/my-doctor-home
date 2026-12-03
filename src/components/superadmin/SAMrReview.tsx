@@ -15,18 +15,27 @@ type MrRow = {
   company: string | null;
   email: string | null;
   status: "pending" | "approved" | "suspended" | "rejected";
+  payout_verified: boolean;
   created_at: string;
 };
 
 const statusBadge = (s: string) => {
   const cls: Record<string, string> = {
-    pending: "bg-amber-500/15 text-amber-700",
     approved: "bg-success/15 text-success",
     suspended: "bg-muted text-muted-foreground",
+    pending: "bg-amber-500/15 text-amber-700",
     rejected: "bg-destructive/15 text-destructive",
   };
   return <Badge className={`capitalize text-[10px] border-0 hover:bg-transparent ${cls[s] ?? ""}`}>{s}</Badge>;
 };
+
+const payoutBadge = (verified: boolean) => (
+  <Badge
+    className={`text-[10px] border-0 hover:bg-transparent ${verified ? "bg-success/15 text-success" : "bg-muted text-muted-foreground"}`}
+  >
+    {verified ? "Verified" : "Not verified"}
+  </Badge>
+);
 
 const SAMrReview = () => {
   const { can } = useSuperAdminAccess();
@@ -38,7 +47,7 @@ const SAMrReview = () => {
 
   const load = useCallback(async () => {
     const { data, error } = await (supabase.from("mr_profiles" as any) as any)
-      .select("id, full_name, phone, state, city, company, email, status, created_at")
+      .select("id, full_name, phone, state, city, company, email, status, payout_verified, created_at")
       .order("created_at", { ascending: false });
     if (error) toast({ title: "Failed to load MRs", description: error.message, variant: "destructive" });
     setRows((data as MrRow[]) ?? []);
@@ -47,128 +56,104 @@ const SAMrReview = () => {
 
   useEffect(() => { load(); }, [load]);
 
-  const review = async (id: string, decision: "approve" | "reject") => {
+  const setStatus = async (id: string, status: "approved" | "suspended") => {
     setBusyId(id);
-    const { error } = await supabase.rpc("review_mr_signup" as any, { _mr_id: id, _decision: decision });
+    const { error } = await supabase.rpc("set_mr_status" as any, { _mr_id: id, _status: status });
     setBusyId(null);
     if (error) return toast({ title: "Failed", description: error.message, variant: "destructive" });
-    toast({ title: decision === "approve" ? "MR approved" : "MR rejected" });
+    toast({ title: status === "suspended" ? "MR suspended" : "MR reactivated" });
     load();
   };
 
-  const pending = rows.filter((r) => r.status === "pending");
-  const reviewed = rows.filter((r) => r.status !== "pending");
-
   if (loading) return <div className="p-6 text-center text-muted-foreground">Loading…</div>;
 
-  const actions = (r: MrRow) => (
-    <div className="flex gap-2">
-      <Button size="sm" disabled={!canManage || busyId === r.id} onClick={() => review(r.id, "approve")}>Approve</Button>
-      <Button size="sm" variant="outline" disabled={!canManage || busyId === r.id} onClick={() => review(r.id, "reject")}>Reject</Button>
-    </div>
-  );
+  const actions = (r: MrRow) => {
+    if (r.status === "approved") {
+      return (
+        <Button size="sm" variant="outline" disabled={!canManage || busyId === r.id} onClick={() => setStatus(r.id, "suspended")}>
+          Suspend
+        </Button>
+      );
+    }
+    if (r.status === "suspended") {
+      return (
+        <Button size="sm" disabled={!canManage || busyId === r.id} onClick={() => setStatus(r.id, "approved")}>
+          Reactivate
+        </Button>
+      );
+    }
+    return <span className="text-xs text-muted-foreground">—</span>;
+  };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {!canManage && (
-        <p className="text-xs text-muted-foreground">You can view MR signups but don't have permission to approve or reject them.</p>
+        <p className="text-xs text-muted-foreground">You can view MRs but don't have permission to suspend or reactivate them.</p>
       )}
 
-      <div>
-        <h2 className="font-heading font-semibold text-sm text-primary mb-2">Pending ({pending.length})</h2>
+      <h2 className="font-heading font-semibold text-sm text-primary">All MRs ({rows.length})</h2>
 
-        <Card className="hidden md:block">
-          <CardContent className="p-0 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-secondary text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="text-left p-3">Name</th>
-                  <th className="text-left p-3">Phone</th>
-                  <th className="text-left p-3">Email</th>
-                  <th className="text-left p-3">State</th>
-                  <th className="text-left p-3">City</th>
-                  <th className="text-left p-3">Company</th>
-                  <th className="text-left p-3">Signed up</th>
-                  <th className="text-left p-3">Actions</th>
+      <Card className="hidden md:block">
+        <CardContent className="p-0 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-secondary text-xs uppercase text-muted-foreground">
+              <tr>
+                <th className="text-left p-3">Name</th>
+                <th className="text-left p-3">Phone</th>
+                <th className="text-left p-3">Email</th>
+                <th className="text-left p-3">State</th>
+                <th className="text-left p-3">City</th>
+                <th className="text-left p-3">Company</th>
+                <th className="text-left p-3">Status</th>
+                <th className="text-left p-3">Payout</th>
+                <th className="text-left p-3">Signed up</th>
+                <th className="text-left p-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t align-top">
+                  <td className="p-3 font-medium">{r.full_name}</td>
+                  <td className="p-3 text-xs">{r.phone}</td>
+                  <td className="p-3 text-xs">{r.email || "—"}</td>
+                  <td className="p-3">{r.state || "—"}</td>
+                  <td className="p-3">{r.city || "—"}</td>
+                  <td className="p-3">{r.company || "—"}</td>
+                  <td className="p-3">{statusBadge(r.status)}</td>
+                  <td className="p-3">{payoutBadge(r.payout_verified)}</td>
+                  <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">{new Date(r.created_at).toLocaleDateString()}</td>
+                  <td className="p-3">{actions(r)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {pending.map((r) => (
-                  <tr key={r.id} className="border-t align-top">
-                    <td className="p-3 font-medium">{r.full_name}</td>
-                    <td className="p-3 text-xs">{r.phone}</td>
-                    <td className="p-3 text-xs">{r.email || "—"}</td>
-                    <td className="p-3">{r.state || "—"}</td>
-                    <td className="p-3">{r.city || "—"}</td>
-                    <td className="p-3">{r.company || "—"}</td>
-                    <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">{new Date(r.created_at).toLocaleDateString()}</td>
-                    <td className="p-3">{actions(r)}</td>
-                  </tr>
-                ))}
-                {pending.length === 0 && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">No pending MR signups.</td></tr>}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
+              ))}
+              {rows.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">No MRs yet.</td></tr>}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
 
-        <div className="md:hidden space-y-2">
-          {pending.length === 0 ? (
-            <Card><CardContent className="p-6 text-center text-muted-foreground">No pending MR signups.</CardContent></Card>
-          ) : (
-            pending.map((r) => (
-              <Card key={r.id}>
-                <CardContent className="p-4 space-y-2">
+      <div className="md:hidden space-y-2">
+        {rows.length === 0 ? (
+          <Card><CardContent className="p-6 text-center text-muted-foreground">No MRs yet.</CardContent></Card>
+        ) : (
+          rows.map((r) => (
+            <Card key={r.id}>
+              <CardContent className="p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-medium text-foreground truncate">{r.full_name}</div>
                     <div className="text-xs text-muted-foreground truncate">{r.phone}{r.email ? ` · ${r.email}` : ""}</div>
                     <div className="text-xs text-muted-foreground truncate">{[r.city, r.state].filter(Boolean).join(", ")}{r.company ? ` · ${r.company}` : ""}</div>
                   </div>
-                  {actions(r)}
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
-      </div>
-
-      <div>
-        <h2 className="font-heading font-semibold text-sm text-primary mb-2">Reviewed</h2>
-        <Card className="hidden md:block">
-          <CardContent className="p-0 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-secondary text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="text-left p-3">Name</th>
-                  <th className="text-left p-3">Phone</th>
-                  <th className="text-left p-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {reviewed.map((r) => (
-                  <tr key={r.id} className="border-t">
-                    <td className="p-3 font-medium">{r.full_name}</td>
-                    <td className="p-3 text-xs">{r.phone}</td>
-                    <td className="p-3">{statusBadge(r.status)}</td>
-                  </tr>
-                ))}
-                {reviewed.length === 0 && <tr><td colSpan={3} className="p-6 text-center text-muted-foreground">No reviewed MRs yet.</td></tr>}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
-        <div className="md:hidden space-y-2">
-          {reviewed.map((r) => (
-            <Card key={r.id}>
-              <CardContent className="p-4 flex items-center justify-between">
-                <div className="min-w-0">
-                  <div className="font-medium text-foreground truncate">{r.full_name}</div>
-                  <div className="text-xs text-muted-foreground truncate">{r.phone}</div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    {statusBadge(r.status)}
+                    {payoutBadge(r.payout_verified)}
+                  </div>
                 </div>
-                {statusBadge(r.status)}
+                {actions(r)}
               </CardContent>
             </Card>
-          ))}
-        </div>
+          ))
+        )}
       </div>
     </div>
   );

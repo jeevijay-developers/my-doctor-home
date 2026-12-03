@@ -68,27 +68,11 @@ const MrRoute = ({ children }: { children: React.ReactNode }) => {
   if (status === "no-session") return <Navigate to="/auth?mode=login" replace />;
   if (status === "not-mr") return <Navigate to="/" replace />;
 
-  if (status === "pending") {
-    return (
-      <StatusScreen
-        title="Your account is under review"
-        message="Thanks for signing up as an MR. Super Admin will review your account shortly — you'll be able to use the dashboard once it's approved."
-      />
-    );
-  }
   if (status === "suspended") {
     return (
       <StatusScreen
         title="Your MR account is suspended"
         message="Your account has been suspended. Please contact Doctylia support for details."
-      />
-    );
-  }
-  if (status === "rejected") {
-    return (
-      <StatusScreen
-        title="Your MR application was not approved"
-        message="Please contact Doctylia support if you think this is a mistake."
       />
     );
   }
