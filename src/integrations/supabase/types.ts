@@ -2582,6 +2582,13 @@ export type Database = {
             foreignKeyName: "pharmacy_batches_item_id_fkey"
             columns: ["item_id"]
             isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
             referencedRelation: "pharmacy_items"
             referencedColumns: ["id"]
           },
@@ -2783,6 +2790,13 @@ export type Database = {
             foreignKeyName: "pharmacy_grn_lines_item_id_fkey"
             columns: ["item_id"]
             isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_grn_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
             referencedRelation: "pharmacy_items"
             referencedColumns: ["id"]
           },
@@ -2825,6 +2839,13 @@ export type Database = {
           rate_percent?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "pharmacy_gst_rates_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "pharmacy_gst_rates_item_id_fkey"
             columns: ["item_id"]
@@ -2964,6 +2985,13 @@ export type Database = {
             foreignKeyName: "pharmacy_po_lines_item_id_fkey"
             columns: ["item_id"]
             isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_po_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
             referencedRelation: "pharmacy_items"
             referencedColumns: ["id"]
           },
@@ -3073,6 +3101,13 @@ export type Database = {
             columns: ["batch_id"]
             isOneToOne: false
             referencedRelation: "pharmacy_sellable_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
             referencedColumns: ["id"]
           },
           {
@@ -3298,6 +3333,13 @@ export type Database = {
             columns: ["doctor_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
             referencedColumns: ["id"]
           },
           {
@@ -4984,6 +5026,42 @@ export type Database = {
           },
         ]
       }
+      pharmacy_catalog_v: {
+        Row: {
+          brand_name: string | null
+          created_at: string | null
+          doctor_id: string | null
+          form: string | null
+          generic_name: string | null
+          gst_effective_from: string | null
+          gst_rate: number | null
+          hsn_code: string | null
+          id: string | null
+          is_active: boolean | null
+          is_low_stock: boolean | null
+          manufacturer: string | null
+          name: string | null
+          pack_size: number | null
+          reorder_level: number | null
+          reorder_qty: number | null
+          schedule_class: string | null
+          shelf_location: string | null
+          stock_qty: number | null
+          strength: string | null
+          unit_of_measure: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_items_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pharmacy_h1_register: {
         Row: {
           direction: string | null
@@ -5018,6 +5096,13 @@ export type Database = {
             columns: ["doctor_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
             referencedColumns: ["id"]
           },
           {
@@ -5086,6 +5171,13 @@ export type Database = {
             columns: ["grn_line_id"]
             isOneToOne: false
             referencedRelation: "pharmacy_grn_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_catalog_v"
             referencedColumns: ["id"]
           },
           {
@@ -5908,6 +6000,14 @@ export type Database = {
           _rate_percent: number
         }
         Returns: string
+      }
+      set_pharmacy_gst_rate_bulk: {
+        Args: {
+          _effective_from: string
+          _item_ids: string[]
+          _rate_percent: number
+        }
+        Returns: number
       }
       set_pharmacy_license_details: {
         Args: {
