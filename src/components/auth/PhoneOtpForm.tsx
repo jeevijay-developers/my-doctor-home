@@ -68,8 +68,66 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
   const [otpError, setOtpError] = useState<string | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [agreedToPolicies, setAgreedToPolicies] = useState(false);
+  const [fullNameError, setFullNameError] = useState<string | null>(null);
+  const [stateError, setStateError] = useState<string | null>(null);
+  const [cityError, setCityError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [termsError, setTermsError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const accountTypeRefs = useRef<Record<"doctor" | "mr", HTMLDivElement | null>>({ doctor: null, mr: null });
+  const fullNameRef = useRef<HTMLInputElement>(null);
+  const stateRef = useRef<HTMLButtonElement>(null);
+  const cityRef = useRef<HTMLButtonElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const termsRef = useRef<HTMLButtonElement>(null);
+
+  const clearFieldErrors = () => {
+    setFullNameError(null);
+    setStateError(null);
+    setCityError(null);
+    setEmailError(null);
+    setTermsError(null);
+  };
+
+  // Validates every signup field in one pass so all problems show at once,
+  // then focuses the first invalid field in visual order.
+  const validateSignupFields = (): boolean => {
+    const isMr = accountType === "mr";
+    const errs = {
+      fullName: fullName.trim() ? null : "Please enter your full name.",
+      state: isMr && !mrState ? "Please select your state." : null,
+      city: isMr && !city ? "Please select your city." : null,
+      email: !isMr
+        ? null
+        : !email.trim()
+          ? "Please enter your email address."
+          : !EMAIL_RE.test(email.trim())
+            ? "Please enter a valid email address."
+            : null,
+      terms: agreedToPolicies ? null : "Please agree to the Terms of Service and Privacy Policy.",
+    };
+    setFullNameError(errs.fullName);
+    setStateError(errs.state);
+    setCityError(errs.city);
+    setEmailError(errs.email);
+    setTermsError(errs.terms);
+
+    const order: [string | null, React.RefObject<HTMLElement>][] = [
+      [errs.fullName, fullNameRef],
+      [errs.state, stateRef],
+      [errs.city, cityRef],
+      [errs.email, emailRef],
+      [errs.terms, termsRef],
+    ];
+    const first = order.find(([err]) => err);
+    if (first) {
+      const el = first[1].current;
+      el?.focus();
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return false;
+    }
+    return true;
+  };
 
   const selectAccountType = (value: "doctor" | "mr") => {
     setAccountType(value);
@@ -79,6 +137,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
   useEffect(() => {
     setAgreedToPolicies(false);
     setPhoneError(null);
+    clearFieldErrors();
     selectAccountType("doctor");
     setMrState("");
     setCity("");
@@ -93,29 +152,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
     setShowSignupLink(false);
     setShowLoginLink(false);
 
-    if (mode === "signup" && !agreedToPolicies) {
-      setPhoneError("Please agree to the Terms of Service and Privacy Policy.");
-      return;
-    }
-
-    if (mode === "signup" && accountType === "mr") {
-      if (!mrState) {
-        setPhoneError("Please select your state.");
-        return;
-      }
-      if (!city) {
-        setPhoneError("Please select your city.");
-        return;
-      }
-      if (!email.trim()) {
-        setPhoneError("Please enter your email address.");
-        return;
-      }
-      if (!EMAIL_RE.test(email.trim())) {
-        setPhoneError("Please enter a valid email address.");
-        return;
-      }
-    }
+    if (mode === "signup" && !validateSignupFields()) return;
 
     inFlight.current = true;
     setLoading(true);
@@ -373,13 +410,15 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
           <Label htmlFor="phoneFullName">Full Name</Label>
           <Input
             id="phoneFullName"
+            ref={fullNameRef}
             value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
+            onChange={(e) => { setFullName(e.target.value); if (e.target.value.trim()) setFullNameError(null); }}
             placeholder={accountType === "mr" ? "Full name" : "Dr. Rahul Sharma"}
             onKeyDown={submitOnEnter(sendOtp)}
-            required
-            className="h-11"
+            aria-invalid={!!fullNameError}
+            className={cn("h-11", fullNameError && "border-destructive focus-visible:ring-destructive")}
           />
+          {fullNameError && <p className="text-xs text-destructive mt-1">{fullNameError}</p>}
         </div>
       )}
       {mode === "signup" && accountType === "mr" && (
@@ -387,25 +426,27 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label htmlFor="mrState">State</Label>
-              <Select value={mrState} onValueChange={(v) => { setMrState(v); setCity(""); }}>
-                <SelectTrigger id="mrState" className="h-11">
+              <Select value={mrState} onValueChange={(v) => { setMrState(v); setCity(""); setStateError(null); }}>
+                <SelectTrigger id="mrState" ref={stateRef} className={cn("h-11", stateError && "border-destructive")}>
                   <SelectValue placeholder="Select state" />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
                   {INDIA_STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {stateError && <p className="text-xs text-destructive mt-1">{stateError}</p>}
             </div>
             <div>
               <Label htmlFor="mrCity">City</Label>
-              <Select value={city} onValueChange={setCity} disabled={!mrState}>
-                <SelectTrigger id="mrCity" className="h-11">
+              <Select value={city} onValueChange={(v) => { setCity(v); setCityError(null); }} disabled={!mrState}>
+                <SelectTrigger id="mrCity" ref={cityRef} className={cn("h-11", cityError && "border-destructive")}>
                   <SelectValue placeholder={mrState ? "Select city" : "Select a state first"} />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
                   {getCitiesForState(mrState).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {cityError && <p className="text-xs text-destructive mt-1">{cityError}</p>}
             </div>
           </div>
           <div>
@@ -423,19 +464,22 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
             <Label htmlFor="mrEmail">Email</Label>
             <Input
               id="mrEmail"
+              ref={emailRef}
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => { setEmail(e.target.value); if (emailError && EMAIL_RE.test(e.target.value.trim())) setEmailError(null); }}
               placeholder="you@example.com"
               onKeyDown={submitOnEnter(sendOtp)}
-              className="h-11"
+              aria-invalid={!!emailError}
+              className={cn("h-11", emailError && "border-destructive focus-visible:ring-destructive")}
             />
+            {emailError && <p className="text-xs text-destructive mt-1">{emailError}</p>}
           </div>
         </>
       )}
       <div>
         <Label htmlFor="phoneNumber">Phone Number</Label>
-        <div className="flex h-11 items-stretch rounded-md border border-input overflow-hidden focus-within:ring-1 focus-within:ring-ring">
+        <div className={cn("flex h-11 items-stretch rounded-md border border-input overflow-hidden focus-within:ring-1 focus-within:ring-ring", phoneError && "border-destructive")}>
           <CountryCodeSelect />
           <FormattedPhoneInput
             id="phoneNumber"
@@ -471,15 +515,17 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
         )}
       </div>
       {mode === "signup" && (
+        <div>
         <div className="flex items-start gap-2.5">
           <Checkbox
             id="agree-policies"
+            ref={termsRef}
             checked={agreedToPolicies}
             onCheckedChange={(checked) => {
               setAgreedToPolicies(checked === true);
-              if (checked === true) setPhoneError(null);
+              if (checked === true) setTermsError(null);
             }}
-            className="mt-0.5"
+            className={cn("mt-0.5", termsError && "border-destructive")}
           />
           <Label htmlFor="agree-policies" className="text-xs leading-relaxed text-muted-foreground font-normal cursor-pointer">
             I agree to the{" "}
@@ -493,11 +539,13 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
             .
           </Label>
         </div>
+        {termsError && <p className="text-xs text-destructive mt-1">{termsError}</p>}
+        </div>
       )}
       <Button
         type="button"
         onClick={sendOtp}
-        disabled={loading || (mode === "signup" && !agreedToPolicies)}
+        disabled={loading}
         className="w-full h-11 text-white font-semibold hover:opacity-90"
         style={{ backgroundColor: PRIMARY }}
       >
