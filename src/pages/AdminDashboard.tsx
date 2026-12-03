@@ -17,6 +17,15 @@ const PrescriptionsPage = lazy(() => import("@/components/admin/PrescriptionsPag
 const StaffManagementPage = lazy(() => import("@/components/admin/StaffManagementPage"));
 const DoctorsPage = lazy(() => import("@/components/admin/doctors/DoctorsPage"));
 const SupportPage = lazy(() => import("@/components/admin/SupportPage"));
+const PharmacyLayout = lazy(() => import("@/components/admin/pharmacy/PharmacyLayout"));
+const PharmacyDashboard = lazy(() => import("@/components/admin/pharmacy/PharmacyDashboard"));
+const PharmacyCatalogPage = lazy(() => import("@/components/admin/pharmacy/PharmacyCatalogPage"));
+const PharmacySuppliersPage = lazy(() => import("@/components/admin/pharmacy/PharmacySuppliersPage"));
+const PharmacyPurchaseOrdersPage = lazy(() => import("@/components/admin/pharmacy/PharmacyPurchaseOrdersPage"));
+const PharmacyInventoryPage = lazy(() => import("@/components/admin/pharmacy/PharmacyInventoryPage"));
+const PharmacySalesPage = lazy(() => import("@/components/admin/pharmacy/PharmacySalesPage"));
+const PharmacyCompliancePage = lazy(() => import("@/components/admin/pharmacy/PharmacyCompliancePage"));
+const PharmacyRecallPage = lazy(() => import("@/components/admin/pharmacy/PharmacyRecallPage"));
 
 const PageFallback = () => (
   <div className="flex items-center justify-center py-24">
@@ -60,6 +69,16 @@ const AdminDashboard = () => (
               to auth.uid() = doctor_id, so a staff session lands on a correctly
               empty page rather than someone else's data. */}
           <Route path="support" element={<SupportPage />} />
+          <Route path="pharmacy" element={<PharmacyLayout />}>
+            <Route index element={<PermissionGate permission="pharmacy.view"><PharmacyDashboard /></PermissionGate>} />
+            <Route path="catalog" element={<PermissionGate permission="pharmacy.view"><PharmacyCatalogPage /></PermissionGate>} />
+            <Route path="suppliers" element={<PermissionGate permission="pharmacy.view"><PharmacySuppliersPage /></PermissionGate>} />
+            <Route path="purchase-orders" element={<PermissionGate permission="pharmacy.view"><PharmacyPurchaseOrdersPage /></PermissionGate>} />
+            <Route path="inventory" element={<PermissionGate permission="pharmacy.view"><PharmacyInventoryPage /></PermissionGate>} />
+            <Route path="sales" element={<PermissionGate permission="pharmacy.view"><PharmacySalesPage /></PermissionGate>} />
+            <Route path="compliance" element={<PermissionGate permission="pharmacy.view"><PharmacyCompliancePage /></PermissionGate>} />
+            <Route path="recall" element={<PermissionGate permission="pharmacy.manage"><PharmacyRecallPage /></PermissionGate>} />
+          </Route>
           <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
         </Routes>
       </Suspense>

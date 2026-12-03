@@ -1,4 +1,4 @@
-// The 14 WhatsApp message templates approved in Meta WhatsApp Manager, with the exact order
+// The 14 appointment WhatsApp message templates approved in Meta WhatsApp Manager, with the exact order
 // of their body variables ({{1}}, {{2}}, ...) and the suffix of their dynamic URL button.
 // The preview text mirrors the approved wording; it is what notification_logs.message stores.
 //
@@ -26,7 +26,8 @@ export type WhatsAppTemplateName =
   | "payment_refunded"
   | "prescription_ready"
   | "checkup_reminder"
-  | "review_request";
+  | "review_request"
+  | "pharmacy_batch_recall";
 
 type TemplateDef = {
   params: number;
@@ -94,6 +95,12 @@ export const WHATSAPP_TEMPLATES: Record<WhatsAppTemplateName, TemplateDef> = {
     params: 2, hasButton: true,
     preview: (p) => `Hello ${p[0]}, thank you for visiting Dr. ${p[1]}. We hope you are feeling better.\n\nWould you take a minute to share your experience? Your feedback helps other patients find the right care.`,
   },
+  pharmacy_batch_recall: {
+    // Needs Meta approval (ops task). No medicine or batch name in the body by design: staff
+    // explain the details by phone. Parameters: [patient, clinic name], no button.
+    params: 2, hasButton: false,
+    preview: (p) => `Hello ${p[0]}, this is ${p[1]}. We would like to speak with you about a recent purchase from our pharmacy. Please call the clinic at your earliest convenience. Thank you.`,
+  },
 };
 
 export function isWhatsAppTemplateName(v: unknown): v is WhatsAppTemplateName {
@@ -105,6 +112,11 @@ export function safeParam(value: unknown, fallback: string): string {
   const clean = (v: unknown) =>
     (v == null ? "" : String(v)).replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 300);
   return clean(value) || clean(fallback) || "-";
+}
+
+/** False for templates that are not about an appointment (the worker then skips the appointment lookup). */
+export function templateNeedsAppointment(name: WhatsAppTemplateName): boolean {
+  return name !== "pharmacy_batch_recall";
 }
 
 /** Doctor name as the templates print it after "Dr.". */
@@ -226,5 +238,14 @@ export function buildPrescriptionReady(patientName: string | null, doctorName: s
     "prescription_ready",
     [safeParam(patientName, "Patient"), doctorParam(doctorName), formatDateLabel(visitDate) ?? "your recent visit"],
     shareToken,
+  );
+}
+
+/** pharmacy_batch_recall: [patient, clinic name], no button. No medicine/batch detail by design. */
+export function buildPharmacyBatchRecall(patientName: string | null, clinicName: string | null): BuiltTemplate {
+  return buildTemplate(
+    "pharmacy_batch_recall",
+    [safeParam(patientName, "Patient"), safeParam(clinicName, "the clinic")],
+    null,
   );
 }

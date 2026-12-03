@@ -17,8 +17,8 @@ import {
 } from "../_shared/notificationProviders.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import {
-  amountParam, buildTemplate, doctorParam, formatDateLabel, formatTimeLabel, isWhatsAppTemplateName,
-  manageSuffix, safeParam, whatsappRecipient, type BuiltTemplate, type WhatsAppTemplateName,
+  amountParam, buildPharmacyBatchRecall, buildTemplate, doctorParam, formatDateLabel, formatTimeLabel, isWhatsAppTemplateName,
+  manageSuffix, safeParam, templateNeedsAppointment, whatsappRecipient, type BuiltTemplate, type WhatsAppTemplateName,
 } from "../_shared/whatsappTemplates.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -121,6 +121,9 @@ async function processRow(row: OutboxRow, clinics: Map<string, Clinic | null>, d
     await finish(row, "skipped", `Unknown template ${row.template_name}`);
     return "skipped";
   }
+  if (!templateNeedsAppointment(row.template_name)) {
+    return await processNonAppointmentRow(row);
+  }
   if (!row.appointment_id) {
     await finish(row, "skipped", "No appointment");
     return "skipped";
@@ -177,6 +180,73 @@ async function processRow(row: OutboxRow, clinics: Map<string, Clinic | null>, d
     const { data: log, error: logErr } = await admin.from("notification_logs").insert({
       patient_id: null, // see the migration header: appointment messages never pin a patient row
       doctor_id: a.doctor_id, appointment_id: a.id, channel: "whatsapp",
+      notification_type: row.template_name, template_name: row.template_name, dedupe_key: row.dedupe_key,
+      recipient: to, message: built.preview, status: "pending", is_test: false,
+    }).select("id").single();
+    if (logErr || !log) {
+      if (logErr?.code === "23505") { // a parallel run logged it first
+        await finish(row, "sent", null);
+        return "already_sent";
+      }
+      throw new Error(`notification_logs insert failed: ${logErr?.message}`);
+    }
+    logId = log.id;
+  }
+
+  const sent = await sendWhatsAppTemplate({ to, ...built });
+  await recordLog(logId!, sent);
+
+  if (sent.status === "failed") {
+    const retry = !!sent.retryable && row.attempts < MAX_ATTEMPTS;
+    await finish(row, retry ? "retry" : "failed", sent.error_message, false, row.attempts);
+    return retry ? "retry" : "failed";
+  }
+  await finish(row, "sent", null);
+  return sent.status;
+}
+
+/**
+ * Messages that are not about an appointment (today only the pharmacy batch recall). Everything the
+ * message needs is on the outbox payload; the free-text staff note in it is never sent to the patient.
+ */
+async function processNonAppointmentRow(row: OutboxRow): Promise<string> {
+  if (row.template_name !== "pharmacy_batch_recall") {
+    await finish(row, "skipped", `Unsupported non-appointment template ${row.template_name}`);
+    return "skipped";
+  }
+
+  const to = whatsappRecipient(String(row.payload.patient_phone ?? ""));
+  if (!to) {
+    await finish(row, "skipped", "No valid WhatsApp number");
+    return "skipped";
+  }
+
+  const limited = await enforceRateLimit(admin, { key: `notify:whatsapp:auto:${row.doctor_id}`, ...RATE_LIMIT });
+  if (limited) {
+    await admin.from("whatsapp_outbox").update({
+      status: "pending", attempts: Math.max(0, row.attempts - 1),
+      run_after: new Date(Date.now() + 15 * 60_000).toISOString(),
+      last_error: limited.status === 429 ? "Clinic hourly message limit reached" : "Rate limiter unavailable",
+    }).eq("id", row.id);
+    return "deferred";
+  }
+
+  const built = buildPharmacyBatchRecall(
+    typeof row.payload.patient_name === "string" ? row.payload.patient_name : null,
+    typeof row.payload.clinic_name === "string" ? row.payload.clinic_name : null,
+  );
+
+  // One log row per outbox row (same dedupe key). A retry reuses it; one already sent is never resent.
+  const { data: existing } = await admin.from("notification_logs").select("id, status").eq("dedupe_key", row.dedupe_key).maybeSingle();
+  if (existing && (existing.status === "sent" || existing.status === "simulated")) {
+    await finish(row, "sent", null);
+    return "already_sent";
+  }
+  let logId = existing?.id as string | undefined;
+  if (!logId) {
+    const { data: log, error: logErr } = await admin.from("notification_logs").insert({
+      patient_id: null, // never pin a patient row (release_provisional_patient keeps referenced patients)
+      doctor_id: row.doctor_id, appointment_id: null, channel: "whatsapp",
       notification_type: row.template_name, template_name: row.template_name, dedupe_key: row.dedupe_key,
       recipient: to, message: built.preview, status: "pending", is_test: false,
     }).select("id").single();

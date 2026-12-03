@@ -49,6 +49,7 @@ export type Database = {
           target_id: string | null
           target_table: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           admin_user_id?: string | null
@@ -116,6 +117,7 @@ export type Database = {
           zoom_meeting_id: string | null
           zoom_start_url: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           appointment_type?: string
@@ -257,6 +259,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ai_assisted?: boolean
           category?: string | null
@@ -316,6 +319,7 @@ export type Database = {
           set_at: string
           set_by: string | null
         }
+        ComputedFields: never
         Insert: {
           doctor_id: string
           extra_seats?: number
@@ -350,6 +354,7 @@ export type Database = {
           quantity: number
           starts_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -393,6 +398,7 @@ export type Database = {
           patient_id: string
           viewer_user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -443,7 +449,9 @@ export type Database = {
           reporting_frequency: string | null
           status: string
           updated_at: string
+          social_marketing_missing: string[] | null
         }
+        ComputedFields: "social_marketing_missing"
         Insert: {
           access_confirmed?: boolean
           activated_at?: string | null
@@ -521,6 +529,7 @@ export type Database = {
           upi_id: string | null
           verified: boolean
         }
+        ComputedFields: never
         Insert: {
           account_holder_name?: string | null
           account_number?: string | null
@@ -574,6 +583,7 @@ export type Database = {
           valid_from: string
           valid_until: string | null
         }
+        ComputedFields: never
         Insert: {
           base_tier: string
           cancelled_by?: string | null
@@ -631,6 +641,7 @@ export type Database = {
           reason: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           doctor_id: string
           enabled: boolean
@@ -687,6 +698,7 @@ export type Database = {
           refunded: boolean
           refunded_at: string | null
         }
+        ComputedFields: never
         Insert: {
           appointment_id: string
           commission_amount: number
@@ -757,6 +769,7 @@ export type Database = {
           doctor_id: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -771,6 +784,45 @@ export type Database = {
         }
         Relationships: []
       }
+      doctor_verifications: {
+        Row: {
+          certificate_path: string | null
+          doctor_id: string
+          note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          submitted_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          certificate_path?: string | null
+          doctor_id: string
+          note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          certificate_path?: string | null
+          doctor_id?: string
+          note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doctor_verifications_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       enquiries: {
         Row: {
           assigned_to: string | null
@@ -784,6 +836,7 @@ export type Database = {
           phone: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           city?: string | null
@@ -821,6 +874,7 @@ export type Database = {
           label: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           category?: string
           default_min_tier?: string
@@ -852,6 +906,7 @@ export type Database = {
           photo_url: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           caption?: string | null
           created_at?: string
@@ -895,12 +950,14 @@ export type Database = {
           patient_name: string
           payment_method: string | null
           payment_reference: string | null
+          pharmacy_sale_id: string | null
           practitioner_id: string | null
           refunded_at: string | null
           service_name: string
           status: string
           total_amount: number
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           appointment_id?: string | null
@@ -917,6 +974,7 @@ export type Database = {
           patient_name: string
           payment_method?: string | null
           payment_reference?: string | null
+          pharmacy_sale_id?: string | null
           practitioner_id?: string | null
           refunded_at?: string | null
           service_name: string
@@ -939,6 +997,7 @@ export type Database = {
           patient_name?: string
           payment_method?: string | null
           payment_reference?: string | null
+          pharmacy_sale_id?: string | null
           practitioner_id?: string | null
           refunded_at?: string | null
           service_name?: string
@@ -961,6 +1020,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "invoices_pharmacy_sale_id_fkey"
+            columns: ["pharmacy_sale_id"]
+            isOneToOne: true
+            referencedRelation: "pharmacy_sales"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "invoices_practitioner_id_fkey"
             columns: ["practitioner_id"]
             isOneToOne: false
@@ -971,60 +1037,83 @@ export type Database = {
       }
       notification_logs: {
         Row: {
+          appointment_id: string | null
           channel: Database["public"]["Enums"]["notification_channel"]
           created_at: string
+          dedupe_key: string | null
+          delivered_at: string | null
           doctor_id: string
           error_message: string | null
           id: string
           is_test: boolean
           message: string
           notification_type: string
-          patient_id: string
+          patient_id: string | null
           provider: string | null
           provider_message_id: string | null
+          read_at: string | null
           recipient: string | null
           reminder_id: string | null
           scheduled_at: string
           sent_at: string | null
           status: Database["public"]["Enums"]["notification_status"]
+          template_name: string | null
         }
+        ComputedFields: never
         Insert: {
+          appointment_id?: string | null
           channel: Database["public"]["Enums"]["notification_channel"]
           created_at?: string
+          dedupe_key?: string | null
+          delivered_at?: string | null
           doctor_id: string
           error_message?: string | null
           id?: string
           is_test?: boolean
           message: string
           notification_type?: string
-          patient_id: string
+          patient_id?: string | null
           provider?: string | null
           provider_message_id?: string | null
+          read_at?: string | null
           recipient?: string | null
           reminder_id?: string | null
           scheduled_at?: string
           sent_at?: string | null
           status?: Database["public"]["Enums"]["notification_status"]
+          template_name?: string | null
         }
         Update: {
+          appointment_id?: string | null
           channel?: Database["public"]["Enums"]["notification_channel"]
           created_at?: string
+          dedupe_key?: string | null
+          delivered_at?: string | null
           doctor_id?: string
           error_message?: string | null
           id?: string
           is_test?: boolean
           message?: string
           notification_type?: string
-          patient_id?: string
+          patient_id?: string | null
           provider?: string | null
           provider_message_id?: string | null
+          read_at?: string | null
           recipient?: string | null
           reminder_id?: string | null
           scheduled_at?: string
           sent_at?: string | null
           status?: Database["public"]["Enums"]["notification_status"]
+          template_name?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "notification_logs_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "notification_logs_doctor_id_fkey"
             columns: ["doctor_id"]
@@ -1068,6 +1157,7 @@ export type Database = {
           ticket_id: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -1126,6 +1216,7 @@ export type Database = {
           tagline: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -1185,6 +1276,7 @@ export type Database = {
           updated_at: string
           updated_by: string
         }
+        ComputedFields: never
         Insert: {
           allergy_name: string
           allergy_type?: Database["public"]["Enums"]["allergy_type"]
@@ -1263,6 +1355,7 @@ export type Database = {
           updated_by: string
           whatsapp_enabled: boolean
         }
+        ComputedFields: never
         Insert: {
           appointment_id?: string | null
           created_at?: string
@@ -1352,6 +1445,7 @@ export type Database = {
           updated_at: string
           updated_by: string
         }
+        ComputedFields: never
         Insert: {
           condition_name: string
           created_at?: string
@@ -1423,6 +1517,7 @@ export type Database = {
           practitioner_id: string | null
           visit_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string
@@ -1508,6 +1603,7 @@ export type Database = {
           updated_at: string
           updated_by: string
         }
+        ComputedFields: never
         Insert: {
           condition: string
           created_at?: string
@@ -1569,6 +1665,7 @@ export type Database = {
           set_by: string
           until: string | null
         }
+        ComputedFields: never
         Insert: {
           doctor_id: string
           mode: string
@@ -1610,6 +1707,7 @@ export type Database = {
           reviewer_note: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           approved_cap?: number | null
           cap_at_request?: number
@@ -1660,6 +1758,7 @@ export type Database = {
           rows_rejected: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -1702,6 +1801,7 @@ export type Database = {
           n: number
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           bk_n?: number
           bk_start?: string
@@ -1749,6 +1849,7 @@ export type Database = {
           updated_at: string
           updated_by: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string
@@ -1820,6 +1921,7 @@ export type Database = {
           phone: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -1867,6 +1969,7 @@ export type Database = {
           updated_at: string
           updated_by: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string
@@ -1943,6 +2046,7 @@ export type Database = {
           updated_by: string
           visit_date: string
         }
+        ComputedFields: never
         Insert: {
           appointment_id?: string | null
           consultation_type?: string | null
@@ -2037,6 +2141,7 @@ export type Database = {
           visit_id: string
           weight: number | null
         }
+        ComputedFields: never
         Insert: {
           blood_pressure?: string | null
           bmi?: number | null
@@ -2104,11 +2209,15 @@ export type Database = {
       }
       patients: {
         Row: {
+          address: string | null
           age: number | null
           auto_created: boolean
+          blood_group: string | null
           created_at: string
           doctor_id: string
           email: string | null
+          emergency_contact_name: string | null
+          emergency_contact_phone: string | null
           first_visit: string | null
           gender: string | null
           id: string
@@ -2121,12 +2230,17 @@ export type Database = {
           updated_at: string
           weight: number | null
         }
+        ComputedFields: never
         Insert: {
+          address?: string | null
           age?: number | null
           auto_created?: boolean
+          blood_group?: string | null
           created_at?: string
           doctor_id: string
           email?: string | null
+          emergency_contact_name?: string | null
+          emergency_contact_phone?: string | null
           first_visit?: string | null
           gender?: string | null
           id?: string
@@ -2140,11 +2254,15 @@ export type Database = {
           weight?: number | null
         }
         Update: {
+          address?: string | null
           age?: number | null
           auto_created?: boolean
+          blood_group?: string | null
           created_at?: string
           doctor_id?: string
           email?: string | null
+          emergency_contact_name?: string | null
+          emergency_contact_phone?: string | null
           first_visit?: string | null
           gender?: string | null
           id?: string
@@ -2191,6 +2309,7 @@ export type Database = {
           transfer_status: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           appointment_id?: string | null
@@ -2277,6 +2396,7 @@ export type Database = {
           total_amount: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -2326,6 +2446,7 @@ export type Database = {
           payment_id: string
           target_tier: string
         }
+        ComputedFields: never
         Insert: {
           activation_date: string
           created_at?: string | null
@@ -2359,6 +2480,883 @@ export type Database = {
           },
         ]
       }
+      pharmacy_access_log: {
+        Row: {
+          accessed_by: string
+          action: string
+          created_at: string
+          doctor_id: string
+          from_date: string
+          id: string
+          to_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          accessed_by: string
+          action?: string
+          created_at?: string
+          doctor_id: string
+          from_date: string
+          id?: string
+          to_date: string
+        }
+        Update: {
+          accessed_by?: string
+          action?: string
+          created_at?: string
+          doctor_id?: string
+          from_date?: string
+          id?: string
+          to_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_access_log_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_batches: {
+        Row: {
+          batch_number: string
+          cost_price: number
+          created_at: string
+          doctor_id: string
+          expiry_date: string
+          grn_line_id: string | null
+          id: string
+          item_id: string
+          manufacturing_date: string | null
+          mrp: number
+          shelf_location: string | null
+          stock_qty: number
+        }
+        ComputedFields: never
+        Insert: {
+          batch_number: string
+          cost_price: number
+          created_at?: string
+          doctor_id: string
+          expiry_date: string
+          grn_line_id?: string | null
+          id?: string
+          item_id: string
+          manufacturing_date?: string | null
+          mrp: number
+          shelf_location?: string | null
+          stock_qty?: number
+        }
+        Update: {
+          batch_number?: string
+          cost_price?: number
+          created_at?: string
+          doctor_id?: string
+          expiry_date?: string
+          grn_line_id?: string | null
+          id?: string
+          item_id?: string
+          manufacturing_date?: string | null
+          mrp?: number
+          shelf_location?: string | null
+          stock_qty?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_batches_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_grn_line_id_fkey"
+            columns: ["grn_line_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_grn_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_catalog_imports: {
+        Row: {
+          batches_past_expiry: number
+          cost_price_assumed: number
+          created_at: string
+          doctor_id: string
+          file_name: string | null
+          id: string
+          rows_duplicate: number
+          rows_inserted: number
+          rows_received: number
+          rows_rejected: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          batches_past_expiry?: number
+          cost_price_assumed?: number
+          created_at?: string
+          doctor_id: string
+          file_name?: string | null
+          id?: string
+          rows_duplicate: number
+          rows_inserted: number
+          rows_received: number
+          rows_rejected: number
+          user_id: string
+        }
+        Update: {
+          batches_past_expiry?: number
+          cost_price_assumed?: number
+          created_at?: string
+          doctor_id?: string
+          file_name?: string | null
+          id?: string
+          rows_duplicate?: number
+          rows_inserted?: number
+          rows_received?: number
+          rows_rejected?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_catalog_imports_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_compliance_export_log: {
+        Row: {
+          created_at: string
+          doctor_id: string
+          exported_by: string
+          format: string
+          from_date: string
+          id: string
+          to_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          doctor_id: string
+          exported_by: string
+          format: string
+          from_date: string
+          id?: string
+          to_date: string
+        }
+        Update: {
+          created_at?: string
+          doctor_id?: string
+          exported_by?: string
+          format?: string
+          from_date?: string
+          id?: string
+          to_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_compliance_export_log_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_grn: {
+        Row: {
+          created_at: string
+          doctor_id: string
+          grn_number: string
+          id: string
+          po_id: string | null
+          received_by: string | null
+          received_date: string
+          supplier_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          doctor_id: string
+          grn_number: string
+          id?: string
+          po_id?: string | null
+          received_by?: string | null
+          received_date?: string
+          supplier_id: string
+        }
+        Update: {
+          created_at?: string
+          doctor_id?: string
+          grn_number?: string
+          id?: string
+          po_id?: string | null
+          received_by?: string | null
+          received_date?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_grn_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_grn_po_id_fkey"
+            columns: ["po_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_purchase_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_grn_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_grn_lines: {
+        Row: {
+          batch_number: string
+          expiry_date: string
+          grn_id: string
+          id: string
+          item_id: string
+          manufacturing_date: string | null
+          mrp: number
+          po_line_id: string | null
+          received_qty: number
+          unit_cost: number
+        }
+        ComputedFields: never
+        Insert: {
+          batch_number: string
+          expiry_date: string
+          grn_id: string
+          id?: string
+          item_id: string
+          manufacturing_date?: string | null
+          mrp: number
+          po_line_id?: string | null
+          received_qty: number
+          unit_cost: number
+        }
+        Update: {
+          batch_number?: string
+          expiry_date?: string
+          grn_id?: string
+          id?: string
+          item_id?: string
+          manufacturing_date?: string | null
+          mrp?: number
+          po_line_id?: string | null
+          received_qty?: number
+          unit_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_grn_lines_grn_id_fkey"
+            columns: ["grn_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_grn"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_grn_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_grn_lines_po_line_id_fkey"
+            columns: ["po_line_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_po_lines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_gst_rates: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          effective_from: string
+          effective_to: string | null
+          id: string
+          item_id: string
+          rate_percent: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          effective_from: string
+          effective_to?: string | null
+          id?: string
+          item_id: string
+          rate_percent: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          effective_to?: string | null
+          id?: string
+          item_id?: string
+          rate_percent?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_gst_rates_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_items: {
+        Row: {
+          brand_name: string | null
+          created_at: string
+          doctor_id: string
+          form: string
+          generic_name: string | null
+          hsn_code: string | null
+          id: string
+          is_active: boolean
+          manufacturer: string | null
+          name: string
+          pack_size: number
+          reorder_level: number
+          reorder_qty: number
+          schedule_class: string
+          shelf_location: string | null
+          strength: string | null
+          unit_of_measure: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          brand_name?: string | null
+          created_at?: string
+          doctor_id: string
+          form: string
+          generic_name?: string | null
+          hsn_code?: string | null
+          id?: string
+          is_active?: boolean
+          manufacturer?: string | null
+          name: string
+          pack_size?: number
+          reorder_level?: number
+          reorder_qty?: number
+          schedule_class?: string
+          shelf_location?: string | null
+          strength?: string | null
+          unit_of_measure?: string
+          updated_at?: string
+        }
+        Update: {
+          brand_name?: string | null
+          created_at?: string
+          doctor_id?: string
+          form?: string
+          generic_name?: string | null
+          hsn_code?: string | null
+          id?: string
+          is_active?: boolean
+          manufacturer?: string | null
+          name?: string
+          pack_size?: number
+          reorder_level?: number
+          reorder_qty?: number
+          schedule_class?: string
+          shelf_location?: string | null
+          strength?: string | null
+          unit_of_measure?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_items_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_po_counters: {
+        Row: {
+          counter_type: string
+          doctor_id: string
+          next_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          counter_type: string
+          doctor_id: string
+          next_number?: number
+        }
+        Update: {
+          counter_type?: string
+          doctor_id?: string
+          next_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_po_counters_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_po_lines: {
+        Row: {
+          id: string
+          item_id: string
+          ordered_qty: number
+          po_id: string
+          received_qty: number
+          unit_cost: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          item_id: string
+          ordered_qty: number
+          po_id: string
+          received_qty?: number
+          unit_cost: number
+        }
+        Update: {
+          id?: string
+          item_id?: string
+          ordered_qty?: number
+          po_id?: string
+          received_qty?: number
+          unit_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_po_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_po_lines_po_id_fkey"
+            columns: ["po_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_purchase_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_purchase_orders: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          doctor_id: string
+          expected_date: string | null
+          id: string
+          order_date: string
+          po_number: string
+          status: string
+          supplier_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          doctor_id: string
+          expected_date?: string | null
+          id?: string
+          order_date?: string
+          po_number: string
+          status?: string
+          supplier_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          doctor_id?: string
+          expected_date?: string | null
+          id?: string
+          order_date?: string
+          po_number?: string
+          status?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_purchase_orders_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_purchase_orders_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_sale_lines: {
+        Row: {
+          batch_id: string
+          gst_rate: number
+          id: string
+          item_id: string
+          line_total: number
+          qty: number
+          sale_id: string
+          unit_price: number
+        }
+        ComputedFields: never
+        Insert: {
+          batch_id: string
+          gst_rate: number
+          id?: string
+          item_id: string
+          line_total: number
+          qty: number
+          sale_id: string
+          unit_price: number
+        }
+        Update: {
+          batch_id?: string
+          gst_rate?: number
+          id?: string
+          item_id?: string
+          line_total?: number
+          qty?: number
+          sale_id?: string
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_sale_lines_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_sellable_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sale_lines_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_sales: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          doctor_id: string
+          gst_amount: number
+          id: string
+          invoice_id: string | null
+          patient_id: string | null
+          payment_method: string | null
+          payment_reference: string | null
+          payment_status: string
+          practitioner_id: string | null
+          prescriber_address_snapshot: string | null
+          prescriber_name_snapshot: string | null
+          prescription_id: string | null
+          sale_type: string
+          total_amount: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          doctor_id: string
+          gst_amount?: number
+          id?: string
+          invoice_id?: string | null
+          patient_id?: string | null
+          payment_method?: string | null
+          payment_reference?: string | null
+          payment_status?: string
+          practitioner_id?: string | null
+          prescriber_address_snapshot?: string | null
+          prescriber_name_snapshot?: string | null
+          prescription_id?: string | null
+          sale_type: string
+          total_amount?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          doctor_id?: string
+          gst_amount?: number
+          id?: string
+          invoice_id?: string | null
+          patient_id?: string | null
+          payment_method?: string | null
+          payment_reference?: string | null
+          payment_status?: string
+          practitioner_id?: string | null
+          prescriber_address_snapshot?: string | null
+          prescriber_name_snapshot?: string | null
+          prescription_id?: string | null
+          sale_type?: string
+          total_amount?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_sales_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients_with_doctors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_practitioner_id_fkey"
+            columns: ["practitioner_id"]
+            isOneToOne: false
+            referencedRelation: "practitioners"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_sales_prescription_id_fkey"
+            columns: ["prescription_id"]
+            isOneToOne: false
+            referencedRelation: "prescriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_settings: {
+        Row: {
+          created_at: string
+          dispensing_mode: string
+          doctor_id: string
+          migration_mode: boolean
+          pharmacist_registration_expiry: string | null
+          pharmacist_registration_number: string | null
+          pharmacy_license_expiry: string | null
+          pharmacy_license_number: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dispensing_mode?: string
+          doctor_id: string
+          migration_mode?: boolean
+          pharmacist_registration_expiry?: string | null
+          pharmacist_registration_number?: string | null
+          pharmacy_license_expiry?: string | null
+          pharmacy_license_number?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          dispensing_mode?: string
+          doctor_id?: string
+          migration_mode?: boolean
+          pharmacist_registration_expiry?: string | null
+          pharmacist_registration_number?: string | null
+          pharmacy_license_expiry?: string | null
+          pharmacy_license_number?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_settings_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_stock_movements: {
+        Row: {
+          batch_id: string
+          created_at: string
+          created_by: string | null
+          doctor_id: string
+          id: string
+          item_id: string
+          movement_type: string
+          qty_delta: number
+          reason: string | null
+          reference_id: string | null
+          reference_table: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          batch_id: string
+          created_at?: string
+          created_by?: string | null
+          doctor_id: string
+          id?: string
+          item_id: string
+          movement_type: string
+          qty_delta: number
+          reason?: string | null
+          reference_id?: string | null
+          reference_table?: string | null
+        }
+        Update: {
+          batch_id?: string
+          created_at?: string
+          created_by?: string | null
+          doctor_id?: string
+          id?: string
+          item_id?: string
+          movement_type?: string
+          qty_delta?: number
+          reason?: string | null
+          reference_id?: string | null
+          reference_table?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_stock_movements_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_sellable_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_suppliers: {
+        Row: {
+          address: string | null
+          contact_person: string | null
+          created_at: string
+          doctor_id: string
+          email: string | null
+          gstin: string | null
+          id: string
+          is_active: boolean
+          name: string
+          phone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          contact_person?: string | null
+          created_at?: string
+          doctor_id: string
+          email?: string | null
+          gstin?: string | null
+          id?: string
+          is_active?: boolean
+          name: string
+          phone?: string | null
+        }
+        Update: {
+          address?: string | null
+          contact_person?: string | null
+          created_at?: string
+          doctor_id?: string
+          email?: string | null
+          gstin?: string | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          phone?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_suppliers_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plan_request_events: {
         Row: {
           actor_id: string | null
@@ -2369,6 +3367,7 @@ export type Database = {
           id: string
           request_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           created_at?: string
@@ -2410,6 +3409,7 @@ export type Database = {
           valid_from: string | null
           valid_until: string | null
         }
+        ComputedFields: never
         Insert: {
           add_features?: string[]
           approved_appointments_limit?: number | null
@@ -2484,6 +3484,7 @@ export type Database = {
           unit_price: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -2544,17 +3545,18 @@ export type Database = {
         Row: {
           key: string
           updated_at: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           key?: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -2584,6 +3586,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           bio?: string | null
           consultation_fee?: number | null
@@ -2659,6 +3662,7 @@ export type Database = {
           token_hash: string
           view_count: number
         }
+        ComputedFields: never
         Insert: {
           channel?: string
           created_at?: string
@@ -2699,7 +3703,7 @@ export type Database = {
       }
       prescription_templates: {
         Row: {
-          config: Json
+          config: NonNullable<Json>
           created_at: string
           created_by: string | null
           doctor_id: string
@@ -2710,8 +3714,9 @@ export type Database = {
           preset: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          config: Json
+          config: NonNullable<Json>
           created_at?: string
           created_by?: string | null
           doctor_id: string
@@ -2723,7 +3728,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          config?: Json
+          config?: NonNullable<Json>
           created_at?: string
           created_by?: string | null
           doctor_id?: string
@@ -2760,13 +3765,13 @@ export type Database = {
           diagnosis: string | null
           diet_advice: string | null
           doctor_id: string
-          extra: Json
+          extra: NonNullable<Json>
           follow_up_date: string | null
           follow_up_instructions: string | null
           id: string
           lifestyle_advice: string | null
           medications: string | null
-          medicines: Json
+          medicines: NonNullable<Json>
           notes: string | null
           patient_age: number | null
           patient_id: string | null
@@ -2777,6 +3782,7 @@ export type Database = {
           template_snapshot: Json | null
           visit_id: string | null
         }
+        ComputedFields: never
         Insert: {
           advice?: string | null
           created_at?: string
@@ -2785,13 +3791,13 @@ export type Database = {
           diagnosis?: string | null
           diet_advice?: string | null
           doctor_id: string
-          extra?: Json
+          extra?: NonNullable<Json>
           follow_up_date?: string | null
           follow_up_instructions?: string | null
           id?: string
           lifestyle_advice?: string | null
           medications?: string | null
-          medicines?: Json
+          medicines?: NonNullable<Json>
           notes?: string | null
           patient_age?: number | null
           patient_id?: string | null
@@ -2810,13 +3816,13 @@ export type Database = {
           diagnosis?: string | null
           diet_advice?: string | null
           doctor_id?: string
-          extra?: Json
+          extra?: NonNullable<Json>
           follow_up_date?: string | null
           follow_up_instructions?: string | null
           id?: string
           lifestyle_advice?: string | null
           medications?: string | null
-          medicines?: Json
+          medicines?: NonNullable<Json>
           notes?: string | null
           patient_age?: number | null
           patient_id?: string | null
@@ -2884,6 +3890,7 @@ export type Database = {
           gstin: string | null
           id: string
           locality: string | null
+          medical_council: string | null
           onboarding_completed: boolean
           phone: string | null
           pincode: string | null
@@ -2908,7 +3915,10 @@ export type Database = {
           trial_end: string | null
           trial_start: string
           updated_at: string
+          verification_status: string
+          verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           bio?: string | null
@@ -2927,6 +3937,7 @@ export type Database = {
           gstin?: string | null
           id: string
           locality?: string | null
+          medical_council?: string | null
           onboarding_completed?: boolean
           phone?: string | null
           pincode?: string | null
@@ -2951,6 +3962,8 @@ export type Database = {
           trial_end?: string | null
           trial_start?: string
           updated_at?: string
+          verification_status?: string
+          verified_at?: string | null
         }
         Update: {
           address?: string | null
@@ -2970,6 +3983,7 @@ export type Database = {
           gstin?: string | null
           id?: string
           locality?: string | null
+          medical_council?: string | null
           onboarding_completed?: boolean
           phone?: string | null
           pincode?: string | null
@@ -2994,6 +4008,8 @@ export type Database = {
           trial_end?: string | null
           trial_start?: string
           updated_at?: string
+          verification_status?: string
+          verified_at?: string | null
         }
         Relationships: []
       }
@@ -3007,6 +4023,7 @@ export type Database = {
           id: string
           reason: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -3041,6 +4058,7 @@ export type Database = {
           key: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           key: string
@@ -3066,6 +4084,7 @@ export type Database = {
           rating: number
           review_text: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -3114,6 +4133,7 @@ export type Database = {
           practitioner_id: string
           service_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -3157,6 +4177,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -3207,6 +4228,7 @@ export type Database = {
           updated_at: string
           utr: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -3250,6 +4272,7 @@ export type Database = {
           id: string
           old_slug: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doctor_id: string
@@ -3279,7 +4302,7 @@ export type Database = {
           doctor_id: string
           id: string
           last_login_at: string | null
-          permissions: Json
+          permissions: NonNullable<Json>
           phone: string
           practitioner_id: string | null
           role: string
@@ -3288,13 +4311,14 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
           doctor_id: string
           id: string
           last_login_at?: string | null
-          permissions?: Json
+          permissions?: NonNullable<Json>
           phone: string
           practitioner_id?: string | null
           role?: string
@@ -3309,7 +4333,7 @@ export type Database = {
           doctor_id?: string
           id?: string
           last_login_at?: string | null
-          permissions?: Json
+          permissions?: NonNullable<Json>
           phone?: string
           practitioner_id?: string | null
           role?: string
@@ -3342,18 +4366,19 @@ export type Database = {
           id: string
           last_login_at: string | null
           name: string
-          permissions: Json
+          permissions: NonNullable<Json>
           phone: string
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
           id: string
           last_login_at?: string | null
           name: string
-          permissions?: Json
+          permissions?: NonNullable<Json>
           phone: string
           status?: string
           updated_at?: string
@@ -3364,7 +4389,7 @@ export type Database = {
           id?: string
           last_login_at?: string | null
           name?: string
-          permissions?: Json
+          permissions?: NonNullable<Json>
           phone?: string
           status?: string
           updated_at?: string
@@ -3391,6 +4416,7 @@ export type Database = {
           submitted_by_user_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           category?: string | null
@@ -3446,6 +4472,7 @@ export type Database = {
           phone: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           doctor_id: string
           failures?: number
@@ -3481,6 +4508,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           appointment_id?: string | null
@@ -3551,6 +4579,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -3574,6 +4603,7 @@ export type Database = {
           razorpay_event_id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error?: string | null
@@ -3656,6 +4686,7 @@ export type Database = {
           whatsapp_message: string | null
           whatsapp_number: string | null
         }
+        ComputedFields: never
         Insert: {
           about_photo_url?: string | null
           auto_confirm?: boolean
@@ -3784,6 +4815,67 @@ export type Database = {
           },
         ]
       }
+      whatsapp_outbox: {
+        Row: {
+          appointment_id: string | null
+          attempts: number
+          created_at: string
+          dedupe_key: string
+          doctor_id: string
+          id: string
+          last_error: string | null
+          payload: NonNullable<Json>
+          processed_at: string | null
+          run_after: string
+          status: string
+          template_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          appointment_id?: string | null
+          attempts?: number
+          created_at?: string
+          dedupe_key: string
+          doctor_id: string
+          id?: string
+          last_error?: string | null
+          payload?: NonNullable<Json>
+          processed_at?: string | null
+          run_after?: string
+          status?: string
+          template_name: string
+        }
+        Update: {
+          appointment_id?: string | null
+          attempts?: number
+          created_at?: string
+          dedupe_key?: string
+          doctor_id?: string
+          id?: string
+          last_error?: string | null
+          payload?: NonNullable<Json>
+          processed_at?: string | null
+          run_after?: string
+          status?: string
+          template_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_outbox_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_outbox_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       working_hours: {
         Row: {
           day_of_week: number
@@ -3796,6 +4888,7 @@ export type Database = {
           start_time: string | null
           start_time_2: string | null
         }
+        ComputedFields: never
         Insert: {
           day_of_week: number
           doctor_id: string
@@ -3856,6 +4949,7 @@ export type Database = {
           specialization: string | null
           state: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       patients_with_doctors: {
@@ -3879,6 +4973,7 @@ export type Database = {
           updated_at: string | null
           weight: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "patients_doctor_id_fkey"
@@ -3889,11 +4984,131 @@ export type Database = {
           },
         ]
       }
+      pharmacy_h1_register: {
+        Row: {
+          direction: string | null
+          doctor_id: string | null
+          event_at: string | null
+          item_id: string | null
+          item_name: string | null
+          patient_id: string | null
+          prescriber_address_snapshot: string | null
+          prescriber_name_snapshot: string | null
+          qty: number | null
+          sale_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      pharmacy_ndps_register: {
+        Row: {
+          doctor_id: string | null
+          event_at: string | null
+          item_id: string | null
+          item_name: string | null
+          movement_id: string | null
+          movement_type: string | null
+          qty_delta: number | null
+          running_balance: number | null
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_stock_movements_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_stock_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pharmacy_sellable_batches: {
+        Row: {
+          batch_number: string | null
+          cost_price: number | null
+          created_at: string | null
+          doctor_id: string | null
+          expiry_date: string | null
+          grn_line_id: string | null
+          id: string | null
+          item_id: string | null
+          manufacturing_date: string | null
+          mrp: number | null
+          shelf_location: string | null
+          stock_qty: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          batch_number?: string | null
+          cost_price?: number | null
+          created_at?: string | null
+          doctor_id?: string | null
+          expiry_date?: string | null
+          grn_line_id?: string | null
+          id?: string | null
+          item_id?: string | null
+          manufacturing_date?: string | null
+          mrp?: number | null
+          shelf_location?: string | null
+          stock_qty?: number | null
+        }
+        Update: {
+          batch_number?: string | null
+          cost_price?: number | null
+          created_at?: string | null
+          doctor_id?: string | null
+          expiry_date?: string | null
+          grn_line_id?: string | null
+          id?: string | null
+          item_id?: string | null
+          manufacturing_date?: string | null
+          mrp?: number | null
+          shelf_location?: string | null
+          stock_qty?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pharmacy_batches_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_grn_line_id_fkey"
+            columns: ["grn_line_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_grn_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_batches_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "pharmacy_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
-      activate_scheduled_plans: { Args: never; Returns: undefined }
+      activate_scheduled_plans: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       activate_social_marketing: {
         Args: { _doctor_id: string }
+        Returns: undefined
+      }
+      adjust_stock: {
+        Args: { _batch_id: string; _qty_delta: number; _reason: string }
         Returns: undefined
       }
       admin_delete_auth_user: { Args: { _user_id: string }; Returns: undefined }
@@ -3914,7 +5129,7 @@ export type Database = {
         Returns: undefined
       }
       blog_facets: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           label: string
           post_count: number
@@ -3927,6 +5142,29 @@ export type Database = {
         Returns: Json
       }
       cancel_custom_plan: { Args: { _doctor_id: string }; Returns: undefined }
+      claim_whatsapp_outbox: {
+        Args: { batch_limit?: number }
+        Returns: {
+          appointment_id: string | null
+          attempts: number
+          created_at: string
+          dedupe_key: string
+          doctor_id: string
+          id: string
+          last_error: string | null
+          payload: NonNullable<Json>
+          processed_at: string | null
+          run_after: string
+          status: string
+          template_name: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "whatsapp_outbox"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       clinic_doctor_seat_limit: {
         Args: { _doctor_id: string }
         Returns: number
@@ -3951,13 +5189,40 @@ export type Database = {
         }
         Returns: boolean
       }
+      compute_prorata_mrp: {
+        Args: { _pack_mrp: number; _pack_size: number; _qty: number }
+        Returns: number
+      }
       consume_rate_limit: {
         Args: { _key: string; _limit: number; _window_seconds: number }
         Returns: boolean
       }
+      consume_stock: {
+        Args: {
+          _batch_id: string
+          _movement_type: string
+          _qty: number
+          _reference_id: string
+          _reference_table: string
+        }
+        Returns: undefined
+      }
+      create_otc_sale: {
+        Args: {
+          _lines: Json
+          _patient_id: string
+          _payment_method: string
+          _payment_reference: string
+        }
+        Returns: string
+      }
       create_prescription_share: {
         Args: { _prescription_id: string }
         Returns: Json
+      }
+      create_purchase_order: {
+        Args: { _expected_date?: string; _lines: Json; _supplier_id: string }
+        Returns: string
       }
       directory_facets: {
         Args: { p_city?: string }
@@ -3969,6 +5234,10 @@ export type Database = {
         }[]
       }
       directory_slugify: { Args: { t: string }; Returns: string }
+      dispense_prescription: {
+        Args: { _lines: Json; _prescription_id: string }
+        Returns: string
+      }
       doctor_active_custom_plan: {
         Args: { _doctor_id: string }
         Returns: {
@@ -4010,19 +5279,47 @@ export type Database = {
         Returns: boolean
       }
       end_social_marketing: { Args: { _doctor_id: string }; Returns: undefined }
+      enqueue_batch_recall_notifications: {
+        Args: { _batch_id: string; _message_note?: string }
+        Returns: number
+      }
+      enqueue_whatsapp_time_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       ensure_invoice_for_appointment: {
         Args: { _appointment_id: string }
+        Returns: undefined
+      }
+      ensure_invoice_for_pharmacy_sale: {
+        Args: { _sale_id: string }
         Returns: undefined
       }
       ensure_primary_practitioner: {
         Args: { _doctor_id: string }
         Returns: string
       }
-      expire_abandoned_plan_orders: { Args: never; Returns: number }
-      expire_custom_plans: { Args: never; Returns: undefined }
-      expire_overdue_appointments: { Args: never; Returns: number }
-      expire_paid_plans: { Args: never; Returns: undefined }
-      expire_trials: { Args: never; Returns: number }
+      expire_abandoned_plan_orders: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      expire_custom_plans: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      expire_overdue_appointments: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      expire_paid_plans: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      expire_trials: { Args: Record<PropertyKey, never>; Returns: number }
+      find_my_appointments: {
+        Args: { _doctor_id: string; _phone: string; _token: string }
+        Returns: Json
+      }
       flag_payment_needs_refund: {
         Args: { _message: string; _payment_id: string; _reason: string }
         Returns: undefined
@@ -4065,6 +5362,18 @@ export type Database = {
           standard_cap: number
         }[]
       }
+      get_batch_recall_trace: {
+        Args: { _batch_id: string }
+        Returns: {
+          patient_id: string
+          patient_name: string
+          patient_phone: string
+          patient_record_missing: boolean
+          qty: number
+          sale_date: string
+          sale_id: string
+        }[]
+      }
       get_clinic_doctor_access: { Args: { _doctor_id: string }; Returns: Json }
       get_doctor_feature_access: {
         Args: { _doctor_id: string }
@@ -4096,6 +5405,20 @@ export type Database = {
         }[]
       }
       get_doctor_plan_status: { Args: { _doctor_id: string }; Returns: string }
+      get_fefo_batches: {
+        Args: { _item_id: string; _qty_needed: number }
+        Returns: {
+          available_qty: number
+          batch_id: string
+          batch_number: string
+          expiry_date: string
+          mrp: number
+        }[]
+      }
+      get_inspection_pack: {
+        Args: { _doctor_id: string; _from: string; _to: string }
+        Returns: Json
+      }
       get_my_practitioner_revenue: {
         Args: { _from: string; _to: string }
         Returns: Json
@@ -4121,7 +5444,26 @@ export type Database = {
               user_id: string
             }[]
           }
-      get_patient_import_access: { Args: never; Returns: Json }
+      get_patient_import_access: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_pharmacy_import_access: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_pharmacy_item_gst_rate: {
+        Args: { _as_of?: string; _item_id: string }
+        Returns: number
+      }
+      get_pharmacy_license_alerts: {
+        Args: { _doctor_id: string }
+        Returns: {
+          days_remaining: number
+          expiry: string
+          kind: string
+        }[]
+      }
       get_practitioner_revenue: {
         Args: { _from: string; _to: string }
         Returns: Json
@@ -4176,7 +5518,18 @@ export type Database = {
           service_id: string
         }[]
       }
+      get_public_verification: { Args: { _doctor_id: string }; Returns: string }
       get_queue_position: { Args: { _appointment_id: string }; Returns: number }
+      get_reorder_alerts: {
+        Args: { _doctor_id: string }
+        Returns: {
+          current_stock: number
+          item_id: string
+          item_name: string
+          reorder_level: number
+          reorder_qty: number
+        }[]
+      }
       get_seat_order_quote: { Args: { _qty: number }; Returns: Json }
       get_shared_prescription: {
         Args: { _phone_last4: string; _token: string }
@@ -4223,6 +5576,10 @@ export type Database = {
         Args: { _file_name?: string; _rows: Json }
         Returns: Json
       }
+      import_pharmacy_catalog: {
+        Args: { _file_name?: string; _rows: Json }
+        Returns: Json
+      }
       invoice_row_visible: {
         Args: { _doctor_id: string; _practitioner_id: string }
         Returns: boolean
@@ -4230,31 +5587,78 @@ export type Database = {
       is_active_team_member: { Args: { _user_id: string }; Returns: boolean }
       is_clinic_slug_available: { Args: { _slug: string }; Returns: Json }
       is_doctor_login: { Args: { _doctor_id: string }; Returns: boolean }
+      list_verification_requests: {
+        Args: { _doctor_id?: string }
+        Returns: {
+          certificate_path: string
+          city: string
+          clinic_name: string
+          doctor_id: string
+          full_name: string
+          medical_council: string
+          note: string
+          registration_number: string
+          reviewed_at: string
+          submitted_at: string
+          verification_status: string
+        }[]
+      }
       log_clinical_access: { Args: { _patient_id: string }; Returns: undefined }
+      log_pharmacy_compliance_export: {
+        Args: { _format: string; _from: string; _to: string }
+        Returns: string
+      }
       multi_doctor_setting_valid: {
         Args: { _key: string; _value: Json }
         Returns: boolean
       }
       my_practitioner_id: { Args: { _doctor_id: string }; Returns: string }
-      my_slug_clinic_id: { Args: never; Returns: string }
+      my_slug_clinic_id: { Args: Record<PropertyKey, never>; Returns: string }
+      next_pharmacy_number: {
+        Args: { _counter_type: string; _doctor_id: string; _prefix: string }
+        Returns: string
+      }
       own_practitioner_upload_path: {
         Args: { _name: string }
         Returns: boolean
       }
       patient_import_cap: { Args: { _doctor_id: string }; Returns: number }
-      patient_import_clinic: { Args: never; Returns: string }
+      patient_import_clinic: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       patient_import_eligible: {
         Args: { _doctor_id: string }
         Returns: boolean
       }
       patient_import_row_error: { Args: { _r: Json }; Returns: string }
+      pharmacy_caller_clinic: { Args: { _permission: string }; Returns: string }
+      pharmacy_import_clinic: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      pharmacy_import_eligible: {
+        Args: { _doctor_id: string }
+        Returns: boolean
+      }
+      pharmacy_import_row_error: { Args: { _r: Json }; Returns: string }
+      pharmacy_sale_add_lines: {
+        Args: { _doctor_id: string; _lines: Json; _sale_id: string }
+        Returns: number[]
+      }
       phone_owns_clinic: { Args: { _digits: string }; Returns: boolean }
       platform_int_setting: {
         Args: { _default: number; _key: string }
         Returns: number
       }
-      practitioner_filled_by_trigger: { Args: never; Returns: string }
-      practitioner_manager_clinic: { Args: never; Returns: string }
+      practitioner_filled_by_trigger: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      practitioner_manager_clinic: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       practitioner_revenue_core: {
         Args: { _clinic: string; _from: string; _to: string }
         Returns: Json
@@ -4285,7 +5689,10 @@ export type Database = {
         }
         Returns: number
       }
-      purge_clinical_access_log: { Args: never; Returns: number }
+      purge_clinical_access_log: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       queue_action: {
         Args: {
           _action: string
@@ -4314,6 +5721,10 @@ export type Database = {
         Returns: Json
       }
       rebase_custom_plan: { Args: { _doctor_id: string }; Returns: undefined }
+      receive_grn: {
+        Args: { _lines: Json; _po_id: string; _supplier_id: string }
+        Returns: string
+      }
       release_provisional_patient: { Args: { _pid: string }; Returns: boolean }
       renewal_seats_check: {
         Args: { _doctor_id: string; _qty: number }
@@ -4334,7 +5745,15 @@ export type Database = {
         Returns: Json
       }
       resolve_clinic_slug: { Args: { _slug: string }; Returns: string }
+      return_sale_line: {
+        Args: { _qty: number; _reason: string; _sale_line_id: string }
+        Returns: undefined
+      }
       revenue_nest_modes: { Args: { _j: Json }; Returns: Json }
+      review_doctor_verification: {
+        Args: { _decision: string; _doctor_id: string; _note?: string }
+        Returns: Json
+      }
       review_patient_import_request: {
         Args: {
           _approved_cap?: number
@@ -4451,8 +5870,14 @@ export type Database = {
         Args: { _doctor_id: string; _qty: number }
         Returns: Json
       }
-      send_plan_expiry_notifications: { Args: never; Returns: undefined }
-      send_trial_warning_notifications: { Args: never; Returns: undefined }
+      send_plan_expiry_notifications: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      send_trial_warning_notifications: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       set_clinic_doctor_seats: {
         Args: { _doctor_id: string; _extra: number; _reason: string }
         Returns: Json
@@ -4470,6 +5895,31 @@ export type Database = {
           _reason?: string
           _until?: string
         }
+        Returns: undefined
+      }
+      set_pharmacy_dispensing_mode: {
+        Args: { _mode: string }
+        Returns: undefined
+      }
+      set_pharmacy_gst_rate: {
+        Args: {
+          _effective_from: string
+          _item_id: string
+          _rate_percent: number
+        }
+        Returns: string
+      }
+      set_pharmacy_license_details: {
+        Args: {
+          _license_expiry: string
+          _license_number: string
+          _pharmacist_reg_expiry: string
+          _pharmacist_reg_number: string
+        }
+        Returns: undefined
+      }
+      set_pharmacy_migration_mode: {
+        Args: { _on: boolean }
         Returns: undefined
       }
       set_practitioner_status: {
@@ -4494,7 +5944,10 @@ export type Database = {
       slug_is_valid: { Args: { _slug: string }; Returns: boolean }
       social_marketing_missing: {
         Args: {
-          r: Database["public"]["Tables"]["custom_plan_social_marketing"]["Row"]
+          r: Omit<
+            Database["public"]["Tables"]["custom_plan_social_marketing"]["Row"],
+            Database["public"]["Tables"]["custom_plan_social_marketing"]["ComputedFields"]
+          >
         }
         Returns: string[]
       }
@@ -4521,6 +5974,10 @@ export type Database = {
         }
         Returns: string
       }
+      submit_verification_request: {
+        Args: { _certificate_path?: string; _council: string }
+        Returns: Json
+      }
       suggest_clinic_slug: {
         Args: { _city?: string; _clinic_name: string }
         Returns: string
@@ -4537,8 +5994,11 @@ export type Database = {
         Args: { _doctor_id: string; _phone: string }
         Returns: undefined
       }
-      touch_staff_login: { Args: never; Returns: undefined }
-      touch_team_login: { Args: never; Returns: undefined }
+      touch_staff_login: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      touch_team_login: { Args: Record<PropertyKey, never>; Returns: undefined }
       uncount_patient_visit: {
         Args: { _appt: string; _pid: string }
         Returns: undefined
@@ -4551,7 +6011,78 @@ export type Database = {
         Args: { _bio?: string; _photo_url?: string; _signature_url?: string }
         Returns: Json
       }
+      update_po_status: {
+        Args: { _po_id: string; _status: string }
+        Returns: undefined
+      }
+      upsert_pharmacy_batch_from_grn_line: {
+        Args: {
+          _batch_number: string
+          _cost_price: number
+          _doctor_id: string
+          _expiry_date: string
+          _grn_line_id: string
+          _item_id: string
+          _manufacturing_date: string
+          _mrp: number
+          _qty: number
+          _shelf_location: string
+        }
+        Returns: string
+      }
+      upsert_pharmacy_item: {
+        Args: {
+          _brand_name: string
+          _form: string
+          _generic_name: string
+          _hsn_code: string
+          _id: string
+          _manufacturer: string
+          _name: string
+          _pack_size: number
+          _reorder_level: number
+          _reorder_qty: number
+          _schedule_class: string
+          _shelf_location: string
+          _strength: string
+          _unit_of_measure: string
+        }
+        Returns: string
+      }
+      upsert_pharmacy_supplier: {
+        Args: {
+          _address: string
+          _contact_person: string
+          _email: string
+          _gstin: string
+          _id: string
+          _is_active?: boolean
+          _name: string
+          _phone: string
+        }
+        Returns: string
+      }
       upsert_practitioner: { Args: { _data: Json; _id: string }; Returns: Json }
+      verify_whatsapp_worker_secret: {
+        Args: { _secret: string }
+        Returns: boolean
+      }
+      whatsapp_daytime: { Args: { _ts: string }; Returns: string }
+      whatsapp_enqueue: {
+        Args: {
+          _appointment_id: string
+          _dedupe: string
+          _doctor_id: string
+          _payload?: Json
+          _run_after?: string
+          _template: string
+        }
+        Returns: undefined
+      }
+      whatsapp_enqueue_queue_alerts: {
+        Args: { _date: string; _doctor_id: string; _practitioner_id: string }
+        Returns: undefined
+      }
       withdraw_plan_request: {
         Args: { _request_id: string }
         Returns: undefined

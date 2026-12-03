@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { format } from "date-fns";
 import PrescriptionShare from "./PrescriptionShare";
+import { DispenseButton } from "./prescriptions/DispenseButton";
 import PrescriptionSlip, { PrescriptionSlipCard, PrescriptionSlipData, VisitSummary, VitalsSummary } from "./PrescriptionSlip";
 import { downloadPdfFromNode } from "@/lib/downloadPdfFromNode";
 import { pdfFileName } from "@/lib/pdfFileName";
@@ -1283,6 +1284,11 @@ const PrescriptionsPage = () => {
                     <Button variant="outline" className="h-10 w-full md:w-auto px-2 md:px-3 whitespace-nowrap text-[#1ebe5b] border-[#25D366]/40 hover:bg-[#25D366]/10 hover:text-[#1ebe5b]" onClick={() => shareOnWhatsApp(viewing)}>
                       <MessageCircle className="h-4 w-4 mr-1.5 flex-shrink-0" /> WhatsApp
                     </Button>
+                    <DispenseButton
+                      prescriptionId={viewing.id}
+                      medicines={parseMedicineItems(viewing.medicines)}
+                      onDispensed={() => {}}
+                    />
                   </div>
                 </div>
               ) : (
@@ -1383,13 +1389,20 @@ const PrescriptionsPage = () => {
         hideShare
         shareSlot={
           slipPrescription?.id && can("prescriptions.view") ? (
-            <PrescriptionShare
-              key={slipPrescription.id}
-              prescriptionId={slipPrescription.id}
-              patientName={slipPrescription.patient_name}
-              patientPhone={slipPatientPhone}
-              doctorName={slipProfile?.full_name || ""}
-            />
+            <>
+              <PrescriptionShare
+                key={slipPrescription.id}
+                prescriptionId={slipPrescription.id}
+                patientName={slipPrescription.patient_name}
+                patientPhone={slipPatientPhone}
+                doctorName={slipProfile?.full_name || ""}
+              />
+              <DispenseButton
+                prescriptionId={slipPrescription.id}
+                medicines={slipPrescription.medicines}
+                onDispensed={() => {}}
+              />
+            </>
           ) : undefined
         }
       />

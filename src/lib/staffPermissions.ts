@@ -14,7 +14,8 @@ export type PermissionKey =
   | "profile.view" | "profile.edit"
   | "staff.view" | "staff.create" | "staff.edit" | "staff.disable"
   | "inquiries.view" | "inquiries.manage"
-  | "practitioners.view" | "practitioners.manage";
+  | "practitioners.view" | "practitioners.manage"
+  | "pharmacy.view" | "pharmacy.manage" | "pharmacy.purchase" | "pharmacy.dispense";
 
 export type Permissions = Partial<Record<PermissionKey, boolean>>;
 
@@ -83,17 +84,25 @@ export const PERMISSION_MODULES: PermissionModule[] = [
     { key: "practitioners.view", label: "View doctors" },
     { key: "practitioners.manage", label: "Add & manage doctors" },
   ]},
+  { key: "pharmacy", label: "Pharmacy", permissions: [
+    { key: "pharmacy.view", label: "View Pharmacy" },
+    { key: "pharmacy.manage", label: "Manage Catalog, Suppliers & Stock" },
+    { key: "pharmacy.purchase", label: "Create Purchase Orders & Receive Stock" },
+    { key: "pharmacy.dispense", label: "Dispense & Sell Medicines" },
+  ]},
 ];
 
 // Starting points when adding a login: a doctor who sees patients, or front-desk reception.
 // Reception never gets clinical access (prescriptions, medical records).
-export const PERMISSION_PRESETS: Record<"doctor" | "reception", PermissionKey[]> = {
+export const PERMISSION_PRESETS: Record<"doctor" | "reception" | "pharmacist", PermissionKey[]> = {
   doctor: ["dashboard.view", "appointments.view", "appointments.edit",
            "patients.view", "patients.add", "patients.edit", "patients.medical_records",
            "prescriptions.view", "prescriptions.create", "prescriptions.edit", "profile.view"],
   reception: ["dashboard.view", "appointments.view", "appointments.create", "appointments.edit", "appointments.cancel",
               "appointments.all_doctors", "patients.view", "patients.add", "patients.edit",
-              "billing.view", "billing.manage", "inquiries.view", "inquiries.manage", "practitioners.view"],
+              "billing.view", "billing.manage", "inquiries.view", "inquiries.manage", "practitioners.view",
+              "pharmacy.view", "pharmacy.dispense"],
+  pharmacist: ["pharmacy.view", "pharmacy.manage", "pharmacy.purchase", "pharmacy.dispense"],
 };
 
 // Route (pathname prefix) → permission required to enter it. Checked at both
@@ -116,6 +125,14 @@ export const ROUTE_PERMISSIONS: { prefix: string; permission: PermissionKey }[] 
   { prefix: "/admin/settings", permission: "profile.view" },
   { prefix: "/admin/staff", permission: "staff.view" },
   { prefix: "/admin/doctors", permission: "practitioners.view" },
+  // Sub-paths before the bare prefix, same ordering rule as My Website above.
+  { prefix: "/admin/pharmacy/catalog", permission: "pharmacy.view" },
+  { prefix: "/admin/pharmacy/suppliers", permission: "pharmacy.view" },
+  { prefix: "/admin/pharmacy/purchase-orders", permission: "pharmacy.view" },
+  { prefix: "/admin/pharmacy/inventory", permission: "pharmacy.view" },
+  { prefix: "/admin/pharmacy/sales", permission: "pharmacy.view" },
+  { prefix: "/admin/pharmacy/compliance", permission: "pharmacy.view" },
+  { prefix: "/admin/pharmacy", permission: "pharmacy.view" },
 ];
 
 export const permissionForPath = (pathname: string): PermissionKey | null => {
