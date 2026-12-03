@@ -4,6 +4,7 @@ const state = vi.hoisted(() => ({
   isAdmin: false as boolean | null,
   member: null as { status: string } | null,
   staff: null as { status: string; role?: string } | null,
+  mr: null as { status: string } | null,
   profile: null as { onboarding_completed: boolean } | null,
   rpcCalls: [] as string[],
   fromCalls: [] as string[],
@@ -19,7 +20,10 @@ vi.mock("@/integrations/supabase/client", () => ({
       state.fromCalls.push(table);
       const result = () => {
         const data =
-          table === "superadmin_team_members" ? state.member : table === "staff_members" ? state.staff : state.profile;
+          table === "superadmin_team_members" ? state.member
+          : table === "staff_members" ? state.staff
+          : table === "mr_profiles" ? state.mr
+          : state.profile;
         return Promise.resolve({ data, error: null });
       };
       const chain: any = { select: () => chain, eq: () => chain, maybeSingle: result, single: result };
@@ -34,6 +38,7 @@ beforeEach(() => {
   state.isAdmin = false;
   state.member = null;
   state.staff = null;
+  state.mr = null;
   state.profile = null;
   state.rpcCalls = [];
   state.fromCalls = [];
@@ -126,6 +131,21 @@ describe("resolvePostLoginDestination", () => {
   it("existing-session redirect (onboarding:false) never consults profiles", async () => {
     state.profile = { onboarding_completed: false };
     expect(await resolvePostLoginDestination("u", { onboarding: false })).toEqual({ to: "/admin/dashboard" });
+    expect(state.fromCalls).not.toContain("profiles");
+  });
+
+  it.each(["pending", "approved", "suspended", "rejected"])(
+    "an MR with status '%s' always goes to /mr, whatever the status",
+    async (status) => {
+      state.mr = { status };
+      expect(await resolvePostLoginDestination("u", { onboarding: true })).toEqual({ to: "/mr" });
+    },
+  );
+
+  it("MR takes priority over the doctor fallback and never consults profiles", async () => {
+    state.mr = { status: "pending" };
+    state.profile = { onboarding_completed: true };
+    expect(await resolvePostLoginDestination("u", { onboarding: true })).toEqual({ to: "/mr" });
     expect(state.fromCalls).not.toContain("profiles");
   });
 

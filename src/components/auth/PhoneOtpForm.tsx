@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
-import { Loader2 } from "lucide-react";
+import { Loader2, Stethoscope, BriefcaseMedical, Circle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,22 +10,54 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { FormattedPhoneInput } from "@/components/ui/formatted-phone-input";
 import { CountryCodeSelect } from "@/components/ui/country-code-select";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { otpService } from "@/lib/auth/otp/otpService";
+import { supabase } from "@/integrations/supabase/client";
+import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
+import { cn } from "@/lib/utils";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const PRIMARY = "#3C83FC";
+
+const ACCOUNT_TYPES: { value: "doctor" | "mr"; title: string; subtitle: string; icon: typeof Stethoscope }[] = [
+  { value: "doctor", title: "Doctor", subtitle: "Doctors & clinics", icon: Stethoscope },
+  { value: "mr", title: "MR", subtitle: "Medical representatives", icon: BriefcaseMedical },
+];
 
 interface Props {
   mode: "login" | "signup";
   onAuthenticated: (session: Session) => void;
   onRequestSignup?: () => void;
+  onAccountTypeChange?: (type: "doctor" | "mr") => void;
 }
 
 const DEFAULT_COOLDOWN_SECONDS = 30;
 
-export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }: Props) {
+// Signing up as one account type re-authenticates an existing user when the
+// phone already belongs to the other type (Supabase Auth keys users by phone
+// globally, so no duplicate row is ever created) — this just tells the user
+// clearly instead of silently dropping them into their other account.
+async function checkAccountTypeMismatch(userId: string, chosen: "doctor" | "mr"): Promise<string | null> {
+  if (chosen === "mr") {
+    const { data } = await supabase.from("profiles").select("id").eq("id", userId).maybeSingle();
+    if (data) return "This phone number already has a Doctor account on Doctylia. Use a different number to register as an MR.";
+  } else {
+    const { data } = await (supabase.from("mr_profiles" as any) as any).select("id").eq("id", userId).maybeSingle();
+    if (data) return "This phone number already has an MR account on Doctylia. Use a different number to register as a doctor.";
+  }
+  return null;
+}
+
+export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, onAccountTypeChange }: Props) {
   const [step, setStep] = useState<"enter-phone" | "enter-otp">("enter-phone");
   const [phone, setPhone] = useState("");
   const [fullName, setFullName] = useState("");
+  const [accountType, setAccountType] = useState<"doctor" | "mr">("doctor");
+  const [mrState, setMrState] = useState("");
+  const [city, setCity] = useState("");
+  const [company, setCompany] = useState("");
+  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [showSignupLink, setShowSignupLink] = useState(false);
@@ -34,10 +66,22 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [agreedToPolicies, setAgreedToPolicies] = useState(false);
   const inFlight = useRef(false);
+  const accountTypeRefs = useRef<Record<"doctor" | "mr", HTMLDivElement | null>>({ doctor: null, mr: null });
+
+  const selectAccountType = (value: "doctor" | "mr") => {
+    setAccountType(value);
+    onAccountTypeChange?.(value);
+  };
 
   useEffect(() => {
     setAgreedToPolicies(false);
     setPhoneError(null);
+    selectAccountType("doctor");
+    setMrState("");
+    setCity("");
+    setCompany("");
+    setEmail("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
   const sendOtp = async () => {
@@ -50,6 +94,25 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
       return;
     }
 
+    if (mode === "signup" && accountType === "mr") {
+      if (!mrState) {
+        setPhoneError("Please select your state.");
+        return;
+      }
+      if (!city) {
+        setPhoneError("Please select your city.");
+        return;
+      }
+      if (!email.trim()) {
+        setPhoneError("Please enter your email address.");
+        return;
+      }
+      if (!EMAIL_RE.test(email.trim())) {
+        setPhoneError("Please enter a valid email address.");
+        return;
+      }
+    }
+
     inFlight.current = true;
     setLoading(true);
     try {
@@ -57,6 +120,11 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
         phone,
         mode,
         fullName: mode === "signup" ? fullName : undefined,
+        accountType: mode === "signup" ? accountType : undefined,
+        state: mode === "signup" && accountType === "mr" ? mrState : undefined,
+        city: mode === "signup" && accountType === "mr" ? city : undefined,
+        company: mode === "signup" && accountType === "mr" ? company : undefined,
+        email: mode === "signup" && accountType === "mr" ? email.trim().toLowerCase() : undefined,
       });
 
       if (!res.success) {
@@ -107,6 +175,16 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
           setShowSignupLink(true);
         }
         return;
+      }
+
+      if (mode === "signup") {
+        const mismatch = await checkAccountTypeMismatch(res.session.user.id, accountType);
+        if (mismatch) {
+          await supabase.auth.signOut();
+          setOtpError(mismatch);
+          setOtp("");
+          return;
+        }
       }
 
       onAuthenticated(res.session);
@@ -223,17 +301,118 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup }:
       )}
       {mode === "signup" && (
         <div>
+          <Label id="account-type-label">Account type</Label>
+          <div role="radiogroup" aria-labelledby="account-type-label" className="grid grid-cols-2 gap-2 mt-1.5">
+            {ACCOUNT_TYPES.map((opt) => {
+              const selected = accountType === opt.value;
+              const Icon = opt.icon;
+              return (
+                <div
+                  key={opt.value}
+                  ref={(el) => { accountTypeRefs.current[opt.value] = el; }}
+                  role="radio"
+                  aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => selectAccountType(opt.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      selectAccountType(opt.value);
+                    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                      e.preventDefault();
+                      const other = opt.value === "doctor" ? "mr" : "doctor";
+                      selectAccountType(other);
+                      accountTypeRefs.current[other]?.focus();
+                    }
+                  }}
+                  className={cn(
+                    "relative rounded-xl p-2.5 min-h-16 border cursor-pointer transition-colors duration-150",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1565C0] focus-visible:ring-offset-1",
+                    selected
+                      ? "bg-[#F0F7FF] border-[1.5px] border-[#1565C0]"
+                      : "bg-white border-[#E2E8F0] hover:border-[#1565C0]/50",
+                  )}
+                >
+                  <Icon className={cn("h-[18px] w-[18px]", selected ? "text-[#1565C0]" : "text-[#6B7280]")} />
+                  {selected ? (
+                    <CheckCircle2 className="absolute top-2.5 right-2.5 h-4 w-4 text-[#1565C0]" />
+                  ) : (
+                    <Circle className="absolute top-2.5 right-2.5 h-4 w-4 text-[#E2E8F0]" />
+                  )}
+                  <div className={cn("text-sm font-semibold mt-1.5", selected ? "text-[#0D1B6E]" : "text-[#0F172A]")}>
+                    {opt.title}
+                  </div>
+                  <div className="text-xs text-[#6B7280] mt-0.5">{opt.subtitle}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {mode === "signup" && (
+        <div>
           <Label htmlFor="phoneFullName">Full Name</Label>
           <Input
             id="phoneFullName"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            placeholder="Dr. Rahul Sharma"
+            placeholder={accountType === "mr" ? "Full name" : "Dr. Rahul Sharma"}
             onKeyDown={submitOnEnter(sendOtp)}
             required
             className="h-11"
           />
         </div>
+      )}
+      {mode === "signup" && accountType === "mr" && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="mrState">State</Label>
+              <Select value={mrState} onValueChange={(v) => { setMrState(v); setCity(""); }}>
+                <SelectTrigger id="mrState" className="h-11">
+                  <SelectValue placeholder="Select state" />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {INDIA_STATES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="mrCity">City</Label>
+              <Select value={city} onValueChange={setCity} disabled={!mrState}>
+                <SelectTrigger id="mrCity" className="h-11">
+                  <SelectValue placeholder={mrState ? "Select city" : "Select a state first"} />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {getCitiesForState(mrState).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div>
+            <Label htmlFor="mrCompany">Company (optional)</Label>
+            <Input
+              id="mrCompany"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              placeholder="Optional"
+              onKeyDown={submitOnEnter(sendOtp)}
+              className="h-11"
+            />
+          </div>
+          <div>
+            <Label htmlFor="mrEmail">Email</Label>
+            <Input
+              id="mrEmail"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              onKeyDown={submitOnEnter(sendOtp)}
+              className="h-11"
+            />
+          </div>
+        </>
       )}
       <div>
         <Label htmlFor="phoneNumber">Phone Number</Label>

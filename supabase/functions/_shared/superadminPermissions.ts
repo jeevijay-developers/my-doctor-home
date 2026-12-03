@@ -30,6 +30,8 @@ export const SA_PERMISSION_KEYS = [
   "notifications.view",
   "notifications.manage",
   "phi.view",
+  "mr.view",
+  "mr.manage",
 ] as const;
 
 const KEY_SET = new Set<string>(SA_PERMISSION_KEYS);

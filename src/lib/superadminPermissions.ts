@@ -19,7 +19,8 @@ export type SAPermissionKey =
   | "flags.view" | "flags.manage"
   | "audit.view"
   | "notifications.view" | "notifications.manage"
-  | "phi.view";
+  | "phi.view"
+  | "mr.view" | "mr.manage";
 
 export type SAPermissions = Partial<Record<SAPermissionKey, boolean>>;
 
@@ -81,6 +82,10 @@ export const SA_PERMISSION_MODULES: SAPermissionModule[] = [
   { key: "phi", label: "Patient Data (sensitive)", permissions: [
     { key: "phi.view", label: "View patients & appointments across doctors" },
   ]},
+  { key: "mr", label: "MR Program", permissions: [
+    { key: "mr.view", label: "View MR Program" },
+    { key: "mr.manage", label: "Approve / Reject MRs" },
+  ]},
 ];
 
 export const ALL_SA_PERMISSION_KEYS: SAPermissionKey[] = SA_PERMISSION_MODULES.flatMap((m) => m.permissions.map((p) => p.key));
@@ -107,5 +112,6 @@ export const SA_ROUTE_PERMISSIONS: { prefix: string; permission: SAPermissionKey
   { prefix: "/superadmin/flags", permission: "flags.view" },
   { prefix: "/superadmin/audit-log", permission: "audit.view" },
   { prefix: "/superadmin/notifications", permission: "notifications.view" },
+  { prefix: "/superadmin/mr-program", permission: "mr.view" },
   { prefix: "/superadmin/team", permission: null },
 ];

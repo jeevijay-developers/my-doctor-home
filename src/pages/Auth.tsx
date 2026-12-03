@@ -18,6 +18,7 @@ const Auth = () => {
     searchParams.get("mode") === "login" ? "login" : "signup"
   );
   const [checkingSession, setCheckingSession] = useState(true);
+  const [accountType, setAccountType] = useState<"doctor" | "mr">("doctor");
   const navigate = useNavigate();
 
   const rawNext = searchParams.get("next");
@@ -244,11 +245,17 @@ const Auth = () => {
                   DOCTYLIA FOR DOCTORS, CLINIC STAFF &amp; TEAM
                 </span>
                 <h1 className="font-heading font-bold text-2xl text-primary">
-                  {mode === "signup" ? "Start Your Free Trial" : "Welcome Back"}
+                  {mode === "signup"
+                    ? accountType === "mr"
+                      ? "Join as a Doctylia Partner"
+                      : "Start Your Free Trial"
+                    : "Welcome Back"}
                 </h1>
                 <p className="text-sm text-muted-foreground mt-1">
                   {mode === "signup"
-                    ? "7 days free"
+                    ? accountType === "mr"
+                      ? "Refer doctors and earn"
+                      : "7 days free"
                     : "Doctors and clinic staff: log in with your phone number."}
                 </p>
               </div>
@@ -257,6 +264,7 @@ const Auth = () => {
                 mode={mode}
                 onAuthenticated={handleAuthenticated}
                 onRequestSignup={() => setMode("signup")}
+                onAccountTypeChange={setAccountType}
               />
 
               <div className="text-center mt-5 text-sm text-muted-foreground">
