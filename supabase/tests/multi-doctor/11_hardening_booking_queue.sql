@@ -46,7 +46,7 @@ BEGIN
   END IF;
   INSERT INTO public.doctor_feature_overrides (doctor_id, feature_key, enabled, reason, granted_by)
   VALUES (d, 'multi_doctor', true, 'test: hardening booking/queue', d);
-  INSERT INTO public.clinic_doctor_seats (doctor_id, extra_seats, reason) VALUES (d, 3, 'test');
+  INSERT INTO public.clinic_doctor_seats (doctor_id, max_doctors_override, reason) VALUES (d, 4, 'test');
   pa := public.primary_practitioner_id(d);
   p3 := public.primary_practitioner_id(d3);
   INSERT INTO public.practitioners (doctor_id, display_name, slug) VALUES (d, 'Dr B', 'dr-b') RETURNING id INTO pb;
@@ -466,7 +466,7 @@ BEGIN
 
   ---------------------------------------------------------------- 5b. transfer target outside the seats (last: it lowers the seats)
   PERFORM set_config('request.jwt.claims', '', true);
-  UPDATE public.clinic_doctor_seats SET extra_seats = 1 WHERE doctor_id = d;   -- 2 seats: A and B
+  UPDATE public.clinic_doctor_seats SET max_doctors_override = 2 WHERE doctor_id = d;   -- 2 seats: A and B
   PERFORM pg_temp.as_user(d);
   INSERT INTO public.appointments (doctor_id, patient_name, patient_phone, service_name, appointment_type,
                                    date, amount, token_number, payment_status, practitioner_id)

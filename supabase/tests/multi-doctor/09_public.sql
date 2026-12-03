@@ -21,7 +21,7 @@ BEGIN
   UPDATE public.profiles SET onboarding_completed = false WHERE id = d2;
   INSERT INTO public.doctor_feature_overrides (doctor_id, feature_key, enabled, reason, granted_by)
   VALUES (d, 'multi_doctor', true, 'test: public list', d);
-  INSERT INTO public.clinic_doctor_seats (doctor_id, extra_seats, reason) VALUES (d, 1, 'test');
+  INSERT INTO public.clinic_doctor_seats (doctor_id, max_doctors_override, reason) VALUES (d, 2, 'test');
   pa := public.primary_practitioner_id(d);
   INSERT INTO public.practitioners (doctor_id, display_name, slug, consultation_fee)
   VALUES (d, 'Dr B', 'dr-b', 900) RETURNING id INTO pb;
@@ -52,12 +52,12 @@ BEGIN
   UPDATE public.practitioners SET online_booking = true WHERE id = pb;
 
   -- 3. After a downgrade (no extra seats) Dr B falls outside the seats: listed, not bookable.
-  UPDATE public.clinic_doctor_seats SET extra_seats = 0 WHERE doctor_id = d;
+  UPDATE public.clinic_doctor_seats SET max_doctors_override = 1 WHERE doctor_id = d;
   SELECT bookable INTO b FROM public.get_public_practitioners(d) WHERE id = pb;
   IF b IS DISTINCT FROM false THEN RAISE EXCEPTION 'doctor outside seats bookable = %', b; END IF;
   SELECT bookable INTO b FROM public.get_public_practitioners(d) WHERE id = pa;
   IF b IS DISTINCT FROM true THEN RAISE EXCEPTION 'primary must stay bookable after a downgrade'; END IF;
-  UPDATE public.clinic_doctor_seats SET extra_seats = 1 WHERE doctor_id = d;
+  UPDATE public.clinic_doctor_seats SET max_doctors_override = 2 WHERE doctor_id = d;
 
   -- 4. A clinic that has not finished onboarding shows nobody.
   SELECT count(*) INTO n FROM public.get_public_practitioners(d2);

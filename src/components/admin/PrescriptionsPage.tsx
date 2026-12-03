@@ -259,66 +259,133 @@ const MedicineRowEditor = ({
     onChange({ ...item, saved: true });
   };
 
+  const pattern = `${item.morning ? 1 : 0}-${item.afternoon ? 1 : 0}-${item.evening ? 1 : 0}`;
+  const setDose = (m: boolean, a: boolean, e: boolean) => onChange({ ...item, morning: m, afternoon: a, evening: e });
+  const chip = (on: boolean) =>
+    `h-8 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+      on ? "border-royal bg-royal text-white" : "border-border bg-background text-foreground hover:bg-muted"}`;
+  const times: { key: "morning" | "afternoon" | "evening"; label: string; short: string }[] = [
+    { key: "morning", label: "Morning", short: "Morning" },
+    { key: "afternoon", label: "Afternoon", short: "Afternoon" },
+    { key: "evening", label: "Evening/Night", short: "Night" },
+  ];
+  const presets: { label: string; dose: [boolean, boolean, boolean] }[] = [
+    { label: "OD", dose: [true, false, false] },
+    { label: "BD", dose: [true, false, true] },
+    { label: "TDS", dose: [true, true, true] },
+    { label: "HS", dose: [false, false, true] },
+  ];
+  const sameDose = (d: [boolean, boolean, boolean]) => d[0] === item.morning && d[1] === item.afternoon && d[2] === item.evening;
+
   return (
-    <Card className="border-border/60 shadow-none">
-      <CardContent className="p-3 space-y-3">
+    <Card className="border-royal/30 shadow-sm">
+      <CardContent className="p-4 space-y-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground">Medicine {index + 1}</span>
+          <span className="text-sm font-semibold text-foreground">Medicine {index + 1}</span>
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+            className="h-8 w-8 p-0 text-destructive hover:text-destructive"
             onClick={onRemove}
             aria-label={`Remove medicine ${index + 1}`}
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+          <div className="space-y-1 sm:col-span-3">
             <Label className="text-xs">Medicine Name *</Label>
             <MedicineNameCombobox
-              className="h-9" value={item.name} onChange={(name) => onChange({ ...item, name })} placeholder="e.g. Paracetamol"
+              className="h-10" value={item.name} onChange={(name) => onChange({ ...item, name })} placeholder="e.g. Paracetamol"
               doctorId={rx?.doctorId} enabled={!!rx}
             />
             {stockLine}
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1 sm:col-span-2">
             <Label className="text-xs">Strength/Dose *</Label>
-            <Input className="h-9" value={item.strength} onChange={(e) => onChange({ ...item, strength: e.target.value })} placeholder="e.g. 500 mg" />
+            <Input className="h-10" value={item.strength} onChange={(e) => onChange({ ...item, strength: e.target.value })} placeholder="e.g. 500 mg" />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="flex items-center gap-1.5 text-xs cursor-pointer">
-            <Checkbox checked={item.morning} onCheckedChange={(c) => onChange({ ...item, morning: !!c })} /> Morning
-          </label>
-          <label className="flex items-center gap-1.5 text-xs cursor-pointer">
-            <Checkbox checked={item.afternoon} onCheckedChange={(c) => onChange({ ...item, afternoon: !!c })} /> Afternoon
-          </label>
-          <label className="flex items-center gap-1.5 text-xs cursor-pointer">
-            <Checkbox checked={item.evening} onCheckedChange={(c) => onChange({ ...item, evening: !!c })} /> Evening/Night
-          </label>
+
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label className="text-xs">When to take</Label>
+            <span className="text-xs text-muted-foreground" aria-live="polite">
+              Morning-Afternoon-Night: <span className="font-semibold text-foreground tabular-nums">{pattern}</span>
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {times.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-label={t.label}
+                aria-pressed={item[t.key]}
+                className={chip(item[t.key])}
+                onClick={() => onChange({ ...item, [t.key]: !item[t.key] })}
+              >
+                {t.short}
+              </button>
+            ))}
+            <span className="mx-1 hidden h-8 w-px bg-border sm:block" aria-hidden />
+            {presets.map((pr) => (
+              <button
+                key={pr.label}
+                type="button"
+                aria-label={`Dose ${pr.label}`}
+                aria-pressed={sameDose(pr.dose)}
+                className={chip(sameDose(pr.dose))}
+                onClick={() => setDose(...pr.dose)}
+              >
+                {pr.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-2">
             <Label className="text-xs">Duration (days) *</Label>
-            <DigitsInput className="h-9" maxLength={3} value={item.durationDays} onChange={(e) => onChange({ ...item, durationDays: e.target.value })} placeholder="e.g. 5" />
+            <DigitsInput className="h-10" maxLength={3} value={item.durationDays} onChange={(e) => onChange({ ...item, durationDays: e.target.value })} placeholder="e.g. 5" />
+            <div className="flex flex-wrap gap-1.5">
+              {["3", "5", "7", "10", "14", "30"].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-label={`${d} days`}
+                  aria-pressed={item.durationDays === d}
+                  className={`${chip(item.durationDays === d)} h-7 px-2.5`}
+                  onClick={() => onChange({ ...item, durationDays: d })}
+                >
+                  {d}d
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-2">
             <Label className="text-xs">Food Instruction *</Label>
-            <Select value={item.food} onValueChange={(v: "before" | "after") => onChange({ ...item, food: v })}>
-              <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="before">Before Food</SelectItem>
-                <SelectItem value="after">After Food</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Food Instruction">
+              {(["before", "after"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={item.food === f}
+                  className={`${chip(item.food === f)} h-10 rounded-md`}
+                  onClick={() => onChange({ ...item, food: f })}
+                >
+                  {f === "before" ? "Before Food" : "After Food"}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-        <Button type="button" size="sm" className="h-9 bg-royal hover:bg-royal/90" onClick={handleSaveMedicine}>
-          Save Medicine
-        </Button>
+
+        <div className="flex items-center justify-end gap-2 border-t pt-3">
+          <Button type="button" size="sm" className="h-9 bg-royal hover:bg-royal/90" onClick={handleSaveMedicine}>
+            Save Medicine
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
@@ -336,6 +403,11 @@ const MedicinesEditor = ({
   const { visible: pharmacyVisible } = usePharmacyAccess();
   const doctorId = pharmacyVisible ? profile?.id : undefined;
   const stock = useRxStock(doctorId, items.map((m) => m.name), !!doctorId);
+  // Always start with one open, blank medicine so the doctor can type straight away.
+  // A blank row is dropped on save (toMedicineItems), so it never reaches the slip.
+  useEffect(() => {
+    if (items.length === 0) onChange([emptyMedicineFormItem()]);
+  }, [items.length, onChange]);
   return (
   <div className="space-y-1.5">
     <Label className="flex items-center gap-1.5"><Pill className="h-3.5 w-3.5" /> Medicines</Label>

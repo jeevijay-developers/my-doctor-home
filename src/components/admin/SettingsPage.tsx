@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { usePlanAccess } from "@/hooks/usePlanAccess";
 import { usePlanPrices, planPricesToRecord } from "@/hooks/usePlanPrices";
+import { annualSavings } from "@/lib/planPrices";
 import UpgradeCheckoutDialog from "./UpgradeCheckoutDialog";
 import { getSubscriptionCardStates, getTierFeatures, TIER_LABELS, TIER_PRICES, getDoctorTierPrice, TIER_TAGLINES, DEFAULT_APPOINTMENT_CAP, hasNoActivePlan } from "@/lib/planFeatures";
 import { formatIstDate } from "@/lib/istDate";
@@ -198,7 +199,7 @@ const DoctorEarningsCard = ({ clinicId }: { clinicId: string }) => {
 const SettingsPage = () => {
   const { profile, isStaff, role } = useProfile();
   const { isMulti } = usePractitioners();
-  const { proPrice: liveProPrice, premiumPrice: livePremiumPrice } = usePlanPrices();
+  const { proPrice: liveProPrice, premiumPrice: livePremiumPrice, proAnnualPrice, premiumAnnualPrice } = usePlanPrices();
   const livePrices = planPricesToRecord({ proPrice: liveProPrice, premiumPrice: livePremiumPrice });
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
@@ -211,7 +212,7 @@ const SettingsPage = () => {
     if (!profile?.id) return;
     supabase
       .from("pending_plans" as any)
-      .select("id, target_tier, activation_date, payment_id, created_at, plan_upgrade_payments(amount, status)")
+      .select("id, target_tier, activation_date, payment_id, created_at, billing_period, plan_upgrade_payments(amount, status)")
       .eq("doctor_id", profile.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -320,6 +321,7 @@ const SettingsPage = () => {
                       {customPlanApplication(customPlan, planTier) === "applies" && profile?.plan_status === "active"
                         ? `Custom · based on ${TIER_LABELS[planTier] || planTier}`
                         : TIER_LABELS[planTier] || planTier}
+                      {profile?.plan_status === "active" && (profile as any)?.plan_billing_period === "annual" ? " · Annual" : ""}
                       )
                     </Badge>
                     {profile?.plan_status === "trial" && (
@@ -389,8 +391,9 @@ const SettingsPage = () => {
                   <div className="text-xs text-muted-foreground space-y-1 bg-card/70 rounded-lg p-3 border border-border/50">
                     <p>• Your current <strong>{TIER_LABELS[planTier] || planTier}</strong> plan remains active until {profile?.plan_end ? new Date(profile.plan_end).toLocaleDateString() : "period end"}.</p>
                     <p>• The new <strong>{TIER_LABELS[pendingPlan.target_tier] || pendingPlan.target_tier}</strong> plan will activate automatically on {new Date(pendingPlan.activation_date).toLocaleDateString()}.</p>
+                    {pendingPlan.billing_period === "annual" && <p>• Billed annually: one payment covers a full year.</p>}
                     {pendingPlan.plan_upgrade_payments?.amount && (
-                      <p>• Advance payment of ₹{pendingPlan.plan_upgrade_payments.amount} completed.</p>
+                      <p>• Advance payment of ₹{Number(pendingPlan.plan_upgrade_payments.amount).toLocaleString("en-IN")} completed.</p>
                     )}
                   </div>
                   <div className="flex justify-end pt-1">
@@ -426,6 +429,9 @@ const SettingsPage = () => {
                 const premiumPrice = getDoctorTierPrice("premium", profile, livePrices, customPlan);
                 const hasProCustom = (profile?.custom_plan_price != null || customPlan?.base_tier === "pro") && proPrice !== livePrices.pro;
                 const hasPremiumCustom = (profile?.custom_plan_price != null || customPlan?.base_tier === "premium") && premiumPrice !== livePrices.premium;
+                // A custom price is monthly only; the annual offer is for standard prices.
+                const proAnnualSaving = annualSavings(livePrices.pro, proAnnualPrice);
+                const premiumAnnualSaving = annualSavings(livePrices.premium, premiumAnnualPrice);
 
                 return (
                   <div className="grid sm:grid-cols-2 gap-4">
@@ -444,6 +450,11 @@ const SettingsPage = () => {
                             <Badge variant="outline" className="text-[10px] bg-spark/15 text-spark border-spark/30 font-normal">Custom Price</Badge>
                           )}
                         </p>
+                        {!hasProCustom && (
+                          <p className="text-xs text-royal font-medium -mt-2 mb-3">
+                            or ₹{proAnnualPrice.toLocaleString("en-IN")}/year{proAnnualSaving.amount > 0 ? ` · save ₹${proAnnualSaving.amount.toLocaleString("en-IN")} a year` : ""}
+                          </p>
+                        )}
                         <ul className="space-y-1.5 text-sm text-muted-foreground">
                           {basicFeatures.map(f => (
                             <li key={f.text} className={`flex items-center gap-2 ${f.kind === "removed" ? "line-through opacity-60" : ""}`}>
@@ -476,6 +487,11 @@ const SettingsPage = () => {
                             <Badge variant="outline" className="text-[10px] bg-spark/15 text-spark border-spark/30 font-normal">Custom Price</Badge>
                           )}
                         </p>
+                        {!hasPremiumCustom && (
+                          <p className="text-xs text-royal font-medium -mt-2 mb-3">
+                            or ₹{premiumAnnualPrice.toLocaleString("en-IN")}/year{premiumAnnualSaving.amount > 0 ? ` · save ₹${premiumAnnualSaving.amount.toLocaleString("en-IN")} a year` : ""}
+                          </p>
+                        )}
                         <ul className="space-y-1.5 text-sm text-muted-foreground">
                           {premiumFeatures.map(f => (
                             <li key={f.text} className={`flex items-center gap-2 ${f.kind === "removed" ? "line-through opacity-60" : ""}`}>

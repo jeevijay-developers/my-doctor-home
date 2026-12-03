@@ -1,5 +1,5 @@
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from "date-fns";
-import { DEFAULT_PLAN_PRICES } from "@/lib/planPrices";
+import { DEFAULT_ANNUAL_PLAN_PRICES, DEFAULT_PLAN_PRICES, annualPerMonth } from "@/lib/planPrices";
 import { isCustomPlanActive, type CustomPlan } from "@/lib/customPlan";
 
 // When live DB prices are available, callers should pass them as the second
@@ -61,6 +61,8 @@ export interface SubscriberProfile {
   plan_tier: string | null;
   custom_plan_price: number | null;
   plan_end?: string | null;
+  /** 'annual' = paid once for a year; undefined/'monthly' = billed monthly. */
+  plan_billing_period?: string | null;
 }
 
 type SeatPeriodPayment = { unit_price: number | null; is_mock?: boolean | null };
@@ -100,6 +102,7 @@ export const computeEstimatedMRR = (
   customPlans: Map<string, CustomPlan> = new Map(),
   now: Date = new Date(),
   seatPeriods: SeatPeriodRow[] = [],
+  defaultAnnualPrices: Record<string, number> = DEFAULT_ANNUAL_PLAN_PRICES,
 ): number =>
   seatPeriodsMonthly(seatPeriods, now) +
   profiles
@@ -109,6 +112,11 @@ export const computeEstimatedMRR = (
       const plan = p.id ? customPlans.get(p.id) : undefined;
       if (isCustomPlanActive(plan, now) && plan.base_tier === p.plan_tier) {
         return sum + Number(plan.monthly_price);
+      }
+      // An annual subscriber on the standard price counts at one twelfth of the annual price per month.
+      // A custom price is always monthly (checkout refuses annual with one), so it is handled above.
+      if (p.plan_billing_period === "annual" && p.custom_plan_price == null) {
+        return sum + annualPerMonth(defaultAnnualPrices[p.plan_tier || "free"] ?? 0);
       }
       return sum + (p.custom_plan_price ?? defaultPrices[p.plan_tier || "free"] ?? 0);
     }, 0);

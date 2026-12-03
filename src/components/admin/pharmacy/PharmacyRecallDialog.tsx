@@ -1,132 +1,149 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import { classifyRecallRow, summarizeRecallTrace, type RecallTraceRow } from "@/lib/pharmacy/recall";
+import {
+  fetchRecallContext, procurementIssue, RECALL_REASONS, startBatchRecall,
+  type RecallContext, type RecallReason, type RecallResult,
+} from "@/lib/pharmacy/procurement";
+import { confirmationMatches, RECALL_NOTE_MAX, recallFormIssue, type RecallTraceRow } from "@/lib/pharmacy/recall";
+import { NativeSelect } from "./inventory/InventoryShared";
+import RecallAffectedSales from "./recall/RecallAffectedSales";
+import RecallContextCard from "./recall/RecallContextCard";
+import RecallResultView from "./recall/RecallResultView";
 
-// The generated Supabase types do not know these RPCs yet.
-type RpcResult = { data: unknown; error: { message: string } | null };
-const callRpc = (fn: string, args: Record<string, unknown>) =>
-  (supabase.rpc as unknown as (fn: string, args: Record<string, unknown>) => PromiseLike<RpcResult>)(fn, args);
+type Props = {
+  batchId: string;
+  batchNumber: string;
+  itemName: string;
+  onClose: () => void;
+  /** Called as soon as the recall is recorded, so lists can refresh. */
+  onRecalled?: () => void;
+};
 
-type Props = { batchId: string; batchNumber: string; itemName: string; onClose: () => void };
+type Loaded = { ctx: RecallContext; rows: RecallTraceRow[] };
 
-const KIND_LABEL = {
-  reachable: "Will be notified",
-  anonymous: "Anonymous sale, cannot notify",
-  record_missing: "Patient record no longer available",
-  no_phone: "No phone number on record",
-} as const;
-
-export function PharmacyRecallDialog({ batchId, batchNumber, itemName, onClose }: Props) {
-  const [rows, setRows] = useState<RecallTraceRow[] | null>(null);
+export function PharmacyRecallDialog({ batchId, batchNumber, itemName, onClose, onRecalled }: Props) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const [reason, setReason] = useState<RecallReason | "">("");
   const [note, setNote] = useState("");
+  const [typed, setTyped] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [result, setResult] = useState<RecallResult | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void callRpc("get_batch_recall_trace", { _batch_id: batchId }).then(
-      ({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          toast({ title: "Could not load recall trace", description: error.message, variant: "destructive" });
-          onClose();
-          return;
-        }
-        setRows(((data ?? []) as RecallTraceRow[]).map((r) => ({ ...r, qty: Number(r.qty) })));
-      },
-    );
+    setLoaded(null);
+    setLoadError(null);
+    Promise.all([
+      fetchRecallContext(batchId),
+      supabase.rpc("get_batch_recall_trace", { _batch_id: batchId }).then(({ data, error }) => {
+        if (error) throw new Error(error.message);
+        return ((data ?? []) as unknown as RecallTraceRow[]).map((r) => ({ ...r, qty: Number(r.qty) }));
+      }),
+    ]).then(([ctx, rows]) => { if (!cancelled) setLoaded({ ctx, rows }); })
+      .catch((e) => { if (!cancelled) setLoadError(procurementIssue(e)); });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batchId]);
+  }, [batchId, nonce]);
 
-  const summary = summarizeRecallTrace(rows ?? []);
+  const formIssue = recallFormIssue(reason, note);
+  const canSubmit = !!loaded && !formIssue && confirmationMatches(typed, batchNumber) && !submitting;
+
+  const close = useCallback(() => { if (!submitting) onClose(); }, [submitting, onClose]);
 
   async function confirm() {
+    if (!canSubmit || !reason) return;
     setSubmitting(true);
-    const { data, error } = await callRpc("enqueue_batch_recall_notifications", {
-      _batch_id: batchId, _message_note: note.trim() || null,
-    });
-    setSubmitting(false);
-    if (error) {
-      toast({ title: "Recall failed", description: error.message, variant: "destructive" });
-      return;
+    setSubmitError(null);
+    try {
+      const r = await startBatchRecall(batchId, reason, note);
+      setResult(r);
+      onRecalled?.();
+    } catch (e) {
+      const msg = procurementIssue(e);
+      setSubmitError(msg);
+      toast({ title: "Recall failed", description: msg, variant: "destructive" });
+    } finally {
+      setSubmitting(false);
     }
-    const n = Number(data ?? 0);
-    toast({ title: "Recall started", description: `${n} patient${n === 1 ? "" : "s"} queued for a WhatsApp message. Remaining stock has been set to zero.` });
-    onClose();
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-xl">
+    <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Recall batch {batchNumber} ({itemName})</DialogTitle>
+          <DialogTitle>{result ? "Recall complete" : `Recall batch ${batchNumber} (${itemName})`}</DialogTitle>
           <DialogDescription>
-            Sets the remaining stock to zero and messages each patient who bought this batch. The message names no medicine.
+            {result
+              ? "The recall has been recorded permanently."
+              : "Sets the remaining stock to zero, messages each patient who bought this batch (the message names no medicine) and keeps a permanent record."}
           </DialogDescription>
         </DialogHeader>
 
-        {rows === null ? (
+        {result ? (
+          <RecallResultView
+            onDone={onClose}
+            record={{
+              itemName: loaded?.ctx.item_name ?? itemName, strength: loaded?.ctx.strength ?? null, batchNumber,
+              expiryDate: loaded?.ctx.expiry_date ?? null, reason: reason as RecallReason, note, result,
+            }}
+          />
+        ) : loadError ? (
+          <Alert variant="destructive">
+            <AlertDescription className="flex items-center justify-between gap-2">
+              <span>Could not load this batch: {loadError}</span>
+              <Button size="sm" variant="outline" onClick={() => setNonce((n) => n + 1)}>Try again</Button>
+            </AlertDescription>
+          </Alert>
+        ) : !loaded ? (
           <p className="text-sm text-muted-foreground">Loading...</p>
         ) : (
-          <div className="space-y-3">
-            <p className="text-sm font-medium">
-              {summary.reachablePatients} patient{summary.reachablePatients === 1 ? "" : "s"} will be notified.
-            </p>
-            {summary.anonymousSales > 0 && (
-              <p className="text-sm text-muted-foreground">
-                {summary.anonymousSales} anonymous sale{summary.anonymousSales === 1 ? "" : "s"} cannot be notified.
-              </p>
-            )}
-            {summary.recordMissingSales > 0 && (
-              <p className="text-sm text-muted-foreground">
-                {summary.recordMissingSales} sale{summary.recordMissingSales === 1 ? "" : "s"}: patient record no longer available.
-              </p>
-            )}
-            {summary.noPhoneSales > 0 && (
-              <p className="text-sm text-muted-foreground">
-                {summary.noPhoneSales} sale{summary.noPhoneSales === 1 ? "" : "s"}: no phone number on record.
-              </p>
-            )}
+          <div className="space-y-4">
+            <RecallContextCard ctx={loaded.ctx} />
 
-            {rows.length > 0 && (
-              <div className="max-h-56 overflow-auto rounded-md border">
-                <table className="w-full text-sm">
-                  <thead className="bg-muted/50 text-left">
-                    <tr><th className="p-2">Date</th><th className="p-2">Patient</th><th className="p-2">Qty</th><th className="p-2">Status</th></tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r, i) => (
-                      <tr key={`${r.sale_id}-${i}`} className="border-t">
-                        <td className="p-2">{new Date(r.sale_date).toLocaleDateString("en-IN")}</td>
-                        <td className="p-2">{r.patient_name ?? "-"}</td>
-                        <td className="p-2">{r.qty}</td>
-                        <td className="p-2">{KIND_LABEL[classifyRecallRow(r)]}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <div className="space-y-2">
+              <Label htmlFor="recall-reason">Reason for the recall (required)</Label>
+              <NativeSelect id="recall-reason" className="w-full" value={reason} onChange={(e) => setReason(e.target.value as RecallReason | "")}>
+                <option value="">Choose a reason</option>
+                {RECALL_REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
+              </NativeSelect>
+              <Label htmlFor="recall-note">Note{reason === "other" ? " (required)" : " (optional)"}</Label>
+              <Textarea
+                id="recall-note"
+                placeholder="Internal note for your own records"
+                maxLength={RECALL_NOTE_MAX}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Kept in your records, not sent to patients. {note.length}/{RECALL_NOTE_MAX}</p>
+            </div>
 
-            <Textarea
-              placeholder="Internal note for your own records (not sent to patients)"
-              maxLength={500}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
+            <RecallAffectedSales rows={loaded.rows} batchNumber={batchNumber} />
+
+            <div className="space-y-2 rounded-md border border-destructive/40 p-3">
+              <Label htmlFor="recall-confirm">Type the batch number <span className="font-mono font-semibold">{batchNumber}</span> to confirm</Label>
+              <Input id="recall-confirm" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+            </div>
+            {submitError && <Alert variant="destructive"><AlertDescription>{submitError}</AlertDescription></Alert>}
           </div>
         )}
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button variant="destructive" disabled={rows === null || submitting} onClick={confirm}>
-            Zero stock and notify patients
-          </Button>
-        </DialogFooter>
+        {!result && (
+          <DialogFooter>
+            <Button variant="outline" onClick={close} disabled={submitting}>Cancel</Button>
+            <Button variant="destructive" disabled={!canSubmit} onClick={() => void confirm()}>
+              {submitting ? "Recalling..." : "Recall batch"}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

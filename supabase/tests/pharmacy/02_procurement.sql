@@ -145,9 +145,9 @@ BEGIN
     IF SQLERRM <> 'NOT_AUTHORIZED' THEN RAISE EXCEPTION 'expected NOT_AUTHORIZED, got %', SQLERRM; END IF;
   END;
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'item_id', item, 'batch_number', 'B-HACK', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'stranger must not receive stock';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'NOT_AUTHORIZED' THEN RAISE EXCEPTION 'expected NOT_AUTHORIZED, got %', SQLERRM; END IF;
@@ -237,9 +237,9 @@ BEGIN
     IF SQLERRM <> 'PO_NOT_FOUND' THEN RAISE EXCEPTION 'expected PO_NOT_FOUND, got %', SQLERRM; END IF;
   END;
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'item_id', other_item, 'batch_number', 'B-HACK', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'cross-tenant receipt should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'SUPPLIER_NOT_FOUND' THEN RAISE EXCEPTION 'expected SUPPLIER_NOT_FOUND, got %', SQLERRM; END IF;
@@ -284,9 +284,9 @@ BEGIN
 
   -- ---- 6. receive_grn edge cases ----
   -- direct receipt (no PO)
-  grn := public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+  grn := public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
     'item_id', item, 'batch_number', 'B-DIRECT', 'expiry_date', (today + 365)::text,
-    'received_qty', 10, 'unit_cost', 2, 'mrp', 5)));
+    'received_qty', 10, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
   IF grn IS NULL THEN RAISE EXCEPTION 'direct receipt should succeed'; END IF;
   IF (SELECT grn_number FROM public.pharmacy_grn WHERE id = grn) <> 'GRN-000001' THEN
     RAISE EXCEPTION 'expected GRN-000001';
@@ -294,9 +294,9 @@ BEGIN
 
   -- expiry == received date is refused
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'item_id', item, 'batch_number', 'B-TODAY', 'expiry_date', today::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'expiry == received_date should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'EXPIRY_NOT_AFTER_RECEIPT' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
@@ -304,30 +304,30 @@ BEGIN
 
   -- same batch, different expiry is refused; same expiry adds stock
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'item_id', item, 'batch_number', 'B-DIRECT', 'expiry_date', (today + 400)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'batch expiry mismatch should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'BATCH_EXPIRY_MISMATCH' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
   END;
-  PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+  PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
     'item_id', item, 'batch_number', 'B-DIRECT', 'expiry_date', (today + 365)::text,
-    'received_qty', 5, 'unit_cost', 2, 'mrp', 5)));
+    'received_qty', 5, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
 
   -- zero / negative qty, bad mrp
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'item_id', item, 'batch_number', 'B-Z', 'expiry_date', (today + 365)::text,
-      'received_qty', 0, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 0, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'zero qty should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'INVALID_QTY' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
   END;
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'item_id', item, 'batch_number', 'B-M', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 0)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 0)), NULL, NULL);
     RAISE EXCEPTION 'zero mrp should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'INVALID_MRP' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
@@ -335,18 +335,18 @@ BEGIN
 
   -- cross-clinic item on our own supplier
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'item_id', other_item, 'batch_number', 'B-X', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'cross-clinic item should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'ITEM_NOT_FOUND_FOR_CLINIC' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
   END;
 
   -- partial receipt against the real PO -> partially_received
-  PERFORM public.receive_grn(po, sup, jsonb_build_array(jsonb_build_object(
+  PERFORM public.receive_grn_with_invoice(po, sup, jsonb_build_array(jsonb_build_object(
     'po_line_id', line1, 'item_id', item, 'batch_number', 'B-PARTIAL', 'expiry_date', (today + 365)::text,
-    'received_qty', 40, 'unit_cost', 2, 'mrp', 5)));
+    'received_qty', 40, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
   IF (SELECT status FROM public.pharmacy_purchase_orders WHERE id = po) <> 'partially_received' THEN
     RAISE EXCEPTION 'expected partially_received';
   END IF;
@@ -355,27 +355,27 @@ BEGIN
   po2 := public.create_purchase_order(sup, jsonb_build_array(jsonb_build_object('item_id', item, 'ordered_qty', 5, 'unit_cost', 2)));
   SELECT id INTO other_po_line FROM public.pharmacy_po_lines WHERE po_id = po2;
   BEGIN
-    PERFORM public.receive_grn(po, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(po, sup, jsonb_build_array(jsonb_build_object(
       'po_line_id', other_po_line, 'item_id', item, 'batch_number', 'B-XPO', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'cross-PO line should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'PO_LINE_PO_MISMATCH' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
   END;
   -- a po_line_id with no PO at all is refused too
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'po_line_id', line1, 'item_id', item, 'batch_number', 'B-NOPO', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'po_line without po should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'PO_LINE_PO_MISMATCH' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
   END;
   -- po_line for a different item is refused
   BEGIN
-    PERFORM public.receive_grn(po, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(po, sup, jsonb_build_array(jsonb_build_object(
       'po_line_id', line1, 'item_id', item2, 'batch_number', 'B-ITEM', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'po_line item mismatch should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'PO_LINE_ITEM_MISMATCH' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
@@ -383,18 +383,18 @@ BEGIN
   -- a PO from another supplier is refused
   sup2 := public.upsert_pharmacy_supplier(NULL, 'Second Supplier', NULL, NULL, NULL, NULL, NULL, NULL);
   BEGIN
-    PERFORM public.receive_grn(po, sup2, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(po, sup2, jsonb_build_array(jsonb_build_object(
       'po_line_id', line1, 'item_id', item, 'batch_number', 'B-SUP', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'supplier/PO mismatch should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'PO_SUPPLIER_MISMATCH' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
   END;
 
   -- over-receipt is recorded and completes the PO
-  PERFORM public.receive_grn(po, sup, jsonb_build_array(jsonb_build_object(
+  PERFORM public.receive_grn_with_invoice(po, sup, jsonb_build_array(jsonb_build_object(
     'po_line_id', line1, 'item_id', item, 'batch_number', 'B-OVER', 'expiry_date', (today + 365)::text,
-    'received_qty', 70, 'unit_cost', 2, 'mrp', 5)));
+    'received_qty', 70, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
   IF (SELECT received_qty FROM public.pharmacy_po_lines WHERE id = line1) <= 100 THEN
     RAISE EXCEPTION 'over-receipt should be recorded past ordered_qty';
   END IF;
@@ -402,9 +402,9 @@ BEGIN
     RAISE EXCEPTION 'expected received once every line is covered';
   END IF;
   BEGIN
-    PERFORM public.receive_grn(po, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(po, sup, jsonb_build_array(jsonb_build_object(
       'po_line_id', line1, 'item_id', item, 'batch_number', 'B-LATE', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'fully received PO should refuse more';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'PO_ALREADY_FULLY_RECEIVED' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
@@ -414,9 +414,9 @@ BEGIN
   po2 := public.create_purchase_order(sup, jsonb_build_array(
     jsonb_build_object('item_id', item, 'ordered_qty', 10, 'unit_cost', 2),
     jsonb_build_object('item_id', item2, 'ordered_qty', 10, 'unit_cost', 3)));
-  PERFORM public.receive_grn(po2, sup, jsonb_build_array(jsonb_build_object(
+  PERFORM public.receive_grn_with_invoice(po2, sup, jsonb_build_array(jsonb_build_object(
     'po_line_id', (SELECT id FROM public.pharmacy_po_lines WHERE po_id = po2 AND item_id = item), 'item_id', item,
-    'batch_number', 'B-A', 'expiry_date', (today + 365)::text, 'received_qty', 50, 'unit_cost', 2, 'mrp', 5)));
+    'batch_number', 'B-A', 'expiry_date', (today + 365)::text, 'received_qty', 50, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
   IF (SELECT status FROM public.pharmacy_purchase_orders WHERE id = po2) <> 'partially_received' THEN
     RAISE EXCEPTION 'two-line PO must stay partially_received until every line is covered';
   END IF;
@@ -425,9 +425,9 @@ BEGIN
   cancelled_po := public.create_purchase_order(sup, jsonb_build_array(jsonb_build_object('item_id', item, 'ordered_qty', 5, 'unit_cost', 2)));
   PERFORM public.update_po_status(cancelled_po, 'cancelled');
   BEGIN
-    PERFORM public.receive_grn(cancelled_po, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(cancelled_po, sup, jsonb_build_array(jsonb_build_object(
       'item_id', item, 'batch_number', 'B-CANCEL', 'expiry_date', (today + 365)::text,
-      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'receipt against a cancelled PO should be refused';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'PO_CANCELLED' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
@@ -435,14 +435,14 @@ BEGIN
 
   -- buyer staff can receive; viewer cannot
   PERFORM set_config('request.jwt.claim.sub', buyer::text, true);
-  PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+  PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
     'item_id', item2, 'batch_number', 'B-STAFF', 'expiry_date', (today + 365)::text,
-    'received_qty', 3, 'unit_cost', 2, 'mrp', 5)));
+    'received_qty', 3, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
   PERFORM set_config('request.jwt.claim.sub', viewer::text, true);
   BEGIN
-    PERFORM public.receive_grn(NULL, sup, jsonb_build_array(jsonb_build_object(
+    PERFORM public.receive_grn_with_invoice(NULL, sup, jsonb_build_array(jsonb_build_object(
       'item_id', item2, 'batch_number', 'B-VIEW', 'expiry_date', (today + 365)::text,
-      'received_qty', 3, 'unit_cost', 2, 'mrp', 5)));
+      'received_qty', 3, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
     RAISE EXCEPTION 'view-only staff must not receive stock';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM <> 'NOT_AUTHORIZED' THEN RAISE EXCEPTION 'expected NOT_AUTHORIZED, got %', SQLERRM; END IF;

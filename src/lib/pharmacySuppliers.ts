@@ -190,3 +190,50 @@ export async function receiveGrn(
   if (error) throw error;
   return data as string;
 }
+
+// ---------------------------------------------------------------- supplier form validation
+// Client-side mirror of the server rules (the database re-checks everything).
+export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export interface SupplierFormValues extends SupplierInput {
+  drug_licence_no: string;
+  credit_days: string; // kept as text so the field can be empty
+  notes: string;
+}
+export type SupplierFormErrors = Partial<Record<keyof SupplierFormValues, string>>;
+
+export function validateSupplierForm(v: SupplierFormValues): SupplierFormErrors {
+  const e: SupplierFormErrors = {};
+  if (!v.name.trim()) e.name = "Enter a supplier name.";
+  else if (v.name.trim().length > 200) e.name = "That name is too long.";
+  const phone = v.phone.trim();
+  if (phone) {
+    const digits = phone.replace(/\D/g, "");
+    if (!/^[0-9+\s()-]+$/.test(phone) || digits.length < 7 || digits.length > 15) {
+      e.phone = "Enter a phone number with 7 to 15 digits.";
+    }
+  }
+  const email = v.email.trim();
+  if (email && !EMAIL_RE.test(email)) e.email = "Enter a valid email address.";
+  const gstin = v.gstin.trim().toUpperCase();
+  if (gstin && !GSTIN_RE.test(gstin)) e.gstin = "GSTIN must be 15 characters, e.g. 27ABCDE1234F1Z5.";
+  const cd = v.credit_days.trim();
+  if (cd && (!/^\d+$/.test(cd) || Number(cd) > 365)) e.credit_days = "Credit days must be a whole number from 0 to 365.";
+  return e;
+}
+
+/** Digits-only number for a wa.me link when the phone looks like an Indian mobile, else null. */
+export function whatsappNumber(phone: string | null | undefined): string | null {
+  let d = (phone ?? "").replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  if (d.length === 10 && /^[6-9]/.test(d)) return `91${d}`;
+  if (d.length === 12 && d.startsWith("91") && /^[6-9]/.test(d.slice(2))) return d;
+  return null;
+}
+
+/** Change in unit cost against the previous purchase, in percent (null when not comparable). */
+export function priceChangePercent(last: number, previous: number | null): number | null {
+  if (previous === null || !(previous > 0)) return null;
+  return Math.round(((last - previous) / previous) * 1000) / 10;
+}

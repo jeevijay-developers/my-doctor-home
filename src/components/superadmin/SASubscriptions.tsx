@@ -206,6 +206,8 @@ const SASubscriptions = () => {
     const stillPaid = current?.plan_status === "active" && current?.plan_end && new Date(current.plan_end).getTime() > Date.now();
     const planEnd = stillPaid ? current!.plan_end! : new Date(Date.now() + 30 * 86400000).toISOString();
     const update: any = { plan_tier: tier, plan_status: "active", trial_end: null, plan_end: planEnd };
+    // A fresh 30 days is a monthly period; a running paid period keeps the billing period it was bought with.
+    if (!stillPaid) update.plan_billing_period = "monthly";
     if (hasCustom && !keepCustomPrice) update.custom_plan_price = null;
 
     const { data, error } = await supabase.from("profiles").update(update).eq("id", id).select("id");

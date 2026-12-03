@@ -93,6 +93,28 @@ describe("paymentKindLabel", () => {
   });
 });
 
+describe("annual subscribers in estimated MRR", () => {
+  const now = new Date("2026-06-01T00:00:00Z");
+  const sub = (over: Record<string, unknown>) => ({ id: "d1", plan_status: "active", plan_tier: "premium", custom_plan_price: null, plan_end: "2027-01-01T00:00:00Z", ...over });
+
+  it("counts an annual plan at one twelfth of the annual price", () => {
+    expect(computeEstimatedMRR([sub({ plan_billing_period: "annual" })], undefined, new Map(), now)).toBe(25000 / 12);
+    expect(computeEstimatedMRR([sub({ plan_tier: "pro", plan_billing_period: "annual" })], undefined, new Map(), now)).toBe(18000 / 12);
+  });
+
+  it("uses the supplied annual price table, and still counts monthly subscribers at the monthly price", () => {
+    const mrr = computeEstimatedMRR(
+      [sub({ plan_billing_period: "annual" }), sub({ id: "d2", plan_billing_period: "monthly" })],
+      { pro: 1, premium: 3999 }, new Map(), now, [], { pro: 1, premium: 12000 },
+    );
+    expect(mrr).toBe(1000 + 3999);
+  });
+
+  it("a custom price is always monthly, even on an annual flag", () => {
+    expect(computeEstimatedMRR([sub({ plan_billing_period: "annual", custom_plan_price: 2999 })], undefined, new Map(), now)).toBe(2999);
+  });
+});
+
 describe("seat periods in estimated MRR", () => {
   const now = new Date("2026-06-01T00:00:00Z");
   const premium = [{ id: "d1", plan_status: "active", plan_tier: "premium", custom_plan_price: null, plan_end: null }];

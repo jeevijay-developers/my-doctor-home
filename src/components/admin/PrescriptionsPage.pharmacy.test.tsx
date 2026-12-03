@@ -51,7 +51,6 @@ const openWithMedicine = async () => {
   const dialog = await screen.findByRole("dialog");
   fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
   fireEvent.click(await screen.findByRole("option", { name: "Aaryan (8871876376)" }));
-  fireEvent.click(within(dialog).getByRole("button", { name: /add medicine/i }));
   return dialog;
 };
 

@@ -37,10 +37,10 @@ export const NativeSelect = ({ className, ...props }: SelectHTMLAttributes<HTMLS
   />
 );
 
-export const Pager = ({ page, total, loading, onPage }: { page: number; total: number; loading: boolean; onPage: (p: number) => void }) => {
-  const pageCount = Math.max(1, Math.ceil(total / INVENTORY_PAGE_SIZE));
-  const first = total === 0 ? 0 : page * INVENTORY_PAGE_SIZE + 1;
-  const last = Math.min(total, (page + 1) * INVENTORY_PAGE_SIZE);
+export const Pager = ({ page, total, loading, onPage, pageSize = INVENTORY_PAGE_SIZE }: { page: number; total: number; loading: boolean; onPage: (p: number) => void; pageSize?: number }) => {
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const first = total === 0 ? 0 : page * pageSize + 1;
+  const last = Math.min(total, (page + 1) * pageSize);
   return (
     <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
       <span>{total === 0 ? (loading ? "Loading..." : "") : `Showing ${first}-${last} of ${total.toLocaleString("en-IN")}`}</span>
