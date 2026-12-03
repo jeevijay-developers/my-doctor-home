@@ -7,36 +7,50 @@ const access = { visible: true, loading: false };
 const perms = { write: true };
 const stableProfile = { id: "doc-1" };
 vi.mock("@/hooks/usePharmacyAccess", () => ({ usePharmacyAccess: () => access }));
+vi.mock("@/hooks/usePharmacyLicence", () => ({ usePharmacyLicence: () => ({ licenceNo: null, pharmacistReg: null, loading: false }) }));
 vi.mock("@/hooks/useProfile", () => ({
   useProfile: () => ({ profile: stableProfile, isStaff: !perms.write, can: () => perms.write }),
 }));
 
 const data = vi.hoisted(() => ({
-  pos: [{ id: "po1", supplier_id: "s1", po_number: "PO-1", status: "sent", order_date: "2026-12-01", expected_date: null }],
-  suppliers: [{ id: "s1", name: "Acme", contact_person: null, phone: null, email: null, gstin: null, address: null, is_active: true }],
   items: [
     { id: "i1", name: "Dolo", strength: "650", form: "tablet" },
     { id: "i2", name: "Crocin", strength: null, form: "tablet" },
   ],
-  poLines: [
-    { id: "pl1", po_id: "po1", item_id: "i1", ordered_qty: 10, unit_cost: 2, received_qty: 0 },
-    { id: "pl2", po_id: "po1", item_id: "i2", ordered_qty: 5, unit_cost: 3, received_qty: 0 },
-  ],
 }));
 vi.mock("@/integrations/supabase/client", () => {
-  const rows: Record<string, unknown[]> = {
-    pharmacy_purchase_orders: data.pos, pharmacy_suppliers: data.suppliers, pharmacy_items: data.items, pharmacy_po_lines: data.poLines,
-  };
-  const chain = (t: string) => {
+  const chain = () => {
     const q: Record<string, unknown> = {};
     q.select = () => q;
     q.eq = () => q;
     q.order = () => q;
-    q.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: rows[t], error: null }).then(res);
+    q.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: data.items, error: null }).then(res);
     return q;
   };
-  return { supabase: { from: (t: string) => chain(t), rpc: vi.fn() } };
+  return { supabase: { from: () => chain(), rpc: vi.fn() } };
 });
+
+const proc = vi.hoisted(() => ({
+  fetchSuppliersOverview: vi.fn(),
+  fetchPoPage: vi.fn(),
+  fetchPoDetail: vi.fn(),
+}));
+vi.mock("@/lib/pharmacy/procurement", async (orig) => ({ ...(await orig<typeof import("@/lib/pharmacy/procurement")>()), ...proc }));
+const receiveProps = vi.hoisted(() => ({ last: null as unknown }));
+vi.mock("./purchase/ReceiveStockDialog", () => ({
+  default: (p: { po: unknown; onClose: () => void; onDone: () => void }) => {
+    receiveProps.last = p.po;
+    return <div data-testid="receive-dialog">{JSON.stringify(p.po)}<button onClick={p.onDone}>done</button></div>;
+  },
+}));
+vi.mock("./purchase/ReceiptsTab", () => ({ default: (p: { active: boolean; refreshKey: number }) => <div data-testid="receipts">{String(p.active)}-{p.refreshKey}</div> }));
+
+const poRow = { id: "po1", po_number: "PO-1", status: "sent", order_date: "2026-12-01", expected_date: null, supplier_id: "s1", supplier_name: "Acme", is_overdue: false, line_count: 2, ordered_value: 40, ordered_qty: 15, received_qty: 0 };
+const detail = {
+  id: "po1", po_number: "PO-1", status: "sent", order_date: "2026-12-01", expected_date: null, closed_reason: null, supplier_id: "s1",
+  supplier: { name: "Acme", phone: null, email: null, gstin: null, address: null, contact_person: null },
+  lines: [], receipts: [],
+};
 const lookup = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/pharmacy/barcodeLookup", async (orig) => ({ ...(await orig<typeof import("@/lib/pharmacy/barcodeLookup")>()), lookupItemByBarcode: lookup }));
 
@@ -62,6 +76,10 @@ const info = (o = {}) => ({ item_id: "i1", name: "Dolo", strength: "650", form: 
 beforeEach(() => {
   lookup.mockReset();
   perms.write = true;
+  proc.fetchSuppliersOverview.mockReset().mockResolvedValue([{ id: "s1", name: "Acme", is_active: true }]);
+  proc.fetchPoPage.mockReset().mockResolvedValue({ total: 1, counts: { all: 1, open: 1, draft: 0, sent: 1, partially_received: 0, received: 0, cancelled: 0, overdue: 0 }, open_value: 40, rows: [poRow] });
+  proc.fetchPoDetail.mockReset().mockResolvedValue(detail);
+  receiveProps.last = null;
 });
 
 describe("buildPrefillLines", () => {
@@ -116,40 +134,30 @@ describe("scanning while building a PO", () => {
   });
 });
 
-describe("scanning while receiving", () => {
-  const openGrn = async () => {
+describe("receiving", () => {
+  it("opens the receive dialog without a PO from the header button", async () => {
     renderPage();
     await screen.findAllByText("PO-1");
-    fireEvent.click(screen.getAllByRole("button", { name: /^receive$/i })[0]);
-    return screen.findByRole("dialog");
-  };
-
-  it("selects the PO line and fills batch + expiry from GS1 without overwriting typed values", async () => {
-    lookup.mockResolvedValue({ item: info(), gs1: { gtin: "08901234567890", batch: "LOT9", expiry: "2027-06-30" } });
-    const dialog = await openGrn();
-    await waitFor(() => expect(within(dialog).getAllByText(/batch no/i)).toHaveLength(2));
-    scan("grn-scan", "(01)08901234567890(10)LOT9(17)270630");
-    await waitFor(() => expect(within(dialog).getByRole("status")).toHaveTextContent(/line 1.*Dolo 650.*filled/i));
-    expect(within(dialog).getAllByRole("textbox").some((e) => (e as HTMLInputElement).value === "LOT9")).toBe(true);
-    expect(dialog.querySelector('input[type="date"][value="2027-06-30"]')).not.toBeNull();
-
-    // user edits the batch; a second scan with another batch must not overwrite it
-    const batch = within(dialog).getAllByRole("textbox").find((e) => (e as HTMLInputElement).value === "LOT9") as HTMLInputElement;
-    fireEvent.change(batch, { target: { value: "MINE" } });
-    lookup.mockResolvedValue({ item: info(), gs1: { gtin: "08901234567890", batch: "OTHER", expiry: "2028-01-31" } });
-    scan("grn-scan", "(01)08901234567890(10)OTHER(17)280131");
-    await waitFor(() => expect(within(dialog).getByRole("status")).toHaveTextContent(/line 1/i));
-    expect((within(dialog).getAllByRole("textbox").find((e) => (e as HTMLInputElement).value === "MINE") as HTMLInputElement).value).toBe("MINE");
-    expect(dialog.querySelector('input[type="date"][value="2027-06-30"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /receive without po/i }));
+    expect(await screen.findByTestId("receive-dialog")).toHaveTextContent("null");
   });
 
-  it("says when the item is not on the PO or the barcode is unknown", async () => {
-    const dialog = await openGrn();
-    lookup.mockResolvedValueOnce({ item: info({ item_id: "i9", name: "Other" }), gs1: null });
-    scan("grn-scan", "111111");
-    await waitFor(() => expect(within(dialog).getByRole("status")).toHaveTextContent("Not on this purchase order"));
-    lookup.mockResolvedValueOnce(null);
-    scan("grn-scan", "222222");
-    await waitFor(() => expect(within(dialog).getByRole("status")).toHaveTextContent(/not in your catalog/i));
+  it("opens the receive dialog for the PO from its detail and refreshes the receipts key when done", async () => {
+    renderPage();
+    fireEvent.click((await screen.findAllByText("PO-1"))[0]);
+    fireEvent.click(await screen.findByRole("button", { name: /^receive$/i }));
+    const dlg = await screen.findByTestId("receive-dialog");
+    expect(dlg).toHaveTextContent('"po_number":"PO-1"');
+    fireEvent.click(within(dlg).getByText("done"));
+    await waitFor(() => expect(screen.queryByTestId("receive-dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(proc.fetchPoPage.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("hides write buttons without the purchase permission", async () => {
+    perms.write = false;
+    renderPage();
+    await screen.findAllByText("PO-1");
+    expect(screen.queryByRole("button", { name: /new purchase order/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /receive without po/i })).not.toBeInTheDocument();
   });
 });

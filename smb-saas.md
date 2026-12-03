@@ -149,7 +149,8 @@ A clinic can now have more than one doctor under one subscription instead of one
 | Price | Rs 1,499/month | Rs 3,999/month |
 | Positioning | Solo doctors going digital | Growing practices |
 | Included | Website, online booking, billing and invoices, AI blog writer, basic analytics | Everything in Pro plus unlimited appointments, online consultation, patient records, check-up alerts, staff roles |
-| Monthly appointments | Standard limit (default 100, platform setting) | Unlimited |
+| Annual option | Rs 18,000/year | Rs 25,000/year |
+| Monthly appointments | Standard limit (default 300, platform setting) | Unlimited |
 | Trial | 7 days, no card; the trial unlocks Premium features | |
 Custom plans exist for special needs. Prices and trial length can change in Super Admin; check the live pricing page. Whether list prices include 18% GST has **not** been confirmed.
 

@@ -13,7 +13,8 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { IndianRupee } from "lucide-react";
-import { FALLBACK_PLAN_PRICES } from "@/hooks/usePlanPrices";
+import { FALLBACK_PLAN_PRICES, FALLBACK_ANNUAL_PLAN_PRICES } from "@/hooks/usePlanPrices";
+import { annualSavings } from "@/lib/planPrices";
 import SAMultiDoctorCard from "./SAMultiDoctorCard";
 
 const SAFlags = () => {
@@ -28,6 +29,10 @@ const SAFlags = () => {
   const [premiumInput, setPremiumInput] = useState("");
   const [savedProPrice, setSavedProPrice] = useState<number>(FALLBACK_PLAN_PRICES.pro);
   const [savedPremiumPrice, setSavedPremiumPrice] = useState<number>(FALLBACK_PLAN_PRICES.premium);
+  const [proAnnualInput, setProAnnualInput] = useState("");
+  const [premiumAnnualInput, setPremiumAnnualInput] = useState("");
+  const [savedProAnnual, setSavedProAnnual] = useState<number>(FALLBACK_ANNUAL_PLAN_PRICES.pro);
+  const [savedPremiumAnnual, setSavedPremiumAnnual] = useState<number>(FALLBACK_ANNUAL_PLAN_PRICES.premium);
   const [pricingConfirmOpen, setPricingConfirmOpen] = useState(false);
   const [savingPricing, setSavingPricing] = useState(false);
 
@@ -46,6 +51,13 @@ const SAFlags = () => {
       setSavedPremiumPrice(premium);
       setProInput(String(pro));
       setPremiumInput(String(premium));
+
+      const proAnnual = map.pro_annual_price != null ? Number(map.pro_annual_price) : FALLBACK_ANNUAL_PLAN_PRICES.pro;
+      const premiumAnnual = map.premium_annual_price != null ? Number(map.premium_annual_price) : FALLBACK_ANNUAL_PLAN_PRICES.premium;
+      setSavedProAnnual(proAnnual);
+      setSavedPremiumAnnual(premiumAnnual);
+      setProAnnualInput(String(proAnnual));
+      setPremiumAnnualInput(String(premiumAnnual));
     });
   }, []);
 
@@ -71,12 +83,24 @@ const SAFlags = () => {
       toast({ title: "Invalid Premium price", description: "Enter a whole number of rupees between 1 and 1,00,000.", variant: "destructive" });
       return;
     }
+    const newProAnnual = Number(proAnnualInput);
+    const newPremiumAnnual = Number(premiumAnnualInput);
+    if (!Number.isInteger(newProAnnual) || newProAnnual < 1 || newProAnnual > 1000000) {
+      toast({ title: "Invalid Pro annual price", description: "Enter a whole number of rupees between 1 and 10,00,000.", variant: "destructive" });
+      return;
+    }
+    if (!Number.isInteger(newPremiumAnnual) || newPremiumAnnual < 1 || newPremiumAnnual > 1000000) {
+      toast({ title: "Invalid Premium annual price", description: "Enter a whole number of rupees between 1 and 10,00,000.", variant: "destructive" });
+      return;
+    }
     setPricingConfirmOpen(true);
   };
 
   const confirmSavePricing = async () => {
     const newPro = Number(proInput);
     const newPremium = Number(premiumInput);
+    const newProAnnual = Number(proAnnualInput);
+    const newPremiumAnnual = Number(premiumAnnualInput);
     setSavingPricing(true);
 
     const now = new Date().toISOString();
@@ -84,6 +108,8 @@ const SAFlags = () => {
     const { error: priceErr } = await supabase.from("platform_settings").upsert([
       { key: "pro_default_price", value: newPro as any, updated_at: now },
       { key: "premium_default_price", value: newPremium as any, updated_at: now },
+      { key: "pro_annual_price", value: newProAnnual as any, updated_at: now },
+      { key: "premium_annual_price", value: newPremiumAnnual as any, updated_at: now },
     ]);
 
     if (priceErr) {
@@ -96,19 +122,26 @@ const SAFlags = () => {
     await logAdminAction("update_plan_pricing", "platform_settings", undefined, {
       pro: { old: savedProPrice, new: newPro },
       premium: { old: savedPremiumPrice, new: newPremium },
+      pro_annual: { old: savedProAnnual, new: newProAnnual },
+      premium_annual: { old: savedPremiumAnnual, new: newPremiumAnnual },
     });
 
     setSavedProPrice(newPro);
     setSavedPremiumPrice(newPremium);
     setProPrice(newPro);
     setPremiumPrice(newPremium);
+    setSavedProAnnual(newProAnnual);
+    setSavedPremiumAnnual(newPremiumAnnual);
     setSavingPricing(false);
     setPricingConfirmOpen(false);
-    toast({ title: "Plan prices updated", description: `Pro: ₹${newPro}/mo · Premium: ₹${newPremium}/mo` });
+    toast({ title: "Plan prices updated", description: `Pro: ₹${newPro}/mo, ₹${newProAnnual}/yr · Premium: ₹${newPremium}/mo, ₹${newPremiumAnnual}/yr` });
   };
 
   const pricingChanged =
-    Number(proInput) !== savedProPrice || Number(premiumInput) !== savedPremiumPrice;
+    Number(proInput) !== savedProPrice || Number(premiumInput) !== savedPremiumPrice ||
+    Number(proAnnualInput) !== savedProAnnual || Number(premiumAnnualInput) !== savedPremiumAnnual;
+  const proSaving = annualSavings(Number(proInput), Number(proAnnualInput));
+  const premiumSaving = annualSavings(Number(premiumInput), Number(premiumAnnualInput));
 
   return (
     <div className="space-y-4 max-w-2xl">
@@ -147,7 +180,8 @@ const SAFlags = () => {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Set the platform-wide default monthly price for Pro and Premium. Doctors with a custom price override are unaffected.
+            Set the platform-wide default monthly and annual price for Pro and Premium. They show on the website, the pricing page and every
+            doctor's Subscription tab. Doctors with a custom price override are unaffected (a custom price is billed monthly).
             Changes apply to <strong>all future purchases and renewals</strong> from the moment you save.
           </p>
 
@@ -186,6 +220,40 @@ const SAFlags = () => {
               {savedPremiumPrice !== Number(premiumInput) && Number(premiumInput) > 0 && (
                 <p className="text-xs text-amber-600 dark:text-amber-400">Current: ₹{savedPremiumPrice}</p>
               )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label htmlFor="pro-annual-price-input" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                Pro (₹/year)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
+                <AmountInput id="pro-annual-price-input" className="pl-7" value={proAnnualInput} onChange={(e) => setProAnnualInput(e.target.value)} />
+              </div>
+              {savedProAnnual !== Number(proAnnualInput) && Number(proAnnualInput) > 0 && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">Current: ₹{savedProAnnual}</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {proSaving.percent > 0 ? `Saves doctors ${proSaving.percent}% vs 12 monthly payments` : "Not cheaper than 12 monthly payments"}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="premium-annual-price-input" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                Premium (₹/year)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
+                <AmountInput id="premium-annual-price-input" className="pl-7" value={premiumAnnualInput} onChange={(e) => setPremiumAnnualInput(e.target.value)} />
+              </div>
+              {savedPremiumAnnual !== Number(premiumAnnualInput) && Number(premiumAnnualInput) > 0 && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">Current: ₹{savedPremiumAnnual}</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                {premiumSaving.percent > 0 ? `Saves doctors ${premiumSaving.percent}% vs 12 monthly payments` : "Not cheaper than 12 monthly payments"}
+              </p>
             </div>
           </div>
 
@@ -229,6 +297,26 @@ const SAFlags = () => {
                       <span>
                         <span className="line-through text-muted-foreground mr-2">₹{savedPremiumPrice}</span>
                         <span className="font-semibold text-foreground">₹{Number(premiumInput)}</span>
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-lg border bg-muted/50 p-3 space-y-1.5 text-sm">
+                  {Number(proAnnualInput) !== savedProAnnual && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Pro (annual)</span>
+                      <span>
+                        <span className="line-through text-muted-foreground mr-2">₹{savedProAnnual}</span>
+                        <span className="font-semibold text-foreground">₹{Number(proAnnualInput)}</span>
+                      </span>
+                    </div>
+                  )}
+                  {Number(premiumAnnualInput) !== savedPremiumAnnual && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Premium (annual)</span>
+                      <span>
+                        <span className="line-through text-muted-foreground mr-2">₹{savedPremiumAnnual}</span>
+                        <span className="font-semibold text-foreground">₹{Number(premiumAnnualInput)}</span>
                       </span>
                     </div>
                   )}

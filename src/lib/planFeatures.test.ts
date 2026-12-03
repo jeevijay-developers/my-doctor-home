@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FEATURE_KEYS } from "./features";
 import { FEATURE_BULLETS } from "./customPlan";
-import { TIER_LABELS, TIER_PRICES, TIER_FEATURE_KEYS, hasNoActivePlan, getTierFeatures, getPlanComparison, getSubscriptionCardStates, getDoctorTierPrice } from "./planFeatures";
+import { TIER_LABELS, TIER_PRICES, TIER_FEATURE_KEYS, hasNoActivePlan, getTierFeatures, getPlanComparison, getSubscriptionCardStates, getDoctorTierPrice, DEFAULT_APPOINTMENT_CAP } from "./planFeatures";
 
 describe("planFeatures", () => {
   it("labels free and pro identically as Pro, premium as Premium", () => {
@@ -133,9 +133,31 @@ describe("plan lists match what the database gates", () => {
     expect(rows.find((r) => r.label === "Monthly appointments")).toMatchObject({ pro: "Up to 100", premium: "Unlimited" });
   });
 
+  it("the code fallback for the Pro appointment limit matches the latest basic_appointment_cap migration", () => {
+    const latest = sql("20261204135000_basic_appointment_cap_300.sql");
+    const value = Number(latest.match(/'basic_appointment_cap',\s*'(\d+)'/)?.[1]);
+    expect(value).toBe(DEFAULT_APPOINTMENT_CAP);
+  });
+
   it("patient import is open to the trial, Pro and Premium (patient_import_eligible)", () => {
     const latest = sql("20261130110000_patient_import_during_trial.sql");
     expect(latest).toMatch(/plan_status::text = 'trial'/);
     expect(latest).toMatch(/IN \('pro', 'premium'\)/);
+  });
+});
+
+describe("multiple doctors is included in Premium at no extra cost", () => {
+  it("is on the Premium card, never on Pro, and names the maximum only when it is given", () => {
+    expect(getTierFeatures("premium", 100)).toContain("Multiple doctors in one clinic, no extra cost");
+    expect(getTierFeatures("premium", 100, 15)).toContain("Add up to 15 doctors at no extra cost");
+    expect(getTierFeatures("premium", 100, 15)).not.toContain("Multiple doctors in one clinic, no extra cost");
+    expect(getTierFeatures("pro", 100).join("|")).not.toMatch(/doctors/i);
+  });
+
+  it("the /pricing table has a Multiple doctors row: Pro 1 doctor, Premium included, custom per plan", () => {
+    const row = getPlanComparison(100).flatMap((g) => g.rows).find((r) => r.label === "Multiple doctors");
+    expect(row).toEqual({ label: "Multiple doctors", pro: "1 doctor", premium: "Included, no extra cost", custom: "Per plan" });
+    const capped = getPlanComparison(100, 15).flatMap((g) => g.rows).find((r) => r.label === "Multiple doctors");
+    expect(capped?.premium).toBe("Up to 15, no extra cost");
   });
 });

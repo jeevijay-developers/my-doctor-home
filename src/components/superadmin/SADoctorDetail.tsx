@@ -15,7 +15,7 @@ import { logAdminAction } from "@/lib/adminAudit";
 import { ArrowLeft, Ban, RotateCcw, CalendarPlus } from "lucide-react";
 import SAFeatureAccess from "./SAFeatureAccess";
 import SAImportAccessCard from "./SAImportAccessCard";
-import SADoctorSeatsCard from "./SADoctorSeatsCard";
+import SADoctorLimitCard from "./SADoctorLimitCard";
 import SADoctorVerification from "./SADoctorVerification";
 import { useSuperAdminAccess } from "@/contexts/SuperAdminAccessContext";
 
@@ -188,7 +188,7 @@ const SADoctorDetail = () => {
 
       <SAFeatureAccess doctorId={id!} />
       <SAImportAccessCard doctorId={id!} canManage={can("plan_requests.manage")} />
-      <SADoctorSeatsCard doctorId={id!} canManage={can("plan_requests.manage")} />
+      <SADoctorLimitCard doctorId={id!} canManage={can("plan_requests.manage")} />
       <SADoctorVerification doctorId={id!} canManage={can("doctors.edit")} />
 
       <AlertDialog open={pendingTier !== null} onOpenChange={(open) => !open && setPendingTier(null)}>

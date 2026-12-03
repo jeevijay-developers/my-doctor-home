@@ -1,4 +1,6 @@
--- Multi-doctor P1 part 1: launch gate, seats, within-seat rank. Rolled back; prints 'pass'.
+-- Multi-doctor P1 part 1: launch gate, doctor limit, within-seat rank. Rolled back; prints 'pass'.
+-- Premium includes multiple doctors (2026-12-03): the limit is the platform cap or a per-clinic override
+-- (clinic_doctor_seats.max_doctors_override); extra_seats is retired. See 29_premium_multi_doctor.sql.
 BEGIN;
 DO $$
 DECLARE
@@ -11,6 +13,9 @@ BEGIN
   VALUES (d, 'authenticated', 'authenticated', d::text || '@example.test', '{"full_name":"Dr Seats"}'::jsonb);
   UPDATE public.profiles SET plan_tier = 'premium', plan_status = 'active', plan_end = now() + interval '30 days' WHERE id = d;
   pa := public.primary_practitioner_id(d);
+  -- This test is about the launch gate being OFF; production has it on, so switch it off for this transaction.
+  UPDATE public.platform_settings SET value = 'false'::jsonb WHERE key = 'multi_doctor_enabled';
+  UPDATE public.platform_settings SET value = '15'::jsonb WHERE key = 'doctor_seat_max';
 
   -- 1. Off by default: not enabled, one seat, a second bookable doctor is refused.
   IF public.clinic_multi_doctor_enabled(d) THEN RAISE EXCEPTION 'enabled without flag or override'; END IF;
@@ -25,13 +30,13 @@ BEGIN
   INSERT INTO public.practitioners (doctor_id, display_name, slug, is_bookable) VALUES (d, 'Dr Manager', 'dr-manager', false)
   RETURNING id INTO pc;
 
-  -- 2. Pilot override enables it; extra seats raise the limit.
+  -- 2. Pilot override enables it; the limit is the platform cap until a per-clinic override lowers it.
   INSERT INTO public.doctor_feature_overrides (doctor_id, feature_key, enabled, reason, granted_by)
   VALUES (d, 'multi_doctor', true, 'pilot', d);  -- granted_by is NOT NULL (stamped only when a JWT is present)
   IF NOT public.clinic_multi_doctor_enabled(d) THEN RAISE EXCEPTION 'override did not enable'; END IF;
-  IF public.clinic_doctor_seat_limit(d) <> 1 THEN RAISE EXCEPTION 'no extra seats yet: limit should be 1'; END IF;
-  INSERT INTO public.clinic_doctor_seats (doctor_id, extra_seats, reason) VALUES (d, 1, 'test');
-  IF public.clinic_doctor_seat_limit(d) <> 2 THEN RAISE EXCEPTION 'extra seat not counted'; END IF;
+  IF public.clinic_doctor_seat_limit(d) <> 15 THEN RAISE EXCEPTION 'enabled clinic limit should be the platform cap 15'; END IF;
+  INSERT INTO public.clinic_doctor_seats (doctor_id, max_doctors_override, reason) VALUES (d, 2, 'test');
+  IF public.clinic_doctor_seat_limit(d) <> 2 THEN RAISE EXCEPTION 'per-clinic limit not applied'; END IF;
   INSERT INTO public.practitioners (doctor_id, display_name, slug) VALUES (d, 'Dr B', 'dr-b') RETURNING id INTO pb;
 
   -- 3. Within seats: both bookable; a multi-doctor booking without a doctor still raises REQUIRED.
@@ -45,9 +50,9 @@ BEGIN
     IF SQLERRM <> 'PRACTITIONER_REQUIRED' THEN RAISE; END IF;
   END;
 
-  -- 4. Downgrade (seats back to 0): B is outside seats, the primary is auto-filled, booking B is refused.
+  -- 4. Downgrade (limit back to 1): B is outside seats, the primary is auto-filled, booking B is refused.
   PERFORM set_config('request.jwt.claims', '', true);
-  UPDATE public.clinic_doctor_seats SET extra_seats = 0 WHERE doctor_id = d;
+  UPDATE public.clinic_doctor_seats SET max_doctors_override = 1 WHERE doctor_id = d;
   IF public.practitioner_within_seats(pb) THEN RAISE EXCEPTION 'B should be outside seats after downgrade'; END IF;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
   INSERT INTO public.appointments (doctor_id, patient_name, patient_phone, service_name, appointment_type, date, amount, token_number, payment_status)
@@ -78,7 +83,7 @@ BEGIN
   -- 7. Clinic users can read, not write, their seats row.
   PERFORM set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
-  UPDATE public.clinic_doctor_seats SET extra_seats = 9 WHERE doctor_id = d;
+  UPDATE public.clinic_doctor_seats SET max_doctors_override = 10 WHERE doctor_id = d;
   GET DIAGNOSTICS n = ROW_COUNT;
   RESET ROLE;
   IF n <> 0 THEN RAISE EXCEPTION 'clinic edited its own seats'; END IF;

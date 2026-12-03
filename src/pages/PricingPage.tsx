@@ -21,10 +21,10 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { usePlanPrices } from "@/hooks/usePlanPrices";
+import { annualPerMonth, annualSavings } from "@/lib/planPrices";
 import { DEFAULT_APPOINTMENT_CAP, getPlanComparison, getTierFeatures } from "@/lib/planFeatures";
 import { CUSTOM_PLAN_COPY, CUSTOM_PLAN_FEATURES } from "@/lib/customPlanMarketing";
 
-const ANNUAL_DISCOUNT = 0.2;
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
 type Cell = boolean | string;
@@ -59,7 +59,18 @@ const FAQS: { q: string; a: () => React.ReactNode }[] = [
     a: () => (
       <>
         Yes. You can upgrade between Pro and Premium from the Subscription section of your admin panel at any time.
-        Annual billing is not available at checkout yet, so plans are billed monthly.
+        You can pay monthly, or pay once for a full year at a lower price. A plan you buy while your current plan is
+        still running starts when the current period ends.
+      </>
+    ),
+  },
+  {
+    q: "Can I add more doctors to my clinic?",
+    a: () => (
+      <>
+        Yes, on Premium. Multiple doctors is included in the Premium plan at no extra cost per doctor: each doctor gets
+        their own hours, queue and fee. Pro is for one doctor. A fair-use limit on the number of doctors per clinic applies;
+        contact support if you need more.
       </>
     ),
   },
@@ -75,7 +86,7 @@ const FAQS: { q: string; a: () => React.ReactNode }[] = [
 ];
 
 const PricingPage = () => {
-  const { proPrice, premiumPrice } = usePlanPrices();
+  const { proPrice, premiumPrice, proAnnualPrice, premiumAnnualPrice } = usePlanPrices();
 
   const [annual, setAnnual] = useState(false);
   const [patients, setPatients] = useState(25);
@@ -84,7 +95,7 @@ const PricingPage = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
     const prevTitle = document.title;
-    const desc = "Simple monthly plans for doctors on Doctylia. Start a 7-day free trial, then pick Pro or Premium, or request a custom plan.";
+    const desc = "Simple monthly or annual plans for doctors on Doctylia. Start a 7-day free trial, then pick Pro or Premium, or request a custom plan.";
     document.title = "Pricing | Doctylia";
     const metaDesc = document.querySelector('meta[name="description"]');
     const prevDesc = metaDesc?.getAttribute("content") ?? null;
@@ -114,8 +125,10 @@ const PricingPage = () => {
     };
   }, []);
 
-  // Annual checkout does not exist yet: the toggle is a display of the offer only,
-  // so prices always stay the real monthly prices.
+  // Annual is a real purchase at its own price (set by superadmin), not a discount on the monthly one.
+  const proSaving = annualSavings(proPrice, proAnnualPrice);
+  const premiumSaving = annualSavings(premiumPrice, premiumAnnualPrice);
+  const bestPercent = Math.max(proSaving.percent, premiumSaving.percent);
   const planCards = [
     {
       key: "pro",
@@ -123,6 +136,8 @@ const PricingPage = () => {
       name: "Solo Practice (Pro)",
       desc: "Perfect for solo doctors going digital.",
       price: proPrice,
+      annualPrice: proAnnualPrice,
+      saving: proSaving,
       icon: User,
       lead: "Included Essentials:",
       features: getTierFeatures("pro", DEFAULT_APPOINTMENT_CAP),
@@ -136,6 +151,8 @@ const PricingPage = () => {
       name: "Premium Clinic",
       desc: "For growing practices that need everything.",
       price: premiumPrice,
+      annualPrice: premiumAnnualPrice,
+      saving: premiumSaving,
       icon: Building2,
       lead: "Everything in Pro, plus:",
       features: getTierFeatures("premium", DEFAULT_APPOINTMENT_CAP).slice(1),
@@ -164,8 +181,8 @@ const PricingPage = () => {
             Predictable, Scalable Plans for Every Practice Size
           </h1>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground md:text-lg">
-            No hidden setup fees and no per-booking subscription charge. Choose monthly flexibility or save 20% with annual
-            billing. Every new account starts with a 7-day trial.
+            No hidden setup fees and no per-booking subscription charge. Choose monthly flexibility{bestPercent > 0 ? `, or save up to ${bestPercent}% by paying for a year` : ", or pay once for a full year"}.
+            Every new account starts with a 7-day trial.
           </p>
           <div className="mt-4 inline-flex max-w-full items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-royal">
             <Receipt className="h-3.5 w-3.5 shrink-0" />
@@ -200,12 +217,14 @@ const PricingPage = () => {
               }`}
             >
               Annual Billing
-              <span className="rounded-full bg-spark px-2 py-0.5 text-[10px] font-bold uppercase text-navy">Save 20%</span>
+              {bestPercent > 0 && (
+                <span className="rounded-full bg-spark px-2 py-0.5 text-[10px] font-bold uppercase text-navy">Save up to {bestPercent}%</span>
+              )}
             </button>
           </div>
           {annual && (
             <p className="mt-3 max-w-md text-xs text-muted-foreground" role="status">
-              Annual billing is coming soon. For now every plan is billed monthly at the price shown.
+              Annual plans are paid once for 12 months. Custom plans are billed monthly.
             </p>
           )}
         </section>
@@ -238,14 +257,22 @@ const PricingPage = () => {
                   <p className="mt-1 text-sm text-muted-foreground">{p.desc}</p>
                   <div className="my-5">
                     <div className="flex items-baseline gap-1.5">
-                      <span className={`font-heading text-4xl font-bold ${p.featured ? "text-royal" : "text-navy"}`}>{inr(p.price)}</span>
-                      <span className="text-sm text-muted-foreground">/month</span>
+                      <span className={`font-heading text-4xl font-bold ${p.featured ? "text-royal" : "text-navy"}`}>{inr(annual ? p.annualPrice : p.price)}</span>
+                      <span className="text-sm text-muted-foreground">{annual ? "/year" : "/month"}</span>
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {annual
-                        ? `Annual plan (20% off) not yet available: billed monthly`
+                        ? `Billed once a year (${inr(annualPerMonth(p.annualPrice))}/month)`
                         : "Billed monthly"}
                     </p>
+                    {annual && p.saving.amount > 0 && (
+                      <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-success/10 px-3 py-1 text-xs font-bold text-success">
+                        You save {inr(p.saving.amount)} a year ({p.saving.percent}% off)
+                      </p>
+                    )}
+                    {!annual && p.saving.amount > 0 && (
+                      <p className="mt-2 text-xs font-medium text-royal">Pay yearly and save {inr(p.saving.amount)}</p>
+                    )}
                   </div>
                   <div className="space-y-3">
                     <div className="text-sm font-semibold text-navy">{p.lead}</div>

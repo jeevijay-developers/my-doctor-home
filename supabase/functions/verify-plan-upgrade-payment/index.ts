@@ -81,6 +81,8 @@ Deno.serve(async (req) => {
 
   const r = result as any;
   if (!r?.ok && r?.needs_refund) {
+    // Seats are retired (2026-12-03): no new seats order is created, so this only fires for a historical
+    // seats order (none exist) and every replay of it reports the same thing, never a success.
     // Money was taken but the seats could not be added. HTTP 200 with ok:false
     // so the client shows "payment received, seats not added" (never ok:true).
     console.error("verify-plan-upgrade-payment: seats not applied, needs refund", { payment_id: payment.id, code: r.code });
