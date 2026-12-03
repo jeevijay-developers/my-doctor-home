@@ -5,7 +5,8 @@ import AdminSidebar from "./AdminSidebar";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { PERMISSION_MODULES } from "@/lib/staffPermissions";
 
-const m = vi.hoisted(() => ({ useProfile: vi.fn(), signOut: vi.fn(), access: null as null | { has_feature: boolean }, isMulti: false }));
+const m = vi.hoisted(() => ({ useProfile: vi.fn(), signOut: vi.fn(), access: null as null | { has_feature: boolean }, isMulti: false, pharmacyVisible: false }));
+vi.mock("@/hooks/usePharmacyAccess", () => ({ usePharmacyAccess: () => ({ visible: m.pharmacyVisible, loading: false }) }));
 vi.mock("@/hooks/useProfile", () => ({ useProfile: m.useProfile }));
 vi.mock("@/hooks/usePractitioners", () => ({ usePractitioners: () => ({ access: m.access, isMulti: m.isMulti }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signOut: m.signOut } } }));
@@ -36,6 +37,7 @@ describe("AdminSidebar", () => {
     m.signOut.mockResolvedValue({});
     m.access = null;
     m.isMulti = false;
+    m.pharmacyVisible = false;
   });
 
   it("shows every section to the doctor", () => {
@@ -122,6 +124,20 @@ describe("AdminSidebar", () => {
     m.useProfile.mockReturnValue(staff(["patients.view"]));
     renderSidebar();
     expect(screen.queryByRole("link", { name: "Doctors" })).not.toBeInTheDocument();
+  });
+
+  it("hides Pharmacy unless usePharmacyAccess says visible", () => {
+    m.useProfile.mockReturnValue({ isStaff: false, loading: false, can: () => true });
+    m.pharmacyVisible = false;
+    renderSidebar();
+    expect(screen.queryByRole("link", { name: "Pharmacy" })).not.toBeInTheDocument();
+  });
+
+  it("shows Pharmacy when visible", () => {
+    m.useProfile.mockReturnValue({ isStaff: false, loading: false, can: () => true });
+    m.pharmacyVisible = true;
+    renderSidebar();
+    expect(screen.getByRole("link", { name: "Pharmacy" })).toHaveAttribute("href", "/admin/pharmacy");
   });
 
   it("logout asks for confirmation, then signs out", async () => {

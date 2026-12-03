@@ -17,6 +17,7 @@ export const STAFF_PERMISSION_KEYS = [
   "staff.view", "staff.create", "staff.edit", "staff.disable",
   "inquiries.view", "inquiries.manage",
   "practitioners.view", "practitioners.manage",
+  "pharmacy.view", "pharmacy.manage", "pharmacy.purchase", "pharmacy.dispense",
 ] as const;
 
 const KEY_SET = new Set<string>(STAFF_PERMISSION_KEYS);

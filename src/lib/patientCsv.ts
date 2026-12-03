@@ -9,11 +9,11 @@ export const MAX_IMPORT_ROWS = 1000;
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const MAX_NOTES_LENGTH = 2000;
 
-type CsvLine = { line: number; cells: string[] };
+export type CsvLine = { line: number; cells: string[] };
 
 // RFC 4180 reader: quoted cells, "" escapes, newlines inside quotes, CRLF, a leading BOM.
 // Lines with no content are dropped, but every kept row remembers its real line in the file.
-function parseCsvLines(text: string): CsvLine[] {
+export function parseCsvLines(text: string): CsvLine[] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows: CsvLine[] = [];
   let cells: string[] = [];

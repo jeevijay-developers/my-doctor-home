@@ -1,9 +1,10 @@
-import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, ClipboardList, UserCog, LifeBuoy, Stethoscope } from "lucide-react";
+import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, ClipboardList, UserCog, LifeBuoy, Stethoscope, Pill } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
+import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
 import type { PermissionKey } from "@/lib/staffPermissions";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -28,6 +29,8 @@ const mainItems: {
   multiDoctor?: boolean;
   // Staff see the item if they hold any of these (My Website also hosts Reviews, Inquiries and Blog).
   anyOf?: PermissionKey[];
+  // Needs the pharmacy plan feature AND (for staff) a pharmacy.* permission: see usePharmacyAccess.
+  pharmacyGated?: boolean;
 }[] = [
   { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard, permission: "dashboard.view" },
   { title: "My Website", url: "/admin/my-website", icon: Globe, permission: "website.view", anyOf: ["website.view", "reviews.view", "inquiries.view", "blog.view"] },
@@ -37,6 +40,7 @@ const mainItems: {
   { title: "Revenue", url: "/admin/billing", icon: CreditCard, permission: "billing.view" },
   { title: "Staff Management", url: "/admin/staff", icon: UserCog, permission: "staff.view" },
   { title: "Doctors", url: "/admin/doctors", icon: Stethoscope, permission: "practitioners.view", multiDoctor: true },
+  { title: "Pharmacy", url: "/admin/pharmacy", icon: Pill, permission: "pharmacy.view", anyOf: ["pharmacy.view", "pharmacy.manage", "pharmacy.purchase", "pharmacy.dispense"], pharmacyGated: true },
   // Not permission-gated (matches the /admin/support route): every doctor and staff member can raise a ticket.
   { title: "Contact Support", url: "/admin/support", icon: LifeBuoy, permission: null, alwaysVisible: true },
   // Profile now lives inside Settings as a tab, so Settings is gated on
@@ -51,6 +55,7 @@ const AdminSidebar = () => {
   const navigate = useNavigate();
   const { isStaff, can, loading } = useProfile();
   const { access, isMulti } = usePractitioners();
+  const { visible: pharmacyVisible } = usePharmacyAccess();
 
   // On mobile/tablet the sidebar renders as an overlay Sheet (see
   // ui/sidebar.tsx) — picking a section should navigate there AND close the
@@ -65,6 +70,7 @@ const AdminSidebar = () => {
   const visibleItems = loading ? [] : mainItems.filter((item) => {
     // A clinic that already has 2+ active doctors keeps the page after a plan lapse.
     if (item.multiDoctor && !access?.has_feature && !isMulti) return false;
+    if (item.pharmacyGated && !pharmacyVisible) return false;
     if (!isStaff || item.alwaysVisible) return true;
     if (item.anyOf) return item.anyOf.some((p) => can(p));
     if (item.permission === null) return false;

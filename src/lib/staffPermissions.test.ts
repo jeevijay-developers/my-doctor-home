@@ -95,3 +95,33 @@ describe("PERMISSION_PRESETS", () => {
     expect(permissionForPath("/admin/doctors")).toBe("practitioners.view");
   });
 });
+
+describe("pharmacy module", () => {
+  it("adds a pharmacy module with the four expected keys", () => {
+    const pharmacy = PERMISSION_MODULES.find((m) => m.key === "pharmacy");
+    expect(pharmacy).toBeDefined();
+    expect(pharmacy!.permissions.map((p) => p.key).sort()).toEqual(
+      ["pharmacy.dispense", "pharmacy.manage", "pharmacy.purchase", "pharmacy.view"].sort()
+    );
+  });
+  it("pharmacist preset bundles all four pharmacy keys", () => {
+    expect([...PERMISSION_PRESETS.pharmacist].sort()).toEqual(
+      ["pharmacy.view", "pharmacy.manage", "pharmacy.purchase", "pharmacy.dispense"].sort()
+    );
+  });
+  it("reception gains pharmacy.view and pharmacy.dispense only", () => {
+    expect(PERMISSION_PRESETS.reception).toContain("pharmacy.view");
+    expect(PERMISSION_PRESETS.reception).toContain("pharmacy.dispense");
+    expect(PERMISSION_PRESETS.reception).not.toContain("pharmacy.manage");
+    expect(PERMISSION_PRESETS.reception).not.toContain("pharmacy.purchase");
+  });
+  it("doctor preset gains no pharmacy access", () => {
+    expect(PERMISSION_PRESETS.doctor.some((k) => k.startsWith("pharmacy."))).toBe(false);
+  });
+  it.each([
+    "/admin/pharmacy", "/admin/pharmacy/catalog", "/admin/pharmacy/suppliers", "/admin/pharmacy/purchase-orders",
+    "/admin/pharmacy/inventory", "/admin/pharmacy/sales", "/admin/pharmacy/compliance",
+  ])("%s resolves to pharmacy.view", (path) => {
+    expect(permissionForPath(path)).toBe("pharmacy.view");
+  });
+});

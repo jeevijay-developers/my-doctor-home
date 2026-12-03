@@ -9,6 +9,7 @@ export const FEATURE_KEYS = {
   PATIENT_RECORDS: "patient_records",
   STAFF_MANAGEMENT: "staff_management",
   MULTI_DOCTOR: "multi_doctor",
+  PHARMACY: "pharmacy",
 } as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[keyof typeof FEATURE_KEYS];

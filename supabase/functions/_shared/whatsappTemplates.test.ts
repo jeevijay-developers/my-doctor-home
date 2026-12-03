@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
-  WHATSAPP_TEMPLATES, amountParam, buildCheckupReminder, buildPrescriptionReady, buildTemplate, doctorParam,
-  formatDateLabel, formatTimeLabel, manageSuffix, safeParam, whatsappRecipient,
+  WHATSAPP_TEMPLATES, amountParam, buildCheckupReminder, buildPharmacyBatchRecall, buildPrescriptionReady, buildTemplate, doctorParam,
+  formatDateLabel, formatTimeLabel, manageSuffix, safeParam, templateNeedsAppointment, whatsappRecipient,
 } from "./whatsappTemplates";
 
 describe("whatsappTemplates", () => {
-  it("defines all 14 approved templates", () => {
-    expect(Object.keys(WHATSAPP_TEMPLATES)).toHaveLength(14);
+  it("defines all 14 approved templates plus the pharmacy recall", () => {
+    expect(Object.keys(WHATSAPP_TEMPLATES)).toHaveLength(15);
   });
 
   it("formats dates and the mixed time_slot formats found in the data", () => {
@@ -90,5 +90,32 @@ describe("whatsappTemplates", () => {
     expect(t.bodyParams).toEqual(["Asha", "Rao", "5 Dec 2026"]);
     expect(t.buttonUrlParam).toBe("rao-clinic");
     expect(t.languageCode).toBe("en");
+  });
+});
+
+describe("pharmacy_batch_recall template", () => {
+  it("has exactly 2 body params and no button", () => {
+    expect(WHATSAPP_TEMPLATES.pharmacy_batch_recall.params).toBe(2);
+    expect(WHATSAPP_TEMPLATES.pharmacy_batch_recall.hasButton).toBe(false);
+  });
+
+  it("never includes a medicine or batch detail in the rendered preview", () => {
+    const built = buildPharmacyBatchRecall("Asha Patel", "Sunrise Clinic");
+    expect(built.preview).toContain("Asha Patel");
+    expect(built.preview).toContain("Sunrise Clinic");
+    expect(built.buttonUrlParam).toBeNull();
+    expect(built.preview.toLowerCase()).not.toMatch(/batch|tablet|\bmg\b|capsule|syrup/);
+  });
+
+  it("falls back to safe defaults for missing names", () => {
+    const built = buildPharmacyBatchRecall(null, null);
+    expect(built.preview).toContain("Patient");
+    expect(built.preview).toContain("the clinic");
+  });
+
+  it("templateNeedsAppointment is false only for the pharmacy recall", () => {
+    expect(templateNeedsAppointment("pharmacy_batch_recall")).toBe(false);
+    expect(templateNeedsAppointment("appointment_confirmed")).toBe(true);
+    expect(templateNeedsAppointment("prescription_ready")).toBe(true);
   });
 });
