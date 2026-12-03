@@ -4,6 +4,16 @@ export interface SendOtpParams {
   phone: string;
   mode: "login" | "signup";
   fullName?: string;
+  /** Signup only. Defaults to "doctor" when omitted. */
+  accountType?: "doctor" | "mr";
+  /** Signup only, MR account type. */
+  state?: string;
+  /** Signup only, MR account type. */
+  city?: string;
+  /** Signup only, MR account type. */
+  company?: string;
+  /** Signup only, MR account type. */
+  email?: string;
 }
 
 export interface SendOtpResult {

@@ -13,6 +13,11 @@ export type Destination = { to: string } | { error: string };
 // `onboarding: true` marks a fresh login (records last_login_at and checks
 // doctor onboarding); `false` is used when an existing session is merely being
 // redirected away from the login page.
+//
+// An MR (user_roles-less, mr_profiles row only) always routes to /mr whatever
+// their status — MrRoute itself renders the pending/suspended/rejected screen
+// vs. the dashboard, the same way ProtectedRoute keeps a blocked doctor/staff
+// login mounted on one route instead of bouncing them.
 export async function resolvePostLoginDestination(
   userId: string,
   { onboarding }: { onboarding: boolean },
@@ -46,6 +51,9 @@ export async function resolvePostLoginDestination(
     // A doctor login spends the day in their own live queue.
     return { to: staffRow.role === "doctor" ? "/admin/appointments?tab=queue" : "/admin/dashboard" };
   }
+
+  const { data: mrRow } = await (supabase.from("mr_profiles" as any) as any).select("status").eq("id", userId).maybeSingle();
+  if (mrRow) return { to: "/mr" };
 
   if (!onboarding) return { to: "/admin/dashboard" };
   const { data: profile } = await supabase.from("profiles").select("onboarding_completed").single();

@@ -50,7 +50,10 @@ const SAAuditLog = lazy(() => import("./components/superadmin/SAAuditLog"));
 const SANotificationTesting = lazy(() => import("./components/superadmin/SANotificationTesting"));
 const SATeam = lazy(() => import("./components/superadmin/SATeam"));
 const SAPlanRequests = lazy(() => import("./components/superadmin/SAPlanRequests"));
+const SAMrReview = lazy(() => import("./components/superadmin/SAMrReview"));
 const SAPermissionGate = lazy(() => import("./components/superadmin/SAPermissionGate"));
+const MrRoute = lazy(() => import("./components/MrRoute"));
+const MrDashboard = lazy(() => import("./pages/MrDashboard"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({
@@ -111,6 +114,7 @@ const App = () => (
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
               <Route path="/admin/*" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
+              <Route path="/mr" element={<MrRoute><MrDashboard /></MrRoute>} />
               <Route path="/superadmin" element={<SuperAdminRoute><SuperAdminLayout /></SuperAdminRoute>}>
                 <Route index element={<Navigate to="overview" replace />} />
                 <Route path="overview" element={<SAPermissionGate permission={"overview.view"}><SAOverview /></SAPermissionGate>} />
@@ -119,6 +123,7 @@ const App = () => (
                 <Route path="leads" element={<SAPermissionGate permission={"leads.view"}><SALeads /></SAPermissionGate>} />
                 <Route path="subscriptions" element={<SAPermissionGate permission={"subscriptions.view"}><SASubscriptions /></SAPermissionGate>} />
                 <Route path="plan-requests" element={<SAPermissionGate permission={"plan_requests.view"}><SAPlanRequests /></SAPermissionGate>} />
+                <Route path="mr-program" element={<SAPermissionGate permission={"mr.view"}><SAMrReview /></SAPermissionGate>} />
                 <Route path="tickets" element={<SAPermissionGate permission={"tickets.view"}><SATickets /></SAPermissionGate>} />
                 <Route path="moderation" element={<SAPermissionGate permission={"moderation.view"}><SAModeration /></SAPermissionGate>} />
                 <Route path="billing" element={<SAPermissionGate permission={"billing.view"}><SABilling /></SAPermissionGate>} />

@@ -18,6 +18,19 @@ export function parseRetryAfterSeconds(message: string): number | undefined {
   return match ? parseInt(match[1], 10) : undefined;
 }
 
+function buildSignupMetadata(params: SendOtpParams): Record<string, string> | undefined {
+  const data: Record<string, string> = {};
+  if (params.fullName) data.full_name = params.fullName;
+  if (params.accountType === "mr") {
+    data.account_type = "mr";
+    if (params.state) data.state = params.state;
+    if (params.city) data.city = params.city;
+    if (params.company) data.company = params.company;
+    if (params.email) data.email = params.email.trim().toLowerCase();
+  }
+  return Object.keys(data).length ? data : undefined;
+}
+
 export class ProductionOtpService implements OtpService {
   readonly isMock = false;
 
@@ -29,7 +42,7 @@ export class ProductionOtpService implements OtpService {
         params.mode === "signup"
           ? {
               shouldCreateUser: true,
-              data: params.fullName ? { full_name: params.fullName } : undefined,
+              data: buildSignupMetadata(params),
             }
           : {
               shouldCreateUser: false,
