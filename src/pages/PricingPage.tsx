@@ -20,7 +20,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { formatIstDate } from "@/lib/istDate";
 import { usePlanPrices } from "@/hooks/usePlanPrices";
+import { useActiveSale } from "@/hooks/useActiveSale";
 import { annualPerMonth, annualSavings } from "@/lib/planPrices";
 import { DEFAULT_APPOINTMENT_CAP, getPlanComparison, getTierFeatures } from "@/lib/planFeatures";
 import { CUSTOM_PLAN_COPY, CUSTOM_PLAN_FEATURES } from "@/lib/customPlanMarketing";
@@ -86,6 +88,7 @@ const FAQS: { q: string; a: () => React.ReactNode }[] = [
 ];
 
 const PricingPage = () => {
+  const activeSale = useActiveSale();
   const { proPrice, premiumPrice, proAnnualPrice, premiumAnnualPrice } = usePlanPrices();
 
   const [annual, setAnnual] = useState(false);
@@ -172,6 +175,12 @@ const PricingPage = () => {
     <div className="min-h-screen overflow-x-hidden bg-background pt-16 md:pt-20">
       <LandingNavbar />
       <main>
+        {activeSale && (
+          <div role="status" className="bg-royal px-4 py-2 text-center text-sm font-medium text-white">
+            {activeSale.banner_text}
+            {activeSale.ends_at && <span className="ml-2 text-white/80">Ends {formatIstDate(activeSale.ends_at)}</span>}
+          </div>
+        )}
         {/* Hero + billing switcher */}
         <section className="container mx-auto flex flex-col items-center px-4 pb-8 pt-12 text-center md:pt-16">
           <Badge variant="secondary" className="gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-royal">

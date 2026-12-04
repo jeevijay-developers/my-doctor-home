@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePlanAccess } from "@/hooks/usePlanAccess";
@@ -14,10 +15,15 @@ import { usePlanPrices, planPricesToRecord } from "@/hooks/usePlanPrices";
 import { applyCustomPlanToBullets, isCustomPlanActive } from "@/lib/customPlan";
 import { annualPerMonth, annualSavings, type BillingPeriod } from "@/lib/planPrices";
 import { useCustomPlan } from "@/hooks/useCustomPlan";
+import { discountErrorMessage, getDiscountQuote, type DiscountQuote } from "@/lib/referralsDiscounts/api";
+import { discountSourceLabel } from "@/lib/referralsDiscounts/labels";
 import TestModeBadge from "@/components/shared/TestModeBadge";
 import { formatDistanceToNow, parseISO } from "date-fns";
 
-type Order = { order_id: string; amount: number; currency: string; payment_id: string };
+type Order = {
+  order_id: string; amount: number; currency: string; payment_id: string;
+  list_amount?: number | null; discount_amount?: number | null; discount_source?: string | null; campaign_name?: string | null;
+};
 type CheckoutResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 
 const UpgradeCheckoutDialog = ({
@@ -67,6 +73,55 @@ const UpgradeCheckoutDialog = ({
   const annualStandard = targetTier === "premium" ? premiumAnnualPrice : proAnnualPrice;
   const saving = annualSavings(monthlyStandard, annualStandard);
   const price = annual ? annualStandard : planPrice;
+
+  // Discounts: the server decides every price. This only previews it (get_discount_quote) and shows what
+  // the order really cost. A custom plan or per-doctor price is negotiated and takes no discount or code.
+  const [codeInput, setCodeInput] = useState("");
+  const [appliedCode, setAppliedCode] = useState<string | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [quote, setQuote] = useState<DiscountQuote | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const [serverAmount, setServerAmount] = useState<number | null>(null);
+  const discountsAllowed = !hasCustomPrice;
+  const quoteReady = !pricesLoading && !customPlanLoading;
+
+  useEffect(() => {
+    setServerAmount(null);
+    if (!open || !discountsAllowed || !quoteReady || !(price > 0)) { setQuote(null); return; }
+    let cancelled = false;
+    setQuoting(true);
+    getDiscountQuote({ tier: targetTier, period: annual ? "annual" : "monthly", list: price, code: appliedCode })
+      .then((q) => {
+        if (cancelled) return;
+        if (appliedCode && q.coupon_status && q.coupon_status !== "ok" && q.coupon_status !== "better_offer") {
+          // The typed code does not work: say why, drop it, and the next pass shows the automatic offer (if any).
+          setCouponError(discountErrorMessage(`COUPON_${q.coupon_status.toUpperCase()}`));
+          setAppliedCode(null);
+          return;
+        }
+        if (appliedCode) setCouponError(null);
+        setQuote(q);
+      })
+      .catch(() => { if (!cancelled) setQuote(null); })
+      .finally(() => { if (!cancelled) setQuoting(false); });
+    return () => { cancelled = true; };
+  }, [open, discountsAllowed, quoteReady, price, targetTier, annual, appliedCode]);
+
+  const hasDiscount = !!quote && quote.source !== null && quote.amount_off > 0;
+  const finalPrice = hasDiscount ? quote.final_amount : price;
+  const shownPrice = serverAmount ?? finalPrice;
+  const betterOffer = quote?.coupon_status === "better_offer" && !!appliedCode;
+  const applyCode = () => {
+    const c = codeInput.trim().toUpperCase();
+    if (!c) return;
+    setCouponError(null);
+    setAppliedCode(c);
+  };
+  const removeCode = () => {
+    setAppliedCode(null);
+    setCodeInput("");
+    setCouponError(null);
+  };
 
   // Check if plan will be scheduled or activated immediately
   const planEnd = profile?.plan_end ? parseISO(profile.plan_end) : null;
@@ -126,16 +181,29 @@ const UpgradeCheckoutDialog = ({
     setBusy(true);
     const { data, error } = await supabase.functions.invoke("create-plan-upgrade-order", {
       // Monthly sends no billing_period (the server default), so an older order function still works.
-      body: annual ? { target_tier: targetTier, billing_period: "annual" } : { target_tier: targetTier },
+      body: {
+        target_tier: targetTier,
+        ...(annual ? { billing_period: "annual" } : {}),
+        ...(appliedCode && discountsAllowed ? { coupon_code: appliedCode } : {}),
+      },
     });
     if (error || !data?.payment_id) {
       const info = await paymentErrorInfo(error, "Couldn't start checkout. Please try again shortly.");
       if (info.unavailable) setUnavailableNow(true);
-      toast.error(info.message);
+      if (info.code?.startsWith("COUPON_")) {
+        // The server refused the code: show why and let the doctor pay without it.
+        setCouponError(discountErrorMessage(info.code));
+        setAppliedCode(null);
+      } else {
+        toast.error(info.message);
+      }
       setBusy(false);
       return;
     }
     const o: Order = data;
+    // The server's price is the truth: the button and total switch to it (it can differ from the preview).
+    const charged = Number(o.amount) / 100;
+    if (Number.isFinite(charged) && charged > 0) setServerAmount(charged);
     const approved = await approveTestPayment(o.payment_id);
     if (!("response" in approved)) {
       toast.error(approved.message);
@@ -157,7 +225,7 @@ const UpgradeCheckoutDialog = ({
         </DialogHeader>
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Pay ₹{price.toLocaleString("en-IN")}{annual ? " for one year" : "/month"} to {noActivePlan ? "reactivate" : "switch"} to {toLabel} — {schedulingMessage}
+            Pay ₹{shownPrice.toLocaleString("en-IN")}{annual ? " for one year" : "/month"} to {noActivePlan ? "reactivate" : "switch"} to {toLabel} — {schedulingMessage}
           </p>
           {annualAvailable && (
             <div role="radiogroup" aria-label="Billing period" className="grid grid-cols-2 gap-2">
@@ -192,6 +260,46 @@ const UpgradeCheckoutDialog = ({
           {hasCustomPrice && (
             <p className="text-xs text-muted-foreground">Your custom price is billed monthly. Annual billing is available on standard prices.</p>
           )}
+          {discountsAllowed && (
+            <div className="space-y-2" data-testid="discount-section">
+              {appliedCode ? (
+                <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+                  <span>Code <span className="font-semibold">{appliedCode}</span></span>
+                  <button type="button" onClick={removeCode} disabled={busy} className="text-xs text-royal underline">Remove</button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    value={codeInput}
+                    onChange={(e) => { setCodeInput(e.target.value.toUpperCase().replace(/\s/g, "").slice(0, 32)); setCouponError(null); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyCode(); } }}
+                    placeholder="Coupon code"
+                    aria-label="Coupon code"
+                    className="h-9 uppercase"
+                    disabled={busy}
+                    autoComplete="off"
+                  />
+                  <Button type="button" variant="outline" size="sm" className="h-9" onClick={applyCode} disabled={busy || !codeInput.trim()}>Apply</Button>
+                </div>
+              )}
+              {couponError && <p role="alert" className="text-xs text-destructive">{couponError}</p>}
+              {betterOffer && <p className="text-xs text-muted-foreground">A better offer was applied instead of this code.</p>}
+              {hasDiscount && (
+                <div className="space-y-1 rounded-lg border border-border p-3 text-sm">
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>List price</span><span>₹{price.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div className="flex justify-between text-success">
+                    <span>{discountSourceLabel(quote, appliedCode)}</span><span>-₹{quote.amount_off.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-border pt-1 font-semibold text-foreground">
+                    <span>Total</span><span>₹{shownPrice.toLocaleString("en-IN")}</span>
+                  </div>
+                </div>
+              )}
+              {quoting && !hasDiscount && <p className="text-xs text-muted-foreground">Checking offers…</p>}
+            </div>
+          )}
           <div>
             <p className="text-xs font-medium mb-1.5">{toLabel} includes:</p>
             <ul className="space-y-1 text-sm text-muted-foreground">
@@ -208,7 +316,7 @@ const UpgradeCheckoutDialog = ({
             </p>
           )}
           <Button onClick={startCheckout} disabled={busy || !checkoutReady || paymentsUnavailable} className="w-full">
-            {busy ? "Processing…" : `Pay ₹${price.toLocaleString("en-IN")} & ${willBeScheduled ? "Schedule" : noActivePlan ? "Reactivate" : "Upgrade"}`}
+            {busy ? "Processing…" : `Pay ₹${shownPrice.toLocaleString("en-IN")} & ${willBeScheduled ? "Schedule" : noActivePlan ? "Reactivate" : "Upgrade"}`}
           </Button>
         </div>
 

@@ -20,7 +20,9 @@ export type SAPermissionKey =
   | "audit.view"
   | "notifications.view" | "notifications.manage"
   | "phi.view"
-  | "mr.view" | "mr.manage";
+  | "mr.view" | "mr.manage"
+  | "referrals.view" | "referrals.manage"
+  | "discounts.view" | "discounts.manage";
 
 export type SAPermissions = Partial<Record<SAPermissionKey, boolean>>;
 
@@ -86,6 +88,14 @@ export const SA_PERMISSION_MODULES: SAPermissionModule[] = [
     { key: "mr.view", label: "View MR Program" },
     { key: "mr.manage", label: "Approve / Reject MRs" },
   ]},
+  { key: "referrals", label: "Referrals", permissions: [
+    { key: "referrals.view", label: "View Referrals" },
+    { key: "referrals.manage", label: "Change referral settings, void rewards" },
+  ]},
+  { key: "discounts", label: "Discounts & Coupons", permissions: [
+    { key: "discounts.view", label: "View Discounts & Coupons" },
+    { key: "discounts.manage", label: "Create / Edit Discounts & Coupons" },
+  ]},
 ];
 
 export const ALL_SA_PERMISSION_KEYS: SAPermissionKey[] = SA_PERMISSION_MODULES.flatMap((m) => m.permissions.map((p) => p.key));
@@ -113,5 +123,7 @@ export const SA_ROUTE_PERMISSIONS: { prefix: string; permission: SAPermissionKey
   { prefix: "/superadmin/audit-log", permission: "audit.view" },
   { prefix: "/superadmin/notifications", permission: "notifications.view" },
   { prefix: "/superadmin/mr-program", permission: "mr.view" },
+  { prefix: "/superadmin/referrals", permission: "referrals.view" },
+  { prefix: "/superadmin/discounts", permission: "discounts.view" },
   { prefix: "/superadmin/team", permission: null },
 ];

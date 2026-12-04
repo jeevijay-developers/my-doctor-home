@@ -315,6 +315,7 @@ export type Database = {
         Row: {
           doctor_id: string
           extra_seats: number
+          max_doctors_override: number | null
           reason: string | null
           set_at: string
           set_by: string | null
@@ -323,6 +324,7 @@ export type Database = {
         Insert: {
           doctor_id: string
           extra_seats?: number
+          max_doctors_override?: number | null
           reason?: string | null
           set_at?: string
           set_by?: string | null
@@ -330,6 +332,7 @@ export type Database = {
         Update: {
           doctor_id?: string
           extra_seats?: number
+          max_doctors_override?: number | null
           reason?: string | null
           set_at?: string
           set_by?: string | null
@@ -423,6 +426,28 @@ export type Database = {
           },
         ]
       }
+      code_attempts: {
+        Row: {
+          at: string
+          id: number
+          kind: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          at?: string
+          id?: number
+          kind: string
+          user_id: string
+        }
+        Update: {
+          at?: string
+          id?: number
+          kind?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       custom_plan_social_marketing: {
         Row: {
           access_confirmed: boolean
@@ -511,6 +536,126 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "doctor_custom_plans"
             referencedColumns: ["doctor_id"]
+          },
+        ]
+      }
+      discount_campaigns: {
+        Row: {
+          active: boolean
+          banner_text: string | null
+          code: string | null
+          created_at: string
+          created_by: string | null
+          discount_type: string
+          ends_at: string | null
+          id: string
+          kind: string
+          max_redemptions: number | null
+          name: string
+          new_doctors_only: boolean
+          per_doctor_limit: number | null
+          periods: string[]
+          starts_at: string
+          tiers: string[]
+          updated_at: string
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          banner_text?: string | null
+          code?: string | null
+          created_at?: string
+          created_by?: string | null
+          discount_type: string
+          ends_at?: string | null
+          id?: string
+          kind: string
+          max_redemptions?: number | null
+          name: string
+          new_doctors_only?: boolean
+          per_doctor_limit?: number | null
+          periods?: string[]
+          starts_at?: string
+          tiers?: string[]
+          updated_at?: string
+          value: number
+        }
+        Update: {
+          active?: boolean
+          banner_text?: string | null
+          code?: string | null
+          created_at?: string
+          created_by?: string | null
+          discount_type?: string
+          ends_at?: string | null
+          id?: string
+          kind?: string
+          max_redemptions?: number | null
+          name?: string
+          new_doctors_only?: boolean
+          per_doctor_limit?: number | null
+          periods?: string[]
+          starts_at?: string
+          tiers?: string[]
+          updated_at?: string
+          value?: number
+        }
+        Relationships: []
+      }
+      discount_redemptions: {
+        Row: {
+          amount_off: number
+          campaign_id: string
+          created_at: string
+          doctor_id: string
+          id: string
+          payment_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_off: number
+          campaign_id: string
+          created_at?: string
+          doctor_id: string
+          id?: string
+          payment_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount_off?: number
+          campaign_id?: string
+          created_at?: string
+          doctor_id?: string
+          id?: string
+          payment_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "discount_redemptions_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "discount_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "discount_redemptions_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "discount_redemptions_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: true
+            referencedRelation: "plan_upgrade_payments"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1041,6 +1186,52 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      mr_profiles: {
+        Row: {
+          city: string | null
+          company: string | null
+          created_at: string
+          email: string
+          full_name: string
+          id: string
+          phone: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          state: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          city?: string | null
+          company?: string | null
+          created_at?: string
+          email: string
+          full_name: string
+          id: string
+          phone: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          state: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          city?: string | null
+          company?: string | null
+          created_at?: string
+          email?: string
+          full_name?: string
+          id?: string
+          phone?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          state?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       notification_logs: {
         Row: {
@@ -3837,13 +4028,17 @@ export type Database = {
         Row: {
           amount: number
           billing_period: string
+          campaign_id: string | null
           created_at: string
           currency: string
+          discount_amount: number
+          discount_source: string | null
           doctor_id: string
           from_tier: string
           id: string
           is_mock: boolean
           kind: string
+          list_amount: number | null
           needs_refund: boolean
           needs_refund_reason: string | null
           period_end: string | null
@@ -3852,6 +4047,7 @@ export type Database = {
           razorpay_order_id: string | null
           razorpay_payment_id: string | null
           razorpay_signature: string | null
+          reward_id: string | null
           seats_quantity: number | null
           status: Database["public"]["Enums"]["payment_txn_status"]
           target_tier: string
@@ -3862,13 +4058,17 @@ export type Database = {
         Insert: {
           amount: number
           billing_period?: string
+          campaign_id?: string | null
           created_at?: string
           currency?: string
+          discount_amount?: number
+          discount_source?: string | null
           doctor_id: string
           from_tier: string
           id?: string
           is_mock?: boolean
           kind?: string
+          list_amount?: number | null
           needs_refund?: boolean
           needs_refund_reason?: string | null
           period_end?: string | null
@@ -3877,6 +4077,7 @@ export type Database = {
           razorpay_order_id?: string | null
           razorpay_payment_id?: string | null
           razorpay_signature?: string | null
+          reward_id?: string | null
           seats_quantity?: number | null
           status?: Database["public"]["Enums"]["payment_txn_status"]
           target_tier: string
@@ -3886,13 +4087,17 @@ export type Database = {
         Update: {
           amount?: number
           billing_period?: string
+          campaign_id?: string | null
           created_at?: string
           currency?: string
+          discount_amount?: number
+          discount_source?: string | null
           doctor_id?: string
           from_tier?: string
           id?: string
           is_mock?: boolean
           kind?: string
+          list_amount?: number | null
           needs_refund?: boolean
           needs_refund_reason?: string | null
           period_end?: string | null
@@ -3901,6 +4106,7 @@ export type Database = {
           razorpay_order_id?: string | null
           razorpay_payment_id?: string | null
           razorpay_signature?: string | null
+          reward_id?: string | null
           seats_quantity?: number | null
           status?: Database["public"]["Enums"]["payment_txn_status"]
           target_tier?: string
@@ -3909,10 +4115,24 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "plan_upgrade_payments_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "discount_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "plan_upgrade_payments_doctor_id_fkey"
             columns: ["doctor_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_upgrade_payments_reward_id_fkey"
+            columns: ["reward_id"]
+            isOneToOne: false
+            referencedRelation: "referral_rewards"
             referencedColumns: ["id"]
           },
         ]
@@ -4283,6 +4503,9 @@ export type Database = {
           razorpay_payment_enabled: boolean
           razorpay_product_id: string | null
           razorpay_stakeholder_id: string | null
+          referral_code: string | null
+          referred_at: string | null
+          referred_by: string | null
           registration_number: string | null
           signature_url: string | null
           slug: string | null
@@ -4331,6 +4554,9 @@ export type Database = {
           razorpay_payment_enabled?: boolean
           razorpay_product_id?: string | null
           razorpay_stakeholder_id?: string | null
+          referral_code?: string | null
+          referred_at?: string | null
+          referred_by?: string | null
           registration_number?: string | null
           signature_url?: string | null
           slug?: string | null
@@ -4378,6 +4604,9 @@ export type Database = {
           razorpay_payment_enabled?: boolean
           razorpay_product_id?: string | null
           razorpay_stakeholder_id?: string | null
+          referral_code?: string | null
+          referred_at?: string | null
+          referred_by?: string | null
           registration_number?: string | null
           signature_url?: string | null
           slug?: string | null
@@ -4390,7 +4619,15 @@ export type Database = {
           verification_status?: string
           verified_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_referred_by_fkey"
+            columns: ["referred_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       queue_events: {
         Row: {
@@ -4449,6 +4686,124 @@ export type Database = {
           window_start?: string
         }
         Relationships: []
+      }
+      referral_rewards: {
+        Row: {
+          created_at: string
+          expires_at: string
+          id: string
+          percent: number
+          referral_id: string
+          referrer_id: string
+          status: string
+          updated_at: string
+          used_payment_id: string | null
+          void_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          id?: string
+          percent: number
+          referral_id: string
+          referrer_id: string
+          status?: string
+          updated_at?: string
+          used_payment_id?: string | null
+          void_reason?: string | null
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          id?: string
+          percent?: number
+          referral_id?: string
+          referrer_id?: string
+          status?: string
+          updated_at?: string
+          used_payment_id?: string | null
+          void_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "referral_rewards_referral_id_fkey"
+            columns: ["referral_id"]
+            isOneToOne: true
+            referencedRelation: "referrals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referral_rewards_referrer_id_fkey"
+            columns: ["referrer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referral_rewards_used_payment_id_fkey"
+            columns: ["used_payment_id"]
+            isOneToOne: false
+            referencedRelation: "plan_upgrade_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      referrals: {
+        Row: {
+          created_at: string
+          id: string
+          qualified_at: string | null
+          qualifying_payment_id: string | null
+          referred_id: string
+          referrer_id: string
+          reject_reason: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          qualified_at?: string | null
+          qualifying_payment_id?: string | null
+          referred_id: string
+          referrer_id: string
+          reject_reason?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          qualified_at?: string | null
+          qualifying_payment_id?: string | null
+          referred_id?: string
+          referrer_id?: string
+          reject_reason?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "referrals_qualifying_payment_id_fkey"
+            columns: ["qualifying_payment_id"]
+            isOneToOne: false
+            referencedRelation: "plan_upgrade_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referrals_referred_id_fkey"
+            columns: ["referred_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referrals_referrer_id_fkey"
+            columns: ["referrer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       reviews: {
         Row: {
@@ -5801,6 +6156,36 @@ export type Database = {
       }
     }
     Functions: {
+      _apply_plan_upgrade_payment_core: {
+        Args: {
+          _payment_id: string
+          _razorpay_payment_id: string
+          _signature?: string
+        }
+        Returns: Json
+      }
+      _campaign_check: {
+        Args: {
+          _cid: string
+          _doctor: string
+          _is_new: boolean
+          _period: string
+          _tier: string
+        }
+        Returns: string
+      }
+      _code_rate_limited: {
+        Args: { _kind: string; _user: string }
+        Returns: boolean
+      }
+      _ps_bool: { Args: { _default: boolean; _key: string }; Returns: boolean }
+      _ps_num: { Args: { _default: number; _key: string }; Returns: number }
+      _qualify_referral: {
+        Args: { _payment: string; _referred: string }
+        Returns: undefined
+      }
+      _sa_require: { Args: { _perm: string }; Returns: undefined }
+      _strip_order_discount: { Args: { _ids: string[] }; Returns: undefined }
       activate_scheduled_plans: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -5844,6 +6229,11 @@ export type Database = {
         Returns: Json
       }
       cancel_custom_plan: { Args: { _doctor_id: string }; Returns: undefined }
+      check_phone_registration: {
+        Args: { _intended_account_type: string; _phone: string }
+        Returns: boolean
+      }
+      claim_referral: { Args: { _code: string }; Returns: Json }
       claim_whatsapp_outbox: {
         Args: { batch_limit?: number }
         Returns: {
@@ -6034,6 +6424,7 @@ export type Database = {
         Args: { _message: string; _payment_id: string; _reason: string }
         Returns: undefined
       }
+      get_active_sale: { Args: Record<PropertyKey, never>; Returns: Json }
       get_appointment_by_token: {
         Args: { _doctor_id: string; _phone: string; _token: string }
         Returns: {
@@ -6086,6 +6477,10 @@ export type Database = {
         }[]
       }
       get_clinic_doctor_access: { Args: { _doctor_id: string }; Returns: Json }
+      get_discount_quote: {
+        Args: { _code?: string; _list: number; _period: string; _tier: string }
+        Returns: Json
+      }
       get_doctor_feature_access: {
         Args: { _doctor_id: string }
         Returns: {
@@ -6154,6 +6549,11 @@ export type Database = {
         Args: { _doctor_id: string; _phone: string; _token: string }
         Returns: Json
       }
+      get_my_referral_code: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      get_my_referrals: { Args: Record<PropertyKey, never>; Returns: Json }
       get_ndps_day_close_status: {
         Args: { _doctor_id: string; _from: string; _to: string }
         Returns: {
@@ -6601,15 +7001,6 @@ export type Database = {
           reminder_enabled: boolean
         }[]
       }
-      grant_renewal_seat_period: {
-        Args: {
-          _doctor_id: string
-          _payment_id: string
-          _qty: number
-          _starts_at: string
-        }
-        Returns: boolean
-      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -6756,6 +7147,16 @@ export type Database = {
       pharmacy_text_key: { Args: { _t: string }; Returns: string }
       pharmacy_today: { Args: Record<PropertyKey, never>; Returns: string }
       phone_owns_clinic: { Args: { _digits: string }; Returns: boolean }
+      plan_discount_quote: {
+        Args: {
+          _code?: string
+          _doctor: string
+          _list: number
+          _period: string
+          _tier: string
+        }
+        Returns: Json
+      }
       platform_int_setting: {
         Args: { _default: number; _key: string }
         Returns: number
@@ -6787,6 +7188,10 @@ export type Database = {
       prescription_template_config_valid: {
         Args: { _c: Json }
         Returns: boolean
+      }
+      price_plan_order: {
+        Args: { _code?: string; _discountable?: boolean; _payment_id: string }
+        Returns: Json
       }
       primary_practitioner_id: { Args: { _doctor_id: string }; Returns: string }
       public_booking_price: {
@@ -6877,6 +7282,10 @@ export type Database = {
         Args: { _decision: string; _doctor_id: string; _note?: string }
         Returns: Json
       }
+      review_mr_signup: {
+        Args: { _decision: string; _mr_id: string }
+        Returns: undefined
+      }
       review_patient_import_request: {
         Args: {
           _approved_cap?: number
@@ -6911,6 +7320,16 @@ export type Database = {
       sa_has_permission: {
         Args: { _permission: string; _user_id: string }
         Returns: boolean
+      }
+      sa_list_redemptions: { Args: { _campaign?: string }; Returns: Json }
+      sa_list_referrals: { Args: Record<PropertyKey, never>; Returns: Json }
+      sa_resolve_owed_back: {
+        Args: { _note?: string; _reward_id: string }
+        Returns: undefined
+      }
+      sa_void_referral_reward: {
+        Args: { _reason?: string; _reward_id: string }
+        Returns: undefined
       }
       save_social_marketing_scope: {
         Args: {
@@ -7016,6 +7435,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      set_clinic_doctor_limit: {
+        Args: { _doctor_id: string; _limit: number; _reason?: string }
+        Returns: Json
+      }
       set_clinic_doctor_seats: {
         Args: { _doctor_id: string; _extra: number; _reason: string }
         Returns: Json
@@ -7023,6 +7446,10 @@ export type Database = {
       set_clinic_slug: { Args: { _slug: string }; Returns: Json }
       set_custom_plan_appointments_limit: {
         Args: { _doctor_id: string; _limit: number }
+        Returns: undefined
+      }
+      set_discount_campaign_active: {
+        Args: { _active: boolean; _id: string }
         Returns: undefined
       }
       set_multi_doctor_settings: { Args: { _changes: Json }; Returns: Json }
@@ -7082,10 +7509,15 @@ export type Database = {
         Returns: Json
       }
       set_primary_practitioner: { Args: { _id: string }; Returns: Json }
+      set_referral_discount_settings: {
+        Args: { _changes: Json }
+        Returns: undefined
+      }
       set_service_practitioners: {
         Args: { _practitioner_ids: string[]; _service_id: string }
         Returns: Json
       }
+      settle_plan_payment: { Args: { _payment_id: string }; Returns: undefined }
       slot_lock_key: {
         Args: {
           _date: string
@@ -7173,6 +7605,10 @@ export type Database = {
       update_po_status: {
         Args: { _po_id: string; _status: string }
         Returns: undefined
+      }
+      upsert_discount_campaign: {
+        Args: { _data: Json; _id: string }
+        Returns: string
       }
       upsert_pharmacy_batch_from_grn_line: {
         Args: {
