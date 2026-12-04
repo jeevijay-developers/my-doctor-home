@@ -68,6 +68,31 @@ export function adaptDoctorPage(json: unknown): DoctorSiteData | null {
   return { profile: json.profile as unknown as Tables<"profiles">, bundle, flags };
 }
 
+/** Same content = same signature (used to skip a re-render when the live answer equals the embedded one). */
+export function doctorSiteSignature(s: DoctorSiteData): string {
+  return JSON.stringify([s.profile, s.bundle, s.flags]);
+}
+
+export const EMBEDDED_PAGE_ID = "__doctor_page__";
+
+/**
+ * The server-rendered HTML of /dr/:slug carries the get_public_doctor_page answer in a JSON script tag.
+ * One-shot and only for the slug it was rendered for; null in every other case (other pages, tests, a
+ * tag that does not parse), and the page then loads from the network as before.
+ */
+export function takeEmbeddedDoctorPage(slug: string): DoctorSiteData | null {
+  if (typeof document === "undefined") return null;
+  const el = document.getElementById(EMBEDDED_PAGE_ID);
+  if (!el) return null;
+  el.remove();
+  try {
+    const site = adaptDoctorPage(JSON.parse(el.textContent || ""));
+    return site && (site.profile as { slug?: string } | null)?.slug === slug ? site : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Loads a doctor's page data in ONE call (get_public_doctor_page). Anything unexpected (function missing,
  * error, odd answer) falls back to the original queries, so the page never depends on the new call.

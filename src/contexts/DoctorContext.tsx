@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchDoctorBundle, fetchPractitioners, loadDoctorSite, takeDoctorPrefetch } from "@/lib/doctorSite/prefetch";
+import { doctorSiteSignature, fetchDoctorBundle, fetchPractitioners, loadDoctorSite, takeDoctorPrefetch, takeEmbeddedDoctorPage } from "@/lib/doctorSite/prefetch";
 import { readPreviewMessage } from "@/lib/doctorSite/heroSettings";
 import type { PublicPractitioner } from "@/lib/practitioners/types";
 import { clinicHoursUnion } from "@/lib/practitioners/hours";
@@ -165,7 +165,11 @@ export const DoctorProvider = ({ children }: { children: ReactNode }) => {
     const load = async () => {
       // Started from main.tsx before this page's code arrived (same queries, same order).
       const pre = takeDoctorPrefetch(slug);
-      const site = (pre ? await pre.promise.catch(() => null) : null) ?? (await loadDoctorSite(slug));
+      // The server already put this page's data in the HTML (cached up to an hour), so the first paint
+      // does not wait for the network; the live answer below then replaces it if anything changed.
+      const embedded = takeEmbeddedDoctorPage(slug);
+      const live = pre ? pre.promise.catch(() => null) : null;
+      const site = embedded ?? (await live) ?? (await loadDoctorSite(slug));
       const profile = site.profile;
 
       if (!profile) {
@@ -239,6 +243,27 @@ export const DoctorProvider = ({ children }: { children: ReactNode }) => {
           () => loadFeatureFlags(id)
         )
         .subscribe();
+
+      if (embedded) {
+        const latest = (await live) ?? (await loadDoctorSite(slug));
+        if (cancelled || !latest.profile || !latest.bundle || latest.profile.id !== id) return;
+        if (doctorSiteSignature(latest) === doctorSiteSignature(embedded)) return;
+        const [s2, p2, r2, g2, st2, w2, pr2, pc2] = latest.bundle;
+        rawHoursRef.current = w2.data || [];
+        setData((d) => ({
+          ...d,
+          profile: latest.profile,
+          services: s2.data || [],
+          packages: p2.data || [],
+          reviews: r2.data || [],
+          gallery: g2.data || [],
+          settings: st2.data || {},
+          ...deriveClinic(pc2.list, w2.data || []),
+          isPremium: pr2.data === true,
+        }));
+        loadServiceMappings(id, pc2.list);
+        if (latest.flags) setFeatureFlags(latest.flags);
+      }
     };
 
     load();
