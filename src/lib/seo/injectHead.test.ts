@@ -114,7 +114,7 @@ describe("renderPage", () => {
   it("injects bodyHtml into #root only when provided", () => {
     expect(renderPage(TEMPLATE, page())).toContain('<div id="root"></div>');
     const out = renderPage(TEMPLATE, page({ bodyHtml: "<main>hi</main>" }));
-    expect(out).toMatch(/<div id="root"><div style="[^"]*clip:rect\(0,0,0,0\)[^"]*"><main>hi<\/main><\/div><\/div>/);
+    expect(out).toMatch(/<div id="root"><div data-ssr style="[^"]*clip:rect\(0,0,0,0\)[^"]*"><main>hi<\/main><\/div><\/div>/);
     expect(out).not.toMatch(/display:\s*none/);
   });
 
@@ -146,5 +146,22 @@ describe("renderPage", () => {
     const twice = renderPage(once, page({ jsonLd: [{ a: 1 }] }));
     expect(twice.match(/<title>/g)).toHaveLength(1);
     expect(twice.match(/application\/ld\+json/g)).toHaveLength(1);
+  });
+});
+
+describe("renderPage with a body already baked into the template (homepage)", () => {
+  const baked = `<html><head><title>x</title></head><body><div id="root"><div data-ssr style="a:b"><main><h1>Home</h1><ul><li>x</li></ul></main></div></div></body></html>`;
+  const page: PageHead = { title: "T", description: "d", canonical: "https://doctylia.com/about", robots: INDEXABLE, bodyHtml: "<main><h1>About</h1></main>" };
+
+  it("replaces the baked homepage body instead of leaving it or stacking a second one", () => {
+    const out = renderPage(baked, page);
+    expect(out).toContain("<h1>About</h1>");
+    expect(out).not.toContain("<h1>Home</h1>");
+    expect(out.match(/<div id="root">/g)).toHaveLength(1);
+    expect(out.match(/data-ssr/g)).toHaveLength(1);
+  });
+
+  it("still fills an empty root", () => {
+    expect(renderPage(`<head></head><div id="root"></div>`, page)).toContain("<h1>About</h1>");
   });
 });

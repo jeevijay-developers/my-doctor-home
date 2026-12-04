@@ -2,6 +2,24 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
+import { buildStaticPageHead } from "./src/lib/seo/staticPages";
+import { wrapCrawlerBody } from "./src/lib/seo/injectHead";
+
+// Vercel serves the built index.html for "/" before it applies rewrites, so the Edge function
+// can never render the homepage. Bake the homepage's crawler content into index.html instead.
+// (Other pages are rendered by api/seo.ts, which swaps this out - see ROOT_RE in injectHead.ts.)
+const bakeHomepageContent = () => ({
+  name: "bake-homepage-content",
+  apply: "build" as const,
+  transformIndexHtml: {
+    order: "post" as const,
+    handler(html: string) {
+      const body = buildStaticPageHead("https://doctylia.com", "/")?.bodyHtml;
+      if (!body || !html.includes('<div id="root"></div>')) return html;
+      return html.replace('<div id="root"></div>', `<div id="root">${wrapCrawlerBody(body)}</div>`);
+    },
+  },
+});
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -55,7 +73,7 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [react(), bakeHomepageContent(), mode === "development" && componentTagger()].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

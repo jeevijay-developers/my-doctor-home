@@ -40,6 +40,18 @@ export interface PageHead {
 export const INDEXABLE = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
 export const NOINDEX = "noindex, follow";
 
+// Visually hidden (not display:none, which crawlers may discount) so people don't see the raw
+// crawler text flash before React mounts and replaces #root's contents. The wrapper carries
+// data-ssr so renderPage can swap out a body that was already baked into the built index.html
+// (the homepage, see vite.config.ts); bodies must not contain nested <div>s.
+const HIDDEN_STYLE =
+  "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
+const ROOT_RE = /<div id="root">(?:<div data-ssr[^>]*>[\s\S]*?<\/div>)?<\/div>/;
+
+export function wrapCrawlerBody(bodyHtml: string): string {
+  return `<div data-ssr style="${HIDDEN_STYLE}">${bodyHtml}</div>`;
+}
+
 export function renderPage(template: string, page: PageHead): string {
   let html = template
     .replace(/<title>[\s\S]*?<\/title>\s*/i, "")
@@ -84,14 +96,7 @@ export function renderPage(template: string, page: PageHead): string {
 
   html = html.replace(/<\/head>/i, () => `    ${tags}\n  </head>`);
   if (page.bodyHtml) {
-    // Visually hidden (not display:none, which crawlers may discount) so people don't see
-    // the raw crawler text flash before React mounts and replaces #root's contents.
-    const hidden =
-      "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
-    html = html.replace(
-      /<div id="root"><\/div>/,
-      () => `<div id="root"><div style="${hidden}">${page.bodyHtml}</div></div>`,
-    );
+    html = html.replace(ROOT_RE, () => `<div id="root">${wrapCrawlerBody(page.bodyHtml!)}</div>`);
   }
   return html;
 }
