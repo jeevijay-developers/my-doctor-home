@@ -1,7 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { IndianRupee, Layers, LayoutDashboard, LogOut, Stethoscope, UserRound } from "lucide-react";
-import doctyliaLogo from "@/assets/doctylia-logo.webp";
-import { Button } from "@/components/ui/button";
+import doctyliaLogo from "@/assets/doctylia-logo-mr.webp";
 import { supabase } from "@/integrations/supabase/client";
 import { useMrProfile } from "@/hooks/useMrProfile";
 import { cn } from "@/lib/utils";
@@ -16,28 +15,28 @@ const TABS = [
 
 const logout = () => supabase.auth.signOut().then(() => (window.location.href = "/auth"));
 
-// Sidebar on desktop, bottom tab bar on mobile. The page background is the Doctylia pale blue.
+const initialsOf = (name: string) =>
+  name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("");
+
+// Logo + lime MR pill. The logo keeps its own proportions (fixed height, auto width).
+const Brand = () => (
+  <div className="flex items-center gap-2">
+    <img src={doctyliaLogo} alt="Doctylia" className="h-9 w-auto" />
+    <span className="rounded-full bg-[#C6E234] px-2 py-0.5 text-[11px] font-bold text-[#0D1B6E]">MR</span>
+  </div>
+);
+
+// White sidebar on desktop; a slim top bar plus bottom tab bar on mobile.
 const MrLayout = () => {
   const { profile } = useMrProfile();
+  const place = [profile?.city, profile?.state].filter(Boolean).join(", ");
 
   return (
-    <div className="min-h-screen bg-[#F0F7FF] font-body text-foreground">
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-white px-4">
-        <img src={doctyliaLogo} alt="Doctylia" className="h-7 w-auto" />
-        <div className="flex items-center gap-3">
-          <span className="max-w-[10rem] truncate text-sm font-medium text-navy sm:max-w-xs">
-            {profile?.full_name ?? ""}
-          </span>
-          <Button variant="outline" size="sm" onClick={logout} className="gap-1.5">
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Log out</span>
-            <span className="sr-only sm:hidden">Log out</span>
-          </Button>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#F0F7FF] font-body text-foreground md:flex">
+      <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col border-r border-[#E2E8F0] bg-white p-4 md:flex">
+        <div className="px-2 pb-6 pt-2"><Brand /></div>
 
-      <div className="mx-auto flex max-w-6xl">
-        <nav aria-label="MR dashboard" className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-56 shrink-0 flex-col gap-1 p-4 md:flex">
+        <nav aria-label="MR dashboard" className="flex flex-col gap-1">
           {TABS.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -45,25 +44,57 @@ const MrLayout = () => {
               end={end}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                  isActive ? "bg-royal text-white" : "text-navy hover:bg-white",
+                  "flex items-center gap-3 rounded-[10px] px-3 py-3 text-sm font-medium transition-colors",
+                  isActive ? "bg-[#E8F1FC] text-[#1565C0]" : "text-slate-700 hover:bg-slate-50",
                 )
               }
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
+              <Icon className="h-5 w-5" aria-hidden="true" />
               {label}
             </NavLink>
           ))}
         </nav>
 
-        <main className="min-w-0 flex-1 p-4 pb-24 md:p-6 md:pb-6">
+        <div className="mt-auto flex items-center gap-3 border-t border-[#E2E8F0] pt-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E0F7FA] text-sm font-bold text-[#00626F]" aria-hidden="true">
+            {initialsOf(profile?.full_name ?? "")}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold text-[#0D1B6E]">{profile?.full_name ?? ""}</div>
+            <div className="truncate text-xs text-slate-600">{place}</div>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            aria-label="Log out"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] text-slate-700 hover:bg-slate-50"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#E2E8F0] bg-white px-4 md:hidden">
+          <Brand />
+          <button
+            type="button"
+            onClick={logout}
+            aria-label="Log out"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E2E8F0] text-slate-700"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </header>
+
+        <main className="mx-auto max-w-[1200px] p-4 pb-24 md:p-8 md:pb-8">
           <Outlet />
         </main>
       </div>
 
       <nav
         aria-label="MR dashboard"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-white md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#E2E8F0] bg-white md:hidden"
       >
         {TABS.map(({ to, label, icon: Icon, end }) => (
           <NavLink
@@ -73,7 +104,7 @@ const MrLayout = () => {
             className={({ isActive }) =>
               cn(
                 "flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium",
-                isActive ? "text-royal" : "text-muted-foreground",
+                isActive ? "text-[#1565C0]" : "text-slate-600",
               )
             }
           >
