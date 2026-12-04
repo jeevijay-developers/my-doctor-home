@@ -16,6 +16,7 @@ import { normalizePhoneNumber } from "@/lib/auth/otp/productionOtpService";
 import { supabase } from "@/integrations/supabase/client";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
 import { cn } from "@/lib/utils";
+import { getStoredReferralCode } from "@/lib/mrReferral";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -181,6 +182,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
         city: mode === "signup" && accountType === "mr" ? city : undefined,
         company: mode === "signup" && accountType === "mr" ? company : undefined,
         email: mode === "signup" && accountType === "mr" ? email.trim().toLowerCase() : undefined,
+        referralCode: mode === "signup" ? getStoredReferralCode() ?? undefined : undefined,
       });
 
       if (!res.success) {

@@ -21,6 +21,7 @@ export function parseRetryAfterSeconds(message: string): number | undefined {
 function buildSignupMetadata(params: SendOtpParams): Record<string, string> | undefined {
   const data: Record<string, string> = {};
   if (params.fullName) data.full_name = params.fullName;
+  if (params.referralCode) data.ref = params.referralCode;
   if (params.accountType === "mr") {
     data.account_type = "mr";
     if (params.state) data.state = params.state;

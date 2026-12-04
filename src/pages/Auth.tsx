@@ -7,6 +7,7 @@ import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import PhoneOtpForm from "@/components/auth/PhoneOtpForm";
 import { resolvePostLoginDestination } from "@/lib/auth/resolveDestination";
+import { captureReferralCode } from "@/lib/mrReferral";
 import loginDoctor from "@/assets/login-doctor.png";
 import avatar1 from "@/assets/testimonial-doctor-1.webp";
 import avatar2 from "@/assets/testimonial-doctor-2.webp";
@@ -20,6 +21,11 @@ const Auth = () => {
   const [checkingSession, setCheckingSession] = useState(true);
   const [accountType, setAccountType] = useState<"doctor" | "mr">("doctor");
   const navigate = useNavigate();
+
+  // /auth?ref=CODE: remember it for signup (the server validates it; this is only a hint).
+  useEffect(() => {
+    captureReferralCode(searchParams.get("ref"));
+  }, [searchParams]);
 
   const rawNext = searchParams.get("next");
   const safeNext =

@@ -14,6 +14,8 @@ export interface SendOtpParams {
   company?: string;
   /** Signup only, MR account type. */
   email?: string;
+  /** Signup only. A hint for the server, which validates it (see src/lib/mrReferral.ts). */
+  referralCode?: string;
 }
 
 export interface SendOtpResult {
