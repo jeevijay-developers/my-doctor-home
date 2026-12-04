@@ -80,7 +80,7 @@ const LandingFooter = () => {
 
           <div className="grid grid-cols-3 gap-6 lg:col-span-7 lg:gap-8">
             <div>
-              <h4 className={col}>Product</h4>
+              <h3 className={col}>Product</h3>
               <ul className={list}>
                 <li><Link to="/features" className={lnk}>Features</Link></li>
                 <li><Link to="/clinic-management-software" className={lnk}>Clinic Software</Link></li>
@@ -92,7 +92,7 @@ const LandingFooter = () => {
               </ul>
             </div>
             <div>
-              <h4 className={col}>Company</h4>
+              <h3 className={col}>Company</h3>
               <ul className={list}>
                 <li><Link to="/about" onClick={handleAboutUsClick} className={lnk}>About Us</Link></li>
                 {!DIRECTORY_HIDDEN && <li><Link to="/doctors" className={lnk}>Find a Doctor</Link></li>}
@@ -100,7 +100,7 @@ const LandingFooter = () => {
               </ul>
             </div>
             <div>
-              <h4 className={col}>Legal</h4>
+              <h3 className={col}>Legal</h3>
               <ul className={list}>
                 <li><Link to="/privacy" className={lnk}>Privacy Policy</Link></li>
                 <li><Link to="/terms" className={lnk}>Terms of Service</Link></li>

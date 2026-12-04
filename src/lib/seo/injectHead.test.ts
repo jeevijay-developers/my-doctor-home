@@ -165,3 +165,13 @@ describe("renderPage with a body already baked into the template (homepage)", ()
     expect(renderPage(`<head></head><div id="root"></div>`, page)).toContain("<h1>About</h1>");
   });
 });
+
+describe("renderPage drops homepage-only tags", () => {
+  it("removes the hero preload that the homepage build adds", () => {
+    const tpl = `<html><head><link rel="preload" as="image" href="/x.webp" fetchpriority="high" data-home-only /><link rel="icon" href="/f.ico" /></head><body><div id="root"></div></body></html>`;
+    const out = renderPage(tpl, { title: "T", description: "d", canonical: "https://doctylia.com/about", robots: INDEXABLE });
+    expect(out).not.toContain("data-home-only");
+    expect(out).not.toContain("/x.webp");
+    expect(out).toContain('<link rel="icon" href="/f.ico" />');
+  });
+});

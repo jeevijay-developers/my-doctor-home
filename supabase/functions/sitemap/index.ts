@@ -42,8 +42,12 @@ type DoctorRow = {
 };
 type PostRow = {
   id: string; slug?: string | null; title?: string | null; doctor_id: string; updated_at: string | null; published_at: string | null;
-  category?: string | null; hub_hidden?: boolean | null;
+  category?: string | null; hub_hidden?: boolean | null; content_length?: number | null;
 };
+
+// Posts with a body shorter than this are served `noindex` by the edge function and left out of the sitemap.
+// KEEP IN SYNC with THIN_POST_MIN_CHARS in src/lib/seo/blogSeo.ts (a test compares the two).
+const THIN_POST_MIN_CHARS = 500;
 
 function xmlEscape(value: string): string {
   return value
@@ -102,7 +106,8 @@ Deno.serve(async (req) => {
   try {
     const doctors = await fetchDoctors(admin);
     const doctorById = new Map(doctors.map((doctor) => [doctor.id, doctor]));
-    const posts = await fetchPosts(admin);
+    // A missing content_length (migration not applied yet) is treated as "not thin".
+    const posts = (await fetchPosts(admin)).filter((p) => (p.content_length ?? THIN_POST_MIN_CHARS) >= THIN_POST_MIN_CHARS);
     const practitioners = await fetchPractitioners(admin);
 
     const urls = [
@@ -269,7 +274,7 @@ async function fetchDoctors(admin: SupabaseClient): Promise<DoctorRow[]> {
 async function fetchPosts(admin: SupabaseClient): Promise<PostRow[]> {
   // `slug`, `category` and `hub_hidden` ship in migrations; if any is missing the retry
   // drops every optional column (no hub URLs, posts listed by id).
-  let columns = "id, slug, title, doctor_id, updated_at, published_at, category, hub_hidden";
+  let columns = "id, slug, title, doctor_id, updated_at, published_at, category, hub_hidden, content_length";
   const rows: PostRow[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const run = (cols: string) =>
@@ -280,6 +285,10 @@ async function fetchPosts(admin: SupabaseClient): Promise<PostRow[]> {
         .order("id", { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
     let { data, error } = await run(columns);
+    if (error && columns.includes("content_length")) {
+      columns = columns.replace(", content_length", "");
+      ({ data, error } = await run(columns));
+    }
     if (error && columns.includes("slug")) {
       columns = "id, doctor_id, updated_at, published_at";
       ({ data, error } = await run(columns));

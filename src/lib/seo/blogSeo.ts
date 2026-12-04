@@ -45,6 +45,13 @@ export function blogAuthorPath(clinicSlug: string, doctorSlug: string): string {
   return `${doctorPath(clinicSlug)}/blog?author=${encodePathSegment(doctorSlug)}`;
 }
 
+/** Posts whose text is shorter than this are `noindex` and kept out of the sitemap (supabase/functions/sitemap keeps a copy of this number). */
+export const THIN_POST_MIN_CHARS = 500;
+
+export function isThinPost(post: { content?: string | null }): boolean {
+  return stripMarkup(post.content).length < THIN_POST_MIN_CHARS;
+}
+
 export function stripMarkup(raw: string | null | undefined): string {
   if (!raw) return "";
   return raw
@@ -174,7 +181,8 @@ export function buildBlogPostHead(input: PostInput): PageHead {
     title: meta.title,
     description: meta.description,
     canonical: meta.canonical,
-    robots: INDEXABLE,
+    // A test post or a few words of text is a thin page: let people read it, but keep it out of search.
+    robots: isThinPost(post) ? "noindex, follow" : INDEXABLE,
     ogType: "article",
     image: meta.image,
     jsonLd: [buildBlogPostJsonLd(input)],

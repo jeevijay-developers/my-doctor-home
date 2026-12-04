@@ -7,6 +7,8 @@ import {
   buildBlogPostJsonLd,
   buildBlogPostMeta,
   stripMarkup,
+  isThinPost,
+  THIN_POST_MIN_CHARS,
   type BlogPostLike,
 } from "./blogSeo";
 import { INDEXABLE } from "./injectHead";
@@ -116,7 +118,7 @@ describe("buildBlogPostHead", () => {
     const head = buildBlogPostHead({
       origin,
       doctor: { ...doctor, full_name: "A<b>", slug: "dr a/b" },
-      post: post({ title: "<script>alert(1)</script>", content: "<img src=x onerror=1> body & more" }),
+      post: post({ title: "<script>alert(1)</script>", content: "<img src=x onerror=1> body & more " + "Healthy habits add up over the years. ".repeat(20) }),
     });
     expect(head.robots).toBe(INDEXABLE);
     expect(head.ogType).toBe("article");
@@ -287,5 +289,25 @@ describe("blog author = practitioner (multi-doctor clinic)", () => {
     expect(crumbs(buildBlogPostJsonLd(withP))).toEqual(crumbs(buildBlogPostJsonLd({ origin, doctor: clinic, post: post() })));
     const body = buildBlogPostHead(withP).bodyHtml;
     expect(body).toContain('By <a href="/dr/dr-a/blog?author=ravi-kumar">Dr. Ravi Kumar</a>, Orthodontist');
+  });
+});
+
+describe("thin posts", () => {
+  const long = "Brushing twice a day matters. ".repeat(30);
+  it("counts the visible text, not the markup", () => {
+    expect(THIN_POST_MIN_CHARS).toBe(500);
+    expect(isThinPost({ content: "hgghuyg" })).toBe(true);
+    expect(isThinPost({ content: null })).toBe(true);
+    expect(isThinPost({ content: "<p>" + "a".repeat(100) + "</p>" + "<img src='" + "x".repeat(600) + "'>" })).toBe(true);
+    expect(isThinPost({ content: long })).toBe(false);
+  });
+  it("serves a thin post noindex and a real article indexable", () => {
+    expect(buildBlogPostHead({ origin, doctor, post: post({ content: "dog" }) }).robots).toBe("noindex, follow");
+    expect(buildBlogPostHead({ origin, doctor, post: post({ content: long }) }).robots).toBe(INDEXABLE);
+  });
+  it("keeps the sitemap function's copy of the threshold in sync", async () => {
+    const { readFileSync } = await import("node:fs");
+    const fn = readFileSync("supabase/functions/sitemap/index.ts", "utf8");
+    expect(fn).toContain(`const THIN_POST_MIN_CHARS = ${THIN_POST_MIN_CHARS};`);
   });
 });

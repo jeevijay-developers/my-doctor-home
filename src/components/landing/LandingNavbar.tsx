@@ -110,6 +110,8 @@ const LandingNavbar = () => {
           mobileOpen ? "translate-x-0" : "translate-x-full"
         }`}
         aria-hidden={!mobileOpen}
+        // `inert` takes the off-screen links out of the tab order (aria-hidden alone leaves them focusable).
+        {...(!mobileOpen ? ({ inert: "" } as Record<string, string>) : {})}
       >
         {NAV_LINKS.map((link) => renderLink(link, "block py-1 text-sm font-semibold text-muted-foreground", () => setMobileOpen(false)))}
         <div className="flex gap-2 pt-3">
