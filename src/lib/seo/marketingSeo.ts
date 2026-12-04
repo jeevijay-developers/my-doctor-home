@@ -36,6 +36,9 @@ export function marketingBodyHtml(page: MarketingPage): string {
               (s.bullets?.length ? `<ul>${s.bullets.map((b) => `<li>${e(b)}</li>`).join("")}</ul>` : ""),
           )
           .join("");
+  const faq = page.faq?.length
+    ? `<h2>Common questions</h2>${page.faq.map((f) => `<h3>${e(f.q)}</h3><p>${e(f.a)}</p>`).join("")}`
+    : "";
   const related = page.related
     .map((path) => getMarketingPage(path))
     .filter((p): p is MarketingPage => !!p)
@@ -51,7 +54,7 @@ export function marketingBodyHtml(page: MarketingPage): string {
   const extra = others.filter((p) => otherLinks[p]).map((p) => `<li><a href="${p}">${e(otherLinks[p])}</a></li>`).join("");
   const note = page.comparison ? `<p>${e(COMPARISON_NOTE)}</p>` : "";
   return (
-    `<main>${crumbs}<h1>${e(page.h1)}</h1><p>${e(page.lead)}</p>${sections}${relatedHtml}${extra ? `<ul>${extra}</ul>` : ""}` +
+    `<main>${crumbs}<h1>${e(page.h1)}</h1><p>${e(page.lead)}</p>${sections}${faq}${relatedHtml}${extra ? `<ul>${extra}</ul>` : ""}` +
     `<p><a href="/auth?mode=signup">Start a 7-day free trial</a> · <a href="/demo">Book a demo</a></p>${note}` +
     `<p>Last updated ${e(MARKETING_UPDATED_LABEL)}.</p></main>`
   );
@@ -75,6 +78,30 @@ export function marketingJsonLd(origin: string, page: MarketingPage) {
         dateModified: MARKETING_UPDATED,
         isPartOf: { "@type": "WebSite", "@id": `${origin}/#website` },
       },
+      {
+        "@type": "Organization",
+        "@id": `${origin}/#organization`,
+        name: "Doctylia",
+        legalName: "Jeevijay Technologies Pvt. Ltd.",
+        url: `${origin}/`,
+        logo: `${origin}/doctylia-logo.png`,
+      },
+      ...(page.group === "head"
+        ? [
+            {
+              "@type": "SoftwareApplication",
+              "@id": `${origin}/#software`,
+              name: "Doctylia",
+              applicationCategory: "BusinessApplication",
+              operatingSystem: "Web",
+              inLanguage: "en-IN",
+              description: page.lead,
+              url,
+              featureList: page.sections.find((s) => s.h2 === "What you get with Doctylia")?.bullets ?? page.sections[0]?.bullets ?? [],
+              publisher: { "@id": `${origin}/#organization` },
+            },
+          ]
+        : []),
       {
         "@type": "BreadcrumbList",
         itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: c.item })),
