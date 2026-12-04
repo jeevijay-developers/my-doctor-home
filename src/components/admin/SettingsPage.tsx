@@ -27,6 +27,7 @@ import ProfilePage from "./ProfilePage";
 import SeoHealthCard from "./SeoHealthCard";
 import VerificationCard from "./VerificationCard";
 import DeleteAccountDialog from "./DeleteAccountDialog";
+import ReferralPage from "./ReferralPage";
 import CustomPlanSection from "./CustomPlanSection";
 import { useCustomPlan } from "@/hooks/useCustomPlan";
 import { applyCustomPlanToBullets, customPlanApplication } from "@/lib/customPlan";
@@ -520,6 +521,7 @@ const SettingsPage = () => {
           <div className="space-y-6">
             {isMulti && role === "owner" && profile?.id && <ClinicalVisibilityCard clinicId={profile.id} />}
             {isMulti && role === "owner" && profile?.id && <DoctorEarningsCard clinicId={profile.id} />}
+            {!isStaff && <ReferralPage embedded />}
             <Card className="border-destructive/30 shadow-none">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-destructive"><Trash2 className="h-5 w-5" /> Danger Zone</CardTitle>

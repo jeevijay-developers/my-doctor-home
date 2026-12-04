@@ -36,6 +36,8 @@ vi.mock("@/hooks/usePractitioners", () => ({ usePractitioners: vi.fn(() => ({ is
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 // The Search visibility card runs its own queries; its behaviour is covered in SeoHealthCard.test.tsx.
 vi.mock("./SeoHealthCard", () => ({ default: () => <div data-testid="seo-health-card" /> }));
+// Refer & Earn loads its own data (covered by its own page); here we only check it is placed in the Account tab.
+vi.mock("./ReferralPage", () => ({ default: () => <div data-testid="referral-section" /> }));
 vi.mock("@/integrations/supabase/client", () => {
   const chain = (resolved: any = { data: null, error: null }): any => {
     const promise = Promise.resolve(resolved);

@@ -1,4 +1,4 @@
-import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, ClipboardList, UserCog, LifeBuoy, Stethoscope, Pill, Gift } from "lucide-react";
+import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, ClipboardList, UserCog, LifeBuoy, Stethoscope, Pill } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,7 +43,6 @@ const mainItems: {
   { title: "Staff Management", url: "/admin/staff", icon: UserCog, permission: "staff.view" },
   { title: "Doctors", url: "/admin/doctors", icon: Stethoscope, permission: "practitioners.view", multiDoctor: true },
   { title: "Pharmacy", url: "/admin/pharmacy", icon: Pill, permission: "pharmacy.view", anyOf: ["pharmacy.view", "pharmacy.manage", "pharmacy.purchase", "pharmacy.dispense"], pharmacyGated: true },
-  { title: "Refer & Earn", url: "/admin/refer", icon: Gift, permission: null, ownerOnly: true },
   // Not permission-gated (matches the /admin/support route): every doctor and staff member can raise a ticket.
   { title: "Contact Support", url: "/admin/support", icon: LifeBuoy, permission: null, alwaysVisible: true },
   // Profile now lives inside Settings as a tab, so Settings is gated on
