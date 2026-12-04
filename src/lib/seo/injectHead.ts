@@ -35,6 +35,8 @@ export interface PageHead {
   preloadImage?: string;
   /** Same-origin .woff2 files that style above-the-fold text, fetched before the CSS that names them is parsed. */
   preloadFonts?: string[];
+  /** Public data for the page's own JavaScript, as a JSON script tag with this id (never executed). */
+  embed?: { id: string; data: unknown };
 }
 
 export const INDEXABLE = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
@@ -59,7 +61,8 @@ export function renderPage(template: string, page: PageHead): string {
     // Tags the homepage build adds for itself (e.g. the hero image preload) must not leak onto other pages.
     .replace(/<link\b[^>]*\bdata-home-only\b[^>]*>\s*/gi, "")
     .replace(/<meta\s+(?:name|property)="(?:description|robots|og:[^"]*|twitter:[^"]*)"[^>]*>\s*/gi, "")
-    .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, "");
+    .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, "")
+    .replace(/<script\s+id="[^"]*"\s+type="application\/json">[\s\S]*?<\/script>\s*/gi, "");
 
   const t = escapeHtml(page.title);
   const d = escapeHtml(page.description);
@@ -94,6 +97,9 @@ export function renderPage(template: string, page: PageHead): string {
         ]
       : []),
     ...(page.jsonLd ?? []).map((j) => `<script type="application/ld+json">${jsonForScript(j)}</script>`),
+    ...(page.embed
+      ? [`<script id="${escapeHtml(page.embed.id)}" type="application/json">${jsonForScript(page.embed.data)}</script>`]
+      : []),
   ].join("\n    ");
 
   html = html.replace(/<\/head>/i, () => `    ${tags}\n  </head>`);

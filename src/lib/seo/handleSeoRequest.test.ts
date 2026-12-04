@@ -49,6 +49,24 @@ describe("handleSeoRequest - doctor", () => {
     expect(html).toContain('as="font" type="font/woff2" href="/fonts/newsreader-latin.woff2" crossorigin');
   });
 
+  it("uses the one-call page data and embeds it safely for the browser", async () => {
+    const handler = await fresh();
+    const bundle = {
+      profile,
+      services: [{ name: "Ear </script> wash", price: 300 }],
+      packages: [], reviews: [{ rating: 5 }], gallery: [], settings: {}, working_hours: [],
+      premium: true, practitioners: [], flags: [],
+    };
+    const f = fakeFetch({ "/get_public_doctor_page": () => bundle });
+    const res = await handler(req("kind=doctor&slug=dr-a"), env, f);
+    const html = await res.text();
+    expect(html).toContain('<script id="__doctor_page__" type="application/json">');
+    expect(html).not.toContain("Ear </script> wash");
+    expect(html).toContain("Ear \\u003c/script> wash");
+    const calls = (f as any).mock.calls.map((c: any[]) => String(c[0]));
+    expect(calls.some((u: string) => u.includes("/rest/v1/profiles"))).toBe(false);
+  });
+
   it("404s unknown slugs with noindex", async () => {
     const handler = await fresh();
     const res = await handler(req("kind=doctor&slug=nobody"), env, fakeFetch({}));

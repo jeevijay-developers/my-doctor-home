@@ -168,20 +168,32 @@ async function oldSlugRedirect(up: Upstream, origin: string, reqUrl: URL, slug: 
 
 async function doctorPage(up: Upstream, template: string, origin: string, slug: string, reqUrl: URL): Promise<Response> {
   const path = `/dr/${slug}`;
-  const profiles = await up.select("profiles", `select=${PUBLIC_PROFILE_COLUMNS}&slug=eq.${enc(slug)}&onboarding_completed=eq.true&limit=1`);
+  // One call for everything the page shows (also embedded for the browser). If it is unavailable or odd,
+  // the original separate queries below answer instead.
+  const bundle = await up.rpc("get_public_doctor_page", { _slug: slug }).catch(() => null);
+  const usable = bundle && typeof bundle === "object" && bundle.profile && typeof bundle.profile.id === "string";
+  const profiles = usable ? [bundle.profile] : await up.select("profiles", `select=${PUBLIC_PROFILE_COLUMNS}&slug=eq.${enc(slug)}&onboarding_completed=eq.true&limit=1`);
   const profile = profiles?.[0];
 
   if (!profile) return (await oldSlugRedirect(up, origin, reqUrl, slug, "")) ?? notFound(template, origin, path);
   if (profile.plan_status === "cancelled") return notFound(template, origin, path);
 
   const id = enc(profile.id);
-  const [allServices, reviews, settingsRows, practitioners] = await Promise.all([
-    up.select("services", `select=name,description,price,duration,type&doctor_id=eq.${id}&active=eq.true&order=sort_order&limit=12`),
-    up.select("reviews", `select=rating&doctor_id=eq.${id}&is_visible=eq.true`),
-    up.select("website_settings", `select=*&doctor_id=eq.${id}&limit=1`),
-    // Best-effort: if this fails the page renders exactly as it does for a single-doctor clinic.
-    up.rpc("get_public_practitioners", { _doctor_id: profile.id }).catch(() => null) as Promise<PractitionerSeo[] | null>,
-  ]);
+  const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+  const [allServices, reviews, settingsRows, practitioners] = usable
+    ? [
+        list(bundle.services).slice(0, 12).map((s) => ({ name: s.name, description: s.description, price: s.price, duration: s.duration, type: s.type })),
+        list(bundle.reviews).map((r) => ({ rating: r.rating })),
+        bundle.settings && typeof bundle.settings === "object" ? [bundle.settings] : [],
+        Array.isArray(bundle.practitioners) ? (bundle.practitioners as PractitionerSeo[]) : null,
+      ]
+    : await Promise.all([
+        up.select("services", `select=name,description,price,duration,type&doctor_id=eq.${id}&active=eq.true&order=sort_order&limit=12`),
+        up.select("reviews", `select=rating&doctor_id=eq.${id}&is_visible=eq.true`),
+        up.select("website_settings", `select=*&doctor_id=eq.${id}&limit=1`),
+        // Best-effort: if this fails the page renders exactly as it does for a single-doctor clinic.
+        up.rpc("get_public_practitioners", { _doctor_id: profile.id }).catch(() => null) as Promise<PractitionerSeo[] | null>,
+      ]);
   const settings = settingsRows?.[0] ?? {};
   const services = servicesWithoutOnlineWhenOff<{ name: string; type?: string | null }>(allServices, isOnlineConsultationOffered({ showOnlineConsultation: settings.show_online_consultation }));
   const team = Array.isArray(practitioners) ? practitioners : undefined;
@@ -191,10 +203,12 @@ async function doctorPage(up: Upstream, template: string, origin: string, slug: 
   // for team clinics (a single doctor has the portrait). Both are best-effort.
   let workingHours: any[] = [];
   let clinicImage: string | null = null;
-  const [hours, gallery] = await Promise.all([
-    up.select("working_hours", `select=${HOURS_COLUMNS}&doctor_id=eq.${id}&limit=500`).catch(() => []),
-    multi ? up.select("gallery_photos", `select=photo_url&doctor_id=eq.${id}&order=sort_order&limit=1`).catch(() => []) : Promise.resolve([]),
-  ]);
+  const [hours, gallery] = usable
+    ? [list(bundle.working_hours), list(bundle.gallery).slice(0, 1)]
+    : await Promise.all([
+        up.select("working_hours", `select=${HOURS_COLUMNS}&doctor_id=eq.${id}&limit=500`).catch(() => []),
+        multi ? up.select("gallery_photos", `select=photo_url&doctor_id=eq.${id}&order=sort_order&limit=1`).catch(() => []) : Promise.resolve([]),
+      ]);
   const activeIds = new Set(activeTeam(team).map((p) => p.id));
   // Rows of a deactivated doctor are not the clinic's hours any more.
   workingHours = (Array.isArray(hours) ? hours : []).filter((r: any) => !r.practitioner_id || activeIds.has(r.practitioner_id));
@@ -227,6 +241,8 @@ async function doctorPage(up: Upstream, template: string, origin: string, slug: 
       // this it is only discovered after the stylesheet, then swapped in.
       preloadFonts: ["/fonts/newsreader-latin.woff2"],
       jsonLd: jsonLd ? [jsonLd] : [],
+      // Same public data the page loads itself; the browser shows it at once and checks it against the live answer.
+      ...(usable ? { embed: { id: "__doctor_page__", data: bundle } } : {}),
       bodyHtml: multi
         ? buildClinicBody({ origin, profile, description: meta.description, practitioners: team!, services, workingHours, reviews })
         : buildSingleDoctorBody({ origin, profile, description: meta.description, services, workingHours, reviews }),
