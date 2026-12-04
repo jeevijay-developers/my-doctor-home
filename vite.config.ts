@@ -16,7 +16,11 @@ const bakeHomepageContent = () => ({
     handler(html: string) {
       const body = buildStaticPageHead("https://doctylia.com", "/")?.bodyHtml;
       if (!body || !html.includes('<div id="root"></div>')) return html;
-      return html.replace('<div id="root"></div>', `<div id="root">${wrapCrawlerBody(body)}</div>`);
+      // The hero image is the mobile LCP element but React only requests it after the JS runs (~800ms late).
+      // Preload it on the homepage only; renderPage() strips data-home-only tags from every other page's HTML.
+      const preload = '<link rel="preload" as="image" href="/stitch/hero-dashboard.webp" fetchpriority="high" data-home-only />';
+      return html.replace('</head>', `    ${preload}
+  </head>`).replace('<div id="root"></div>', `<div id="root">${wrapCrawlerBody(body)}</div>`);
     },
   },
 });

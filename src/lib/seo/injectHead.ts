@@ -56,6 +56,8 @@ export function renderPage(template: string, page: PageHead): string {
   let html = template
     .replace(/<title>[\s\S]*?<\/title>\s*/i, "")
     .replace(/<link\s+rel="canonical"[^>]*>\s*/gi, "")
+    // Tags the homepage build adds for itself (e.g. the hero image preload) must not leak onto other pages.
+    .replace(/<link\b[^>]*\bdata-home-only\b[^>]*>\s*/gi, "")
     .replace(/<meta\s+(?:name|property)="(?:description|robots|og:[^"]*|twitter:[^"]*)"[^>]*>\s*/gi, "")
     .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, "");
 
