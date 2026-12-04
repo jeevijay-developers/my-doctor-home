@@ -66,6 +66,7 @@
   ],
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/", "destination": "/api/seo?kind=page&path=/" },
     { "source": "/about", "destination": "/api/seo?kind=page&path=/about" },
     { "source": "/features", "destination": "/api/seo?kind=page&path=/features" },
     { "source": "/pricing", "destination": "/api/seo?kind=page&path=/pricing" },

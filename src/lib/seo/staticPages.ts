@@ -11,11 +11,34 @@ interface StaticPage {
   title: string;
   description: string;
   h1: string;
+  /** Extra crawlable HTML (trusted, hand-written here) shown under the h1/description. */
+  extraHtml?: string;
   /** Login/signup are not search landing pages; keep them out of the index. */
   index: boolean;
 }
 
 export const STATIC_PAGES: Record<string, StaticPage> = {
+  "/": {
+    title: "Doctor Website & Clinic Management Software | Doctylia",
+    description:
+      "Get your own doctor website with online appointment booking, live queue, GST billing and patient records. Start a 7-day free trial, no card needed.",
+    h1: "Your own website. Your whole clinic. One login.",
+    extraHtml:
+      "<p>Doctor website, online appointment booking, live queue, GST billing and patient records for clinics in India. Try free for 7 days, no credit card.</p>" +
+      "<h2>What Doctylia gives your clinic</h2><ul>" +
+      "<li>Your own branded doctor website, with your name, services, timings and reviews</li>" +
+      "<li>Online appointment booking, available to patients 24/7</li>" +
+      "<li>A live patient queue with tokens for the waiting room</li>" +
+      "<li>GST invoices and billing, with digital patient records and prescriptions</li>" +
+      "<li>WhatsApp appointment reminders and online consultation</li>" +
+      "<li>Online patient payments, with the doctor's share routed to the doctor</li>" +
+      "<li>An AI blog writer, analytics, and staff roles and permissions</li></ul>" +
+      "<h2>Who it is for</h2><p>Independent doctors and small clinics in India who want one place for their website and their daily clinic work.</p>" +
+      '<h2>Explore</h2><ul><li><a href="/features">Features</a></li><li><a href="/pricing">Pricing</a></li>' +
+      '<li><a href="/doctors">Find a doctor</a></li><li><a href="/health-articles">Health articles by doctors</a></li>' +
+      '<li><a href="/demo">Book a demo</a></li><li><a href="/about">About Doctylia</a></li><li><a href="/contact">Contact</a></li></ul>',
+    index: true,
+  },
   "/about": {
     title: "About Us | Doctylia",
     description:
@@ -95,6 +118,6 @@ export function buildStaticPageHead(origin: string, path: string): PageHead | nu
     description: page.description,
     canonical: `${origin}${path}`,
     robots: page.index ? INDEXABLE : NOINDEX,
-    bodyHtml: `<main><h1>${escapeHtml(page.h1)}</h1><p>${escapeHtml(page.description)}</p></main>`,
+    bodyHtml: `<main><h1>${escapeHtml(page.h1)}</h1>${page.extraHtml ?? `<p>${escapeHtml(page.description)}</p>`}</main>`,
   };
 }

@@ -16,9 +16,9 @@ import LandingFooter from "@/components/landing/LandingFooter";
 import AnimatedSection from "@/components/landing/AnimatedSection";
 import { jsonLdScript } from "@/lib/jsonLd";
 
-const LANDING_TITLE = "Doctylia - India's #1 Practice Management & Website Platform for Doctors";
+const LANDING_TITLE = "Doctor Website & Clinic Management Software | Doctylia";
 const LANDING_DESCRIPTION =
-  "Doctylia gives doctors in India their own branded website, 24/7 online appointment booking, patient medical records, GST billing, AI blog writer, and WhatsApp reminders. Start your 7-day free trial.";
+  "Get your own doctor website with online appointment booking, live queue, GST billing and patient records. Start a 7-day free trial, no card needed.";
 
 // Structured data must match the FAQ answers visible on the page.
 const LANDING_FAQ_SCHEMA = {

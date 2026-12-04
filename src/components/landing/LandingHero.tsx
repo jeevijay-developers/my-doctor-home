@@ -22,13 +22,12 @@ const LandingHero = () => (
       {/* Headline + copy */}
       <div className="mx-auto max-w-4xl space-y-6 text-center">
         <h1 className="font-heading text-[36px] font-bold leading-[44px] tracking-[-0.025em] text-navy md:text-[56px] md:leading-[64px] md:tracking-[-0.03em]">
-          Grow Your Practice with Modern{" "}
-          <span className="bg-gradient-to-r from-royal to-teal bg-clip-text text-transparent">Autonomous Clinical Care</span>
+          Your own website. Your whole clinic.{" "}
+          <span className="bg-gradient-to-r from-royal to-teal bg-clip-text text-transparent">One login.</span>
         </h1>
         <p className="mx-auto max-w-2xl !text-base leading-7 text-muted-foreground md:!text-lg md:leading-7">
-          Replace fragmented paperwork, missed appointments, and manual billing. Doctylia equips modern physicians
-          with automated 1-click GST invoicing, instant WhatsApp patient workflows, branded websites, and intelligent
-          digital prescriptions.
+          Doctor website, online appointment booking, live queue, GST billing and patient records for clinics in
+          India. Try free for 7 days, no credit card.
         </p>
 
         <div className="flex flex-col items-center justify-center gap-4 pt-2 sm:flex-row">
