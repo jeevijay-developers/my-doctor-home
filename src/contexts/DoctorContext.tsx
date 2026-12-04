@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchDoctorBundle, fetchDoctorProfile, fetchPractitioners, takeDoctorPrefetch } from "@/lib/doctorSite/prefetch";
+import { fetchDoctorBundle, fetchPractitioners, loadDoctorSite, takeDoctorPrefetch } from "@/lib/doctorSite/prefetch";
 import { readPreviewMessage } from "@/lib/doctorSite/heroSettings";
 import type { PublicPractitioner } from "@/lib/practitioners/types";
 import { clinicHoursUnion } from "@/lib/practitioners/hours";
@@ -165,8 +165,8 @@ export const DoctorProvider = ({ children }: { children: ReactNode }) => {
     const load = async () => {
       // Started from main.tsx before this page's code arrived (same queries, same order).
       const pre = takeDoctorPrefetch(slug);
-      const early = pre ? await pre.promise.catch(() => null) : null;
-      const profile = early ? early.profile : await fetchDoctorProfile(slug);
+      const site = (pre ? await pre.promise.catch(() => null) : null) ?? (await loadDoctorSite(slug));
+      const profile = site.profile;
 
       if (!profile) {
         // Try old-slug redirect
@@ -192,7 +192,7 @@ export const DoctorProvider = ({ children }: { children: ReactNode }) => {
       }
 
       const id = profile.id;
-      const [servRes, pkgRes, revRes, galRes, setRes, whRes, premiumRes, practRes] = early?.bundle ?? (await fetchDoctorBundle(id));
+      const [servRes, pkgRes, revRes, galRes, setRes, whRes, premiumRes, practRes] = site.bundle ?? (await fetchDoctorBundle(id));
 
       if (cancelled) return;
       clinicIdRef.current = id;
@@ -229,7 +229,8 @@ export const DoctorProvider = ({ children }: { children: ReactNode }) => {
         }, 1000);
       }
 
-      await loadFeatureFlags(id);
+      if (site.flags) setFeatureFlags(site.flags);
+      else await loadFeatureFlags(id);
       featureChannel = supabase
         .channel(`doctor-feature-overrides-${id}`)
         .on(

@@ -37,7 +37,55 @@ export function fetchDoctorBundle(id: string) {
 }
 
 export type DoctorBundle = Awaited<ReturnType<typeof fetchDoctorBundle>>;
-export type DoctorPrefetch = { slug: string; startedAt: number; promise: Promise<{ profile: Awaited<ReturnType<typeof fetchDoctorProfile>>; bundle: DoctorBundle | null }> };
+export type DoctorFlags = Record<string, boolean>;
+export type DoctorSiteData = {
+  profile: Awaited<ReturnType<typeof fetchDoctorProfile>>;
+  bundle: DoctorBundle | null;
+  /** Feature flags that came with the page call; null = not loaded, ask separately. */
+  flags: DoctorFlags | null;
+};
+export type DoctorPrefetch = { slug: string; startedAt: number; promise: Promise<DoctorSiteData> };
+
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+
+/** Turns the get_public_doctor_page answer into the shape the page already consumes. Null when it is not usable. */
+export function adaptDoctorPage(json: unknown): DoctorSiteData | null {
+  if (!isObj(json) || !isObj(json.profile) || typeof json.profile.id !== "string") return null;
+  const bundle = [
+    { data: arr(json.services) },
+    { data: arr(json.packages) },
+    { data: arr(json.reviews) },
+    { data: arr(json.gallery) },
+    { data: isObj(json.settings) ? json.settings : null },
+    { data: arr(json.working_hours) },
+    { data: json.premium === true },
+    { list: arr(json.practitioners) as PublicPractitioner[], error: null },
+  ] as unknown as DoctorBundle;
+  const flags: DoctorFlags = Object.fromEntries(
+    arr(json.flags).map((f: any) => [f?.feature_key, f?.effective_enabled === true]),
+  );
+  return { profile: json.profile as unknown as Tables<"profiles">, bundle, flags };
+}
+
+/**
+ * Loads a doctor's page data in ONE call (get_public_doctor_page). Anything unexpected (function missing,
+ * error, odd answer) falls back to the original queries, so the page never depends on the new call.
+ */
+export async function loadDoctorSite(slug: string): Promise<DoctorSiteData> {
+  try {
+    const res = await (supabase.rpc as any)("get_public_doctor_page", { _slug: slug });
+    if (res && !res.error) {
+      // A null answer (unknown or old slug) is rare, so the original lookup confirms it.
+      const adapted = adaptDoctorPage(res.data);
+      if (adapted) return adapted;
+    }
+  } catch {
+    // fall through to the original queries
+  }
+  const profile = await fetchDoctorProfile(slug);
+  return { profile, bundle: profile ? await fetchDoctorBundle(profile.id) : null, flags: null };
+}
 
 let pending: DoctorPrefetch | null = null;
 const MAX_AGE_MS = 15_000;
@@ -48,10 +96,7 @@ const MAX_AGE_MS = 15_000;
  * result with takeDoctorPrefetch(); nothing else changes (same queries, same order).
  */
 export function startDoctorPrefetch(slug: string) {
-  const promise = (async () => {
-    const profile = await fetchDoctorProfile(slug);
-    return { profile, bundle: profile ? await fetchDoctorBundle(profile.id) : null };
-  })();
+  const promise = loadDoctorSite(slug);
   promise.catch(() => {});
   pending = { slug, startedAt: Date.now(), promise };
 }
