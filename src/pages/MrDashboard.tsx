@@ -1,15 +1,21 @@
-// Placeholder shell for an approved MR. Referral links, the doctors-referred
-// list and earnings are a later phase of the MR program — this just confirms
-// the signup → approval → access path works end to end.
-const MrDashboard = () => {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-secondary px-4">
-      <div className="max-w-md w-full bg-card rounded-2xl shadow-xl border border-border p-8 text-center space-y-2">
-        <h1 className="font-heading font-bold text-xl text-primary">Welcome to Doctylia MR</h1>
-        <p className="text-sm text-muted-foreground">Your account is approved. Your MR dashboard is coming soon.</p>
-      </div>
-    </div>
-  );
-};
+import { Navigate, Route, Routes } from "react-router-dom";
+import { IndianRupee, Layers, LayoutDashboard, Stethoscope } from "lucide-react";
+import MrLayout from "@/components/mr/MrLayout";
+import MrComingSoon from "@/components/mr/MrComingSoon";
+import ProfileTab from "@/components/mr/ProfileTab";
+
+// Mounted at /mr/* behind MrRoute. Only Profile is live for now; the other tabs are placeholders.
+const MrDashboard = () => (
+  <Routes>
+    <Route element={<MrLayout />}>
+      <Route index element={<MrComingSoon icon={LayoutDashboard} title="Home" line="Your summary will appear here." />} />
+      <Route path="doctors" element={<MrComingSoon icon={Stethoscope} title="My Doctors" line="The doctors you invite will appear here." />} />
+      <Route path="money" element={<MrComingSoon icon={IndianRupee} title="Money" line="Your earnings will appear here." />} />
+      <Route path="plans" element={<MrComingSoon icon={Layers} title="Plans" line="Doctylia plans to pitch will appear here." />} />
+      <Route path="profile" element={<ProfileTab />} />
+      <Route path="*" element={<Navigate to="/mr" replace />} />
+    </Route>
+  </Routes>
+);
 
 export default MrDashboard;
