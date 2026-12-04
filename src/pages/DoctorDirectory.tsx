@@ -112,7 +112,7 @@ const DoctorDirectory = () => {
   return (
     <div className="landing-page min-h-screen overflow-x-hidden bg-background">
       <LandingNavbar />
-      <main className="container mx-auto px-4 pt-28 pb-16 max-w-5xl">
+      <main className="container mx-auto px-4 pt-28 pb-16 max-w-5xl min-h-screen">
         <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground mb-3 flex flex-wrap gap-1">
           <Link to="/doctors" className="hover:text-royal">Doctors</Link>
           {city && <><span>/</span><Link to={hubPath(city)} className="hover:text-royal">{cityLabel}</Link></>}
@@ -120,11 +120,10 @@ const DoctorDirectory = () => {
         </nav>
 
         <h1 className="font-heading font-bold text-2xl sm:text-3xl text-primary mb-2">{heading}</h1>
-        {!loading && !error && (
-          <p className="text-sm text-muted-foreground mb-5">
-            {total} {total === 1 ? "doctor" : "doctors"} found
-          </p>
-        )}
+        {/* Space is reserved for the count and the chips so the page does not jump (layout shift) when data arrives. */}
+        <p className="text-sm text-muted-foreground mb-5 min-h-5">
+          {!loading && !error ? `${total} ${total === 1 ? "doctor" : "doctors"} found` : " "}
+        </p>
 
         <form onSubmit={onSearch} role="search" className="flex gap-2 mb-6">
           <div className="relative flex-1">
@@ -141,8 +140,9 @@ const DoctorDirectory = () => {
           <Button type="submit" className="h-11">Search</Button>
         </form>
 
+        <div className="mb-6 min-h-[76px]">
         {facetLinks.length > 0 && (
-          <nav aria-label={city ? "Specialties" : "Cities"} className="flex flex-wrap gap-2 mb-6">
+          <nav aria-label={city ? "Specialties" : "Cities"} className="flex flex-wrap gap-2">
             {facetLinks.slice(0, 40).map((f) => (
               <Link
                 key={`${f.kind}-${f.slug}`}
@@ -156,6 +156,7 @@ const DoctorDirectory = () => {
             ))}
           </nav>
         )}
+        </div>
 
         {loading && <p className="text-muted-foreground py-12 text-center">Searching doctors…</p>}
 

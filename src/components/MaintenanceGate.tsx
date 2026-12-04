@@ -1,16 +1,34 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { usePlatformSettings } from "@/hooks/usePlatformSettings";
 import { Wrench } from "lucide-react";
 
+// The maintenance flag is read AFTER first paint through a lazily loaded module (see maintenanceWatcher.ts),
+// so the database client is not on every page's critical path. Until it answers (or if it fails) the site is
+// shown, exactly as before; the children stay in the same place in the tree, so nothing remounts.
 const MaintenanceGate = ({ children }: { children: ReactNode }) => {
-  const { settings, loading } = usePlatformSettings();
+  const [maintenance, setMaintenance] = useState(false);
   const location = useLocation();
   const isSuperAdmin = location.pathname.startsWith("/superadmin");
   const isAuth = location.pathname.startsWith("/auth");
 
-  if (loading) return <>{children}</>;
-  if (settings.maintenance_mode !== true || isSuperAdmin || isAuth) return <>{children}</>;
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void import("@/lib/maintenanceWatcher")
+        .then((m) => {
+          if (!cancelled) stop = m.watchMaintenance(setMaintenance);
+        })
+        .catch(() => undefined);
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      stop?.();
+    };
+  }, []);
+
+  if (!maintenance || isSuperAdmin || isAuth) return <>{children}</>;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-secondary p-6">

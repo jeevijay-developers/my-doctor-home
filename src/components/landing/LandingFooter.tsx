@@ -49,7 +49,7 @@ const LandingFooter = () => {
         <div className="grid grid-cols-1 gap-10 pb-10 lg:grid-cols-12">
           <div className="flex flex-col gap-4 lg:col-span-5">
             <Link to="/" onClick={handleHomeClick} className="inline-block">
-              <img src="/doctylia-logo.webp" alt="Doctylia" loading="lazy" decoding="async" className="h-7 w-auto" />
+              <img src="/doctylia-logo.webp" alt="Doctylia" width={838} height={298} loading="lazy" decoding="async" className="h-7 w-[79px]" />
             </Link>
             <div className="max-w-sm text-sm leading-relaxed text-muted-foreground">
               Empowering doctors with next-generation automated billing, scheduling, and patient management.

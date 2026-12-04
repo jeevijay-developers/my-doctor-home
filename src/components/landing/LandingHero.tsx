@@ -66,7 +66,9 @@ const LandingHero = () => (
             </span>
           </div>
           <img
-            src="/stitch/hero-dashboard.webp"
+            src="/stitch/hero-dashboard-1200.webp"
+            srcSet="/stitch/hero-dashboard-800.webp 800w, /stitch/hero-dashboard-1200.webp 1200w, /stitch/hero-dashboard.webp 2880w"
+            sizes="(min-width: 1056px) 1024px, calc(100vw - 32px)"
             alt="The Doctylia dashboard showing appointments, patients, revenue, reviews, today's schedule and monthly revenue (sample data)"
             width={2880}
             height={1800}

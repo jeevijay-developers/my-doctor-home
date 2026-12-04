@@ -52,7 +52,7 @@ const Testimonials = () => (
               <blockquote className="italic leading-relaxed text-foreground">"{r.text}"</blockquote>
             </div>
             <figcaption className="mt-6 flex items-center gap-3 border-t border-border pt-6">
-              <img src={r.img} alt={r.name} loading="lazy" decoding="async" className="h-11 w-11 rounded-full object-cover" />
+              <img src={r.img} alt={r.name} width={44} height={44} loading="lazy" decoding="async" className="h-11 w-11 rounded-full object-cover" />
               <div>
                 <div className="font-heading font-semibold text-navy">{r.name}</div>
                 <div className="text-sm text-muted-foreground">{r.spec} • {r.city}</div>

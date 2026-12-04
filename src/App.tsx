@@ -2,10 +2,7 @@ import { Suspense, lazy, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
-import { Toaster as Sonner } from "@/components/ui/sonner";
-import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import ProtectedRoute from "./components/ProtectedRoute";
 import MaintenanceGate from "./components/MaintenanceGate";
 import Analytics from "./components/shared/Analytics";
 import { DIRECTORY_HIDDEN } from "./lib/siteSwitches";
@@ -13,6 +10,10 @@ import { captureReferralFromUrl } from "./lib/referralsDiscounts/capture";
 
 // Lazy: its sections (carousel, pricing, case studies) are ~100 kB the doctor pages never use.
 // main.tsx starts this download at "/" so the marketing page does not wait for the router.
+// Not needed to paint the first screen: loaded after it (keeps their libraries out of the entry bundle).
+const Sonner = lazy(() => import("@/components/ui/sonner").then((m) => ({ default: m.Toaster })));
+const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
+const ProtectedRoute = lazy(() => import("./components/ProtectedRoute"));
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const FeaturesPage = lazy(() => import("./pages/FeaturesPage"));
 const MarketingPage = lazy(() => import("./pages/MarketingPage"));
@@ -98,8 +99,10 @@ captureReferralFromUrl();
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
-      <Toaster />
-      <Sonner />
+      <Suspense fallback={null}>
+        <Toaster />
+        <Sonner />
+      </Suspense>
       <BrowserRouter>
         <ScrollToTop />
         <Analytics />
