@@ -114,7 +114,7 @@ const App = () => (
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/onboarding" element={<ProtectedRoute><Onboarding /></ProtectedRoute>} />
               <Route path="/admin/*" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
-              <Route path="/mr" element={<MrRoute><MrDashboard /></MrRoute>} />
+              <Route path="/mr/*" element={<MrRoute><MrDashboard /></MrRoute>} />
               <Route path="/superadmin" element={<SuperAdminRoute><SuperAdminLayout /></SuperAdminRoute>}>
                 <Route index element={<Navigate to="overview" replace />} />
                 <Route path="overview" element={<SAPermissionGate permission={"overview.view"}><SAOverview /></SAPermissionGate>} />

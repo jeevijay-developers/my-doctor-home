@@ -68,7 +68,8 @@ const MrRoute = ({ children }: { children: React.ReactNode }) => {
   if (status === "no-session") return <Navigate to="/auth?mode=login" replace />;
   if (status === "not-mr") return <Navigate to="/" replace />;
 
-  if (status === "suspended") {
+  // 'rejected' is a leftover value (approval was removed as a business rule); it must not reach the dashboard.
+  if (status === "suspended" || status === "rejected") {
     return (
       <StatusScreen
         title="Your MR account is suspended"
