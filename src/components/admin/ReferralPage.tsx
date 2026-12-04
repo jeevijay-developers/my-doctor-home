@@ -12,7 +12,7 @@ import { formatIstDate } from "@/lib/istDate";
 
 const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
 
-const ReferralPage = () => {
+const ReferralPage = ({ embedded = false }: { embedded?: boolean }) => {
   const [copied, setCopied] = useState(false);
   const info = useQuery({ queryKey: ["my-referrals"], queryFn: getMyReferrals, retry: false });
   const code = useQuery({ queryKey: ["my-referral-code"], queryFn: getMyReferralCode, retry: false });
@@ -44,9 +44,11 @@ const ReferralPage = () => {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className={embedded ? "space-y-4" : "mx-auto max-w-3xl space-y-4"}>
       <div>
-        <h1 className="font-heading text-xl font-bold text-navy sm:text-2xl">Refer &amp; Earn</h1>
+        {embedded
+          ? <h2 className="font-heading text-lg font-bold text-navy">Refer &amp; Earn</h2>
+          : <h1 className="font-heading text-xl font-bold text-navy sm:text-2xl">Refer &amp; Earn</h1>}
         <p className="text-sm text-muted-foreground">Invite other doctors to Doctylia and get {pct(data.reward_percent)} off your next plan payment for each one who subscribes.</p>
       </div>
 

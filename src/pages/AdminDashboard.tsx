@@ -17,7 +17,6 @@ const SettingsPage = lazy(() => import("@/components/admin/SettingsPage"));
 const PrescriptionsPage = lazy(() => import("@/components/admin/PrescriptionsPage"));
 const StaffManagementPage = lazy(() => import("@/components/admin/StaffManagementPage"));
 const DoctorsPage = lazy(() => import("@/components/admin/doctors/DoctorsPage"));
-const ReferralPage = lazy(() => import("@/components/admin/ReferralPage"));
 const SupportPage = lazy(() => import("@/components/admin/SupportPage"));
 const PharmacyLayout = lazy(() => import("@/components/admin/pharmacy/PharmacyLayout"));
 const PharmacyDashboard = lazy(() => import("@/components/admin/pharmacy/PharmacyDashboard"));
@@ -80,7 +79,7 @@ const AdminDashboard = () => (
               to auth.uid() = doctor_id, so a staff session lands on a correctly
               empty page rather than someone else's data. */}
           {/* Owner only: PermissionGate with no permission blocks every staff and doctor login, even by typed URL. */}
-          <Route path="refer" element={<PermissionGate permission={null}><ReferralPage /></PermissionGate>} />
+          <Route path="refer" element={<Navigate to="/admin/settings?tab=account" replace />} />
           <Route path="support" element={<SupportPage />} />
           <Route path="pharmacy" element={<PharmacyLayout />}>
             <Route index element={<PermissionGate permission="pharmacy.view"><PharmacyDashboard /></PermissionGate>} />
