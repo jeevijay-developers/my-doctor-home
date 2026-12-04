@@ -275,7 +275,7 @@ const DashboardHome = () => {
   const currentTip = visibleTips.length > 0 ? visibleTips[tipIndex % visibleTips.length] : null;
 
   return (
-    <div className="max-w-7xl mx-auto w-full flex flex-col gap-2 lg:gap-2.5 xl:gap-3 lg:h-full lg:min-h-[600px]">
+    <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto w-full flex flex-col gap-2 lg:gap-2.5 xl:gap-3 lg:min-h-[max(600px,calc(100dvh-7rem))]">
       {/* Welcome Banner */}  
       <div className="relative overflow-hidden rounded-2xl p-4 md:p-5 shrink-0 bg-banner">
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
