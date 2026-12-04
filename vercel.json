@@ -60,13 +60,16 @@
       ]
     }
   ],
-  "redirects": [
-    { "source": "/doctors", "destination": "/", "permanent": false },
-    { "source": "/doctors/:path*", "destination": "/", "permanent": false }
-  ],
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/", "destination": "/api/seo?kind=page&path=/" },
+    { "source": "/clinic-management-software", "destination": "/api/seo?kind=market&path=/clinic-management-software" },
+    { "source": "/doctor-website", "destination": "/api/seo?kind=market&path=/doctor-website" },
+    { "source": "/solutions", "destination": "/api/seo?kind=market&path=/solutions" },
+    { "source": "/solutions/:slug", "destination": "/api/seo?kind=market&path=/solutions/:slug" },
+    { "source": "/clinic-software-for/:slug", "destination": "/api/seo?kind=market&path=/clinic-software-for/:slug" },
+    { "source": "/doctor-website-in/:slug", "destination": "/api/seo?kind=market&path=/doctor-website-in/:slug" },
+    { "source": "/compare/:slug", "destination": "/api/seo?kind=market&path=/compare/:slug" },
     { "source": "/about", "destination": "/api/seo?kind=page&path=/about" },
     { "source": "/features", "destination": "/api/seo?kind=page&path=/features" },
     { "source": "/pricing", "destination": "/api/seo?kind=page&path=/pricing" },

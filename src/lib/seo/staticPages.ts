@@ -34,7 +34,8 @@ export const STATIC_PAGES: Record<string, StaticPage> = {
       "<li>Online patient payments, with the doctor's share routed to the doctor</li>" +
       "<li>An AI blog writer, analytics, and staff roles and permissions</li></ul>" +
       "<h2>Who it is for</h2><p>Independent doctors and small clinics in India who want one place for their website and their daily clinic work.</p>" +
-      '<h2>Explore</h2><ul><li><a href="/features">Features</a></li><li><a href="/pricing">Pricing</a></li>' +
+      '<h2>Explore</h2><ul><li><a href="/clinic-management-software">Clinic management software</a></li><li><a href="/doctor-website">Doctor website builder</a></li>' +
+      '<li><a href="/solutions">All solutions</a></li><li><a href="/features">Features</a></li><li><a href="/pricing">Pricing</a></li>' +
       '<li><a href="/doctors">Find a doctor</a></li><li><a href="/health-articles">Health articles by doctors</a></li>' +
       '<li><a href="/demo">Book a demo</a></li><li><a href="/about">About Doctylia</a></li><li><a href="/contact">Contact</a></li></ul>',
     index: true,

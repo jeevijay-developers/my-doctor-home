@@ -14,6 +14,7 @@ import { DIRECTORY_HIDDEN } from "./lib/siteSwitches";
 // main.tsx starts this download at "/" so the marketing page does not wait for the router.
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const FeaturesPage = lazy(() => import("./pages/FeaturesPage"));
+const MarketingPage = lazy(() => import("./pages/MarketingPage"));
 const PricingPage = lazy(() => import("./pages/PricingPage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
 const DemoPage = lazy(() => import("./pages/DemoPage"));
@@ -102,6 +103,13 @@ const App = () => (
               <Route path="/" element={<LandingPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/features" element={<FeaturesPage />} />
+              <Route path="/clinic-management-software" element={<MarketingPage />} />
+              <Route path="/doctor-website" element={<MarketingPage />} />
+              <Route path="/solutions" element={<MarketingPage />} />
+              <Route path="/solutions/:slug" element={<MarketingPage />} />
+              <Route path="/clinic-software-for/:slug" element={<MarketingPage />} />
+              <Route path="/doctor-website-in/:slug" element={<MarketingPage />} />
+              <Route path="/compare/:slug" element={<MarketingPage />} />
               <Route path="/pricing" element={<PricingPage />} />
               <Route path="/contact" element={<ContactPage />} />
               <Route path="/demo" element={<DemoPage />} />

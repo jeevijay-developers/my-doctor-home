@@ -16,6 +16,21 @@ Every clinic has a public page at https://doctylia.com/dr/<clinic-slug>. For a s
 
 - [Health articles](https://doctylia.com/health-articles): Articles published by doctors on Doctylia, each linked to the author's page (the doctor who wrote it); each article's canonical address is on the doctor's own site at https://doctylia.com/dr/<clinic-slug>/blog/<article>
 
+## Solutions and guides
+
+- [All solutions](https://doctylia.com/solutions): Index of every Doctylia solution page, by task, specialty and city
+- [Clinic management software](https://doctylia.com/clinic-management-software): What Doctylia covers: booking, live queue, records, prescriptions, GST billing and a doctor website in one login
+- [Doctor website builder](https://doctylia.com/doctor-website): A branded doctor website with online booking, listed in the Doctylia directory
+- [Online appointment booking](https://doctylia.com/solutions/appointment-booking-software-for-doctors): 24/7 booking with live slot locking
+- [WhatsApp reminders](https://doctylia.com/solutions/whatsapp-appointment-reminders-for-clinics): Booking confirmations and 24-hour and 2-hour reminders
+- [Live queue and tokens](https://doctylia.com/solutions/patient-queue-token-management): Token queue for the waiting room
+- [GST billing](https://doctylia.com/solutions/gst-billing-software-for-clinics): GST invoices with a dynamic UPI QR
+- [Digital prescriptions](https://doctylia.com/solutions/digital-prescription-software): Prescriptions, patient records and trends
+- [Teleconsultation](https://doctylia.com/solutions/teleconsultation-software-for-doctors): Zero-app HD video consultations
+- Specialty pages follow the pattern https://doctylia.com/clinic-software-for/<specialty> (for example dentists, pediatricians, cardiologists) and city pages https://doctylia.com/doctor-website-in/<city> (for example kota, jaipur, indore, bhopal, rewa, jabalpur). Doctylia is available to doctors in every city and town in India.
+- Comparison pages (https://doctylia.com/compare/practo-ray, docpulse, healthplix, healthray, eka-care) list what Doctylia includes and neutral questions to ask any vendor.
+- [Find a doctor](https://doctylia.com/doctors): Directory of doctors on Doctylia by city and specialty
+
 ## Policies
 
 - [Terms of service](https://doctylia.com/terms): Terms for using Doctylia
