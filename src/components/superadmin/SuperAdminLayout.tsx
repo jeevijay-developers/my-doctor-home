@@ -19,6 +19,8 @@ const titles: Record<string, string> = {
   "/superadmin/audit-log": "Audit Log",
   "/superadmin/notifications": "Notification Testing",
   "/superadmin/mr-program": "MR Program",
+  "/superadmin/referrals": "Referrals",
+  "/superadmin/discounts": "Discounts & Coupons",
   "/superadmin/team": "Team",
 };
 

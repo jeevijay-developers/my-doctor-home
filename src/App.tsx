@@ -9,6 +9,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import MaintenanceGate from "./components/MaintenanceGate";
 import Analytics from "./components/shared/Analytics";
 import { DIRECTORY_HIDDEN } from "./lib/siteSwitches";
+import { captureReferralFromUrl } from "./lib/referralsDiscounts/capture";
 
 // Lazy: its sections (carousel, pricing, case studies) are ~100 kB the doctor pages never use.
 // main.tsx starts this download at "/" so the marketing page does not wait for the router.
@@ -52,6 +53,8 @@ const SANotificationTesting = lazy(() => import("./components/superadmin/SANotif
 const SATeam = lazy(() => import("./components/superadmin/SATeam"));
 const SAPlanRequests = lazy(() => import("./components/superadmin/SAPlanRequests"));
 const SAMrReview = lazy(() => import("./components/superadmin/SAMrReview"));
+const SAReferrals = lazy(() => import("./components/superadmin/SAReferrals"));
+const SADiscounts = lazy(() => import("./components/superadmin/SADiscounts"));
 const SAPermissionGate = lazy(() => import("./components/superadmin/SAPermissionGate"));
 const MrRoute = lazy(() => import("./components/MrRoute"));
 const MrDashboard = lazy(() => import("./pages/MrDashboard"));
@@ -88,6 +91,9 @@ const ScrollToTop = () => {
   }, [pathname, hash]);
   return null;
 };
+
+// A shared signup link (?ref=CODE) is remembered on whatever page the visitor lands on.
+captureReferralFromUrl();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -132,6 +138,8 @@ const App = () => (
                 <Route path="subscriptions" element={<SAPermissionGate permission={"subscriptions.view"}><SASubscriptions /></SAPermissionGate>} />
                 <Route path="plan-requests" element={<SAPermissionGate permission={"plan_requests.view"}><SAPlanRequests /></SAPermissionGate>} />
                 <Route path="mr-program" element={<SAPermissionGate permission={"mr.view"}><SAMrReview /></SAPermissionGate>} />
+                <Route path="referrals" element={<SAPermissionGate permission={"referrals.view"}><SAReferrals /></SAPermissionGate>} />
+                <Route path="discounts" element={<SAPermissionGate permission={"discounts.view"}><SADiscounts /></SAPermissionGate>} />
                 <Route path="tickets" element={<SAPermissionGate permission={"tickets.view"}><SATickets /></SAPermissionGate>} />
                 <Route path="moderation" element={<SAPermissionGate permission={"moderation.view"}><SAModeration /></SAPermissionGate>} />
                 <Route path="billing" element={<SAPermissionGate permission={"billing.view"}><SABilling /></SAPermissionGate>} />

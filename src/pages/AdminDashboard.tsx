@@ -3,7 +3,8 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import AdminLayout from "@/components/admin/AdminLayout";
 import PermissionGate from "@/components/admin/PermissionGate";
-import { ProfileProvider } from "@/hooks/useProfile";
+import { ProfileProvider, useProfile } from "@/hooks/useProfile";
+import { useClaimPendingReferral } from "@/hooks/useClaimPendingReferral";
 import { PractitionersProvider } from "@/hooks/usePractitioners";
 
 const DashboardHome = lazy(() => import("@/components/admin/DashboardHome"));
@@ -16,6 +17,7 @@ const SettingsPage = lazy(() => import("@/components/admin/SettingsPage"));
 const PrescriptionsPage = lazy(() => import("@/components/admin/PrescriptionsPage"));
 const StaffManagementPage = lazy(() => import("@/components/admin/StaffManagementPage"));
 const DoctorsPage = lazy(() => import("@/components/admin/doctors/DoctorsPage"));
+const ReferralPage = lazy(() => import("@/components/admin/ReferralPage"));
 const SupportPage = lazy(() => import("@/components/admin/SupportPage"));
 const PharmacyLayout = lazy(() => import("@/components/admin/pharmacy/PharmacyLayout"));
 const PharmacyDashboard = lazy(() => import("@/components/admin/pharmacy/PharmacyDashboard"));
@@ -34,6 +36,13 @@ const PageFallback = () => (
   </div>
 );
 
+// Claims a referral code saved from a signup link, for the clinic owner only (never staff).
+const ClaimReferralOnLogin = () => {
+  const { role, loading } = useProfile();
+  useClaimPendingReferral(!loading && role === "owner");
+  return null;
+};
+
 // Each route is wrapped in PermissionGate — the sidebar already hides links
 // staff can't use, but a manually-typed URL must be blocked here too (spec
 // section 8). Doctors always pass through untouched (PermissionGate is a
@@ -42,6 +51,7 @@ const AdminDashboard = () => (
   <ProfileProvider>
     {/* One shared fetch of the clinic's doctors for every page and the sidebar (see usePractitioners). */}
     <PractitionersProvider>
+    <ClaimReferralOnLogin />
     <AdminLayout>
       <Suspense fallback={<PageFallback />}>
         <Routes>
@@ -69,6 +79,8 @@ const AdminDashboard = () => (
               key for support requests, and RLS already scopes support_tickets
               to auth.uid() = doctor_id, so a staff session lands on a correctly
               empty page rather than someone else's data. */}
+          {/* Owner only: PermissionGate with no permission blocks every staff and doctor login, even by typed URL. */}
+          <Route path="refer" element={<PermissionGate permission={null}><ReferralPage /></PermissionGate>} />
           <Route path="support" element={<SupportPage />} />
           <Route path="pharmacy" element={<PharmacyLayout />}>
             <Route index element={<PermissionGate permission="pharmacy.view"><PharmacyDashboard /></PermissionGate>} />

@@ -32,6 +32,10 @@ export const SA_PERMISSION_KEYS = [
   "phi.view",
   "mr.view",
   "mr.manage",
+  "referrals.view",
+  "referrals.manage",
+  "discounts.view",
+  "discounts.manage",
 ] as const;
 
 const KEY_SET = new Set<string>(SA_PERMISSION_KEYS);

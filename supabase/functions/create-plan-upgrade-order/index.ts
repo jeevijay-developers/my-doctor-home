@@ -19,6 +19,19 @@ const FALLBACK_TIER_PRICES: Record<string, number> = { pro: 1499, premium: 3999 
 // Annual (12 months, paid once). Superadmin edits these in platform_settings.
 const FALLBACK_ANNUAL_PRICES: Record<string, number> = { pro: 18000, premium: 25000 };
 
+const COUPON_MESSAGES: Record<string, string> = {
+  COUPON_INVALID: "That code isn't valid.",
+  COUPON_NOT_STARTED: "That offer hasn't started yet.",
+  COUPON_EXPIRED: "That offer has expired.",
+  COUPON_NOT_ELIGIBLE: "That code doesn't apply to this plan or billing period.",
+  COUPON_NOT_NEW: "That code is for first-time subscribers only.",
+  COUPON_EXHAUSTED: "That offer has reached its limit.",
+  COUPON_USED: "You have already used that code.",
+  COUPON_NO_EFFECT: "That code gives no discount on this plan.",
+  COUPON_RATE_LIMITED: "Too many wrong codes. Please try again in 15 minutes.",
+  COUPON_NOT_ALLOWED: "Codes can't be used with a custom plan price.",
+};
+
 Deno.serve(async (req) => {
   const preflight = beginPaymentRequest(req);
   if (preflight) return preflight;
@@ -50,6 +63,15 @@ Deno.serve(async (req) => {
     return json(400, { error: "billing_period must be 'monthly' or 'annual'" });
   }
   const annual = billingPeriod === "annual";
+
+  // Optional coupon code. Whether it is valid is decided in SQL (price_plan_order), never here.
+  let couponCode: string | null = null;
+  if (body?.coupon_code !== undefined && body?.coupon_code !== null) {
+    if (typeof body.coupon_code !== "string") return json(400, { error: "coupon_code must be text" });
+    const trimmed = body.coupon_code.trim();
+    if (trimmed.length > 32) return json(400, { error: "coupon_code is too long" });
+    couponCode = trimmed || null;
+  }
 
   // Extra doctor seats are retired (Premium includes multiple doctors): a request that carries seats is
   // refused loudly, never ignored. The order amount below is the plan price only.
@@ -169,12 +191,45 @@ Deno.serve(async (req) => {
   }).select("id").single();
   if (insErr) return json(500, { error: insErr.message });
 
+  // The order above carries the list price. Discounts (coupon, sale, referral reward) are decided and
+  // reserved in SQL; custom and per-doctor prices are negotiated and never discounted.
+  const { data: priced, error: priceErr } = await admin.rpc("price_plan_order", {
+    _payment_id: paymentRow.id,
+    _code: couponCode,
+    _discountable: !(customPlanApplies || manualPriceApplies),
+  });
+  if (priceErr || !priced || priced.ok === false) {
+    // Never leave an unpriced order behind: it would be payable at the list price by accident.
+    await admin.from("plan_upgrade_payments").delete().eq("id", paymentRow.id);
+    if (priceErr || !priced) {
+      console.error("create-plan-upgrade-order: price_plan_order failed", priceErr);
+      return json(500, { error: "We could not price your order. Please try again." });
+    }
+    const code = String(priced.code ?? "ORDER_NOT_PRICEABLE");
+    return json(409, { error: COUPON_MESSAGES[code] ?? "We could not apply that offer. Please try again.", code });
+  }
+  const finalRupees = Number(priced.amount);
+  if (!Number.isFinite(finalRupees) || finalRupees <= 0) {
+    await admin.from("plan_upgrade_payments").delete().eq("id", paymentRow.id);
+    return json(500, { error: "Pricing is not configured correctly. Please contact support." });
+  }
+  const finalPaise = Math.round(finalRupees * 100);
+  if (finalPaise !== amountPaise) {
+    await admin.from("plan_upgrade_payments")
+      .update({ raw_response: { mock: true, order_id: orderId, amount: finalPaise } })
+      .eq("id", paymentRow.id);
+  }
+
   return json(200, {
     order_id: orderId,
-    amount: amountPaise,
+    amount: finalPaise,
     currency: "INR",
     payment_id: paymentRow.id,
     billing_period: billingPeriod,
     mode: "mock",
+    list_amount: priced.list_amount ?? null,
+    discount_amount: priced.discount_amount ?? null,
+    discount_source: priced.source ?? null,
+    campaign_name: priced.campaign_name ?? null,
   });
 });

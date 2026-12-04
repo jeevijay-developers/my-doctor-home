@@ -1,4 +1,4 @@
-import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, ClipboardList, UserCog, LifeBuoy, Stethoscope, Pill } from "lucide-react";
+import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, ClipboardList, UserCog, LifeBuoy, Stethoscope, Pill, Gift } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -31,6 +31,8 @@ const mainItems: {
   anyOf?: PermissionKey[];
   // Needs the pharmacy plan feature AND (for staff) a pharmacy.* permission: see usePharmacyAccess.
   pharmacyGated?: boolean;
+  // Clinic owner only (hidden from every staff and doctor login).
+  ownerOnly?: boolean;
 }[] = [
   { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard, permission: "dashboard.view" },
   { title: "My Website", url: "/admin/my-website", icon: Globe, permission: "website.view", anyOf: ["website.view", "reviews.view", "inquiries.view", "blog.view"] },
@@ -41,6 +43,7 @@ const mainItems: {
   { title: "Staff Management", url: "/admin/staff", icon: UserCog, permission: "staff.view" },
   { title: "Doctors", url: "/admin/doctors", icon: Stethoscope, permission: "practitioners.view", multiDoctor: true },
   { title: "Pharmacy", url: "/admin/pharmacy", icon: Pill, permission: "pharmacy.view", anyOf: ["pharmacy.view", "pharmacy.manage", "pharmacy.purchase", "pharmacy.dispense"], pharmacyGated: true },
+  { title: "Refer & Earn", url: "/admin/refer", icon: Gift, permission: null, ownerOnly: true },
   // Not permission-gated (matches the /admin/support route): every doctor and staff member can raise a ticket.
   { title: "Contact Support", url: "/admin/support", icon: LifeBuoy, permission: null, alwaysVisible: true },
   // Profile now lives inside Settings as a tab, so Settings is gated on
@@ -71,6 +74,7 @@ const AdminSidebar = () => {
     // A clinic that already has 2+ active doctors keeps the page after a plan lapse.
     if (item.multiDoctor && !access?.has_feature && !isMulti) return false;
     if (item.pharmacyGated && !pharmacyVisible) return false;
+    if (item.ownerOnly) return !isStaff;
     if (!isStaff || item.alwaysVisible) return true;
     if (item.anyOf) return item.anyOf.some((p) => can(p));
     if (item.permission === null) return false;

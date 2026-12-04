@@ -17,6 +17,9 @@ import { normalizeIndianPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { ArrowRight, ArrowLeft, Loader2, CheckCircle, Stethoscope, Building, Sparkles, Globe, Phone, MapPin, GraduationCap } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useClaimPendingReferral } from "@/hooks/useClaimPendingReferral";
+import { claimReferral, claimReferralMessage } from "@/lib/referralsDiscounts/api";
+import { clearStoredReferral, isTerminalClaimCode, normalizeReferralCode } from "@/lib/referralsDiscounts/capture";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
 
 
@@ -46,6 +49,11 @@ const Onboarding = () => {
     clinic_name: "", state: "", city: "", pincode: "", address: "", phone: "", bio: "", consultation_fee: "",
   });
   const navigate = useNavigate();
+  const [refCode, setRefCode] = useState("");
+  const [refBusy, setRefBusy] = useState(false);
+  const [refDone, setRefDone] = useState(false);
+  // A code saved from a signup link is claimed silently once the doctor is signed in.
+  useClaimPendingReferral(!checking);
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -132,6 +140,28 @@ const Onboarding = () => {
       slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
     }
     return slug;
+  };
+
+  // Optional box: a failure here is shown beside the box and never blocks onboarding.
+  const applyReferral = async () => {
+    const code = normalizeReferralCode(refCode);
+    if (!code) { toast.error(claimReferralMessage("INVALID_CODE")); return; }
+    setRefBusy(true);
+    try {
+      const res = await claimReferral(code);
+      if (res?.ok) {
+        clearStoredReferral();
+        setRefDone(true);
+        toast.success("Referral code applied.");
+      } else {
+        if (isTerminalClaimCode(res?.code)) clearStoredReferral();
+        toast.error(claimReferralMessage(res?.code));
+      }
+    } catch {
+      toast.error("Couldn't check the code right now. You can add it later from your account.");
+    } finally {
+      setRefBusy(false);
+    }
   };
 
   const handleComplete = async () => {
@@ -285,6 +315,23 @@ const Onboarding = () => {
                     <div className="space-y-2">
                       <Label>About / Bio (optional)</Label>
                       <Textarea value={form.bio} onChange={(e) => update("bio", e.target.value)} placeholder="Tell patients about your practice..." rows={3} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="referral-code">Referral code (optional)</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          id="referral-code"
+                          value={refCode}
+                          onChange={(e) => setRefCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12))}
+                          placeholder="Have a code from another doctor?"
+                          className="h-11 uppercase"
+                          disabled={refDone}
+                          autoComplete="off"
+                        />
+                        <Button type="button" variant="outline" className="h-11" onClick={applyReferral} disabled={refBusy || refDone || !refCode}>
+                          {refDone ? "Applied" : refBusy ? "Checking…" : "Apply"}
+                        </Button>
+                      </div>
                     </div>
                     <Button className="w-full h-11 bg-royal hover:bg-royal/90 text-white gap-2 font-semibold" onClick={validateStep1}>
                       Next <ArrowRight className="h-4 w-4" />
