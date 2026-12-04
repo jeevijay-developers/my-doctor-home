@@ -18,7 +18,7 @@ const bakeHomepageContent = () => ({
       if (!body || !html.includes('<div id="root"></div>')) return html;
       // The hero image is the mobile LCP element but React only requests it after the JS runs (~800ms late).
       // Preload it on the homepage only; renderPage() strips data-home-only tags from every other page's HTML.
-      const preload = '<link rel="preload" as="image" href="/stitch/hero-dashboard.webp" fetchpriority="high" data-home-only />';
+      const preload = '<link rel="preload" as="image" href="/stitch/hero-dashboard-1200.webp" imagesrcset="/stitch/hero-dashboard-800.webp 800w, /stitch/hero-dashboard-1200.webp 1200w, /stitch/hero-dashboard.webp 2880w" imagesizes="(min-width: 1056px) 1024px, calc(100vw - 32px)" fetchpriority="high" data-home-only />';
       return html.replace('</head>', `    ${preload}
   </head>`).replace('<div id="root"></div>', `<div id="root">${wrapCrawlerBody(body)}</div>`);
     },
@@ -54,9 +54,8 @@ export default defineConfig(({ mode }) => ({
           if (id.includes("@supabase")) {
             return "vendor-supabase";
           }
-          if (id.includes("@radix-ui")) {
-            return "vendor-radix";
-          }
+          // @radix-ui is deliberately NOT forced into one chunk: that put every component (dialog, select,
+          // popover...) on the critical path of pages that only use a tooltip. Rollup now splits it by use.
           // Do NOT force tiptap/prosemirror or jspdf/html2canvas into named vendor
           // chunks: doing so put Vite's shared preload helper inside them, so the
           // entry chunk statically imported ~1 MB of editor + PDF code on every

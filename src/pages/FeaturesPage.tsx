@@ -85,7 +85,7 @@ const FEATURES: Feature[] = [
     ],
     badgeIcon: Zap,
     badge: "10-minute setup • 3.2x online booking surge",
-    img: "/stitch/landing-02.png",
+    img: "/stitch/landing-02.webp",
     alt: "Modern clinic portal laptop interface",
     browserUrl: "drarorasurgery.doctylia.com",
   },
@@ -105,7 +105,7 @@ const FEATURES: Feature[] = [
     ],
     badgeIcon: BadgeCheck,
     badge: "Reduces OPD no-shows by 48% • Zero manual phone calls",
-    img: "/stitch/landing-03.png",
+    img: "/stitch/landing-03.webp",
     alt: "Glossy WhatsApp Smartphone Notification Illustration",
     contain: true,
   },
@@ -125,7 +125,7 @@ const FEATURES: Feature[] = [
     ],
     badgeIcon: Receipt,
     badge: "10-second invoice generation • 100% GST & CA ready",
-    img: "/stitch/landing-04.png",
+    img: "/stitch/landing-04.webp",
     alt: "GST Invoice UI Illustration",
   },
   {
@@ -144,7 +144,7 @@ const FEATURES: Feature[] = [
     ],
     badgeIcon: Stethoscope,
     badge: "20s prescription drafting • Encrypted medical records",
-    img: "/stitch/landing-05.png",
+    img: "/stitch/landing-05.webp",
     alt: "Modern Blue Rx Prescription Interface",
   },
   {
@@ -163,7 +163,7 @@ const FEATURES: Feature[] = [
     ],
     badgeIcon: Brain,
     badge: "1-click auto-publishing • Medically sound citations",
-    img: "/stitch/landing-06.png",
+    img: "/stitch/landing-06.webp",
     alt: "Pastel Purple Browser UI Mockup",
   },
   {
@@ -182,7 +182,7 @@ const FEATURES: Feature[] = [
     ],
     badgeIcon: ShieldCheck,
     badge: "Zero patient app install • Encrypted WebRTC",
-    img: "/stitch/landing-07.png",
+    img: "/stitch/landing-07.webp",
     alt: "Telemedicine Laptop Video Call",
   },
   {
@@ -201,7 +201,7 @@ const FEATURES: Feature[] = [
     ],
     badgeIcon: Lock,
     badge: "Granular role-based security • Multi-doctor support",
-    img: "/stitch/landing-08.png",
+    img: "/stitch/landing-08.webp",
     alt: "Pastel User Roles Dashboard",
   },
   {
@@ -220,7 +220,7 @@ const FEATURES: Feature[] = [
     ],
     badgeIcon: TrendingUp,
     badge: "Live financial ledger • Actionable retention insights",
-    img: "/stitch/landing-09.png",
+    img: "/stitch/landing-09.webp",
     alt: "Rising Analytics Dashboard Chart",
   },
 ];

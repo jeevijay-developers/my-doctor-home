@@ -95,7 +95,7 @@ const FeaturedArticle = ({ article }: { article: HubArticle }) => {
               className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105" />
           ) : (
             <div className="flex h-full items-center justify-center p-6">
-              <img src="/stitch/landing-06.png" alt="" width={640} height={640} loading="eager" decoding="async"
+              <img src="/stitch/landing-06.webp" alt="" width={640} height={640} loading="eager" decoding="async"
                 className="max-h-full w-full max-w-sm object-contain drop-shadow-2xl transition-transform duration-500 group-hover:scale-105" />
             </div>
           )}
@@ -116,7 +116,7 @@ const GridArticle = ({ article, priority }: { article: HubArticle; priority: boo
             <img src={article.featured_image_url} alt={article.title} width={640} height={400} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} decoding="async"
               className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105" />
           ) : (
-            <img src="/stitch/landing-02.png" alt="" width={640} height={400} loading={priority ? "eager" : "lazy"} decoding="async"
+            <img src="/stitch/landing-02.webp" alt="" width={640} height={400} loading={priority ? "eager" : "lazy"} decoding="async"
               className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105" />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-navy/50 via-transparent to-transparent" />

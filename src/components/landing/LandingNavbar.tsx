@@ -76,7 +76,7 @@ const LandingNavbar = () => {
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-4 md:h-20 md:px-8">
         <div className="flex flex-shrink-0 items-center">
           <Link to="/" onClick={handleHomeClick} aria-label="Doctylia home" className="flex items-center">
-            <img src="/doctylia-logo.webp" alt="Doctylia" className="h-8 w-auto md:h-9" />
+            <img src="/doctylia-logo.webp" alt="Doctylia" width={838} height={298} className="h-8 w-auto md:h-9" />
           </Link>
         </div>
 

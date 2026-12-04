@@ -396,7 +396,7 @@ const PricingPage = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-4 pt-1">
-                  <img src="/stitch/landing-09.png" alt="Clinic growth chart" className="h-auto w-20 shrink-0 object-contain sm:w-24" loading="lazy" />
+                  <img src="/stitch/landing-09.webp" alt="Clinic growth chart" className="h-auto w-20 shrink-0 object-contain sm:w-24" loading="lazy" />
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     Illustrative estimate only: assumes {workingDays} working days a month. Your results will vary.
                   </p>
@@ -428,7 +428,7 @@ const PricingPage = () => {
             </div>
             <div className="order-1 flex items-center justify-center rounded-xl bg-card/70 p-4 sm:order-2 sm:rounded-none sm:bg-transparent sm:p-0">
               <img
-                src="/stitch/landing-04.png"
+                src="/stitch/landing-04.webp"
                 alt="GST invoice with QR code"
                 className="h-auto w-full max-w-[240px] object-contain drop-shadow-xl sm:max-w-[320px] transition-transform hover:scale-105"
                 loading="lazy"

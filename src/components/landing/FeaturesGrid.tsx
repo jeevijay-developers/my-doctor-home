@@ -9,19 +9,21 @@ type Feature = {
   desc: string;
   badge: string;
   img: string;
+  imgW: number;
+  imgH: number;
   iconBox: string;
   badgeColor: string;
 };
 
 const features: Feature[] = [
-  { icon: Globe, title: "Instant Branded Clinic Site", desc: "Launch your mobile-ready clinic portal in under 10 minutes with custom domain support and verified doctor credentials.", badge: "SEO Optimized", img: "/stitch/landing-02.png", iconBox: "bg-royal/10 text-royal", badgeColor: "text-primary" },
-  { icon: MessageCircle, title: "Smart WhatsApp Engine", desc: "Automated appointment booking, instant directions, and 24-hour reminder pings sent straight to your patient's WhatsApp.", badge: "Reduces No-Shows by 48%", img: "/stitch/landing-03.png", iconBox: "bg-success/10 text-success", badgeColor: "text-success" },
-  { icon: Receipt, title: "1-Click GST Invoices & UPI", desc: "Instant GST-compliant invoices with QR codes for fast UPI, card, or cash payments. Directly calculate tax splits and export reports for your CA.", badge: "Instant UPI QR", img: "/stitch/landing-04.png", iconBox: "bg-teal/10 text-teal", badgeColor: "text-primary" },
-  { icon: FilePenLine, title: "Digital Rx & Smart EMR", desc: "100,000+ Indian drug formulations database. Create customized Rx templates with dosage instructions, lab orders, and historical comparisons.", badge: "Print or WhatsApp PDF", img: "/stitch/landing-05.png", iconBox: "bg-navy/10 text-navy", badgeColor: "text-primary" },
-  { icon: Brain, title: "AI Patient Education Blog", desc: "Draft localized clinical articles on health symptoms in seconds. Educate your community and build local doctor authority on autopilot.", badge: "1-Click Auto-Publish", img: "/stitch/landing-06.png", iconBox: "bg-ai-purple/10 text-ai-purple", badgeColor: "text-primary" },
-  { icon: Video, title: "Zero-App HD Teleconsult", desc: "Patients join via browser link with zero installation required. Includes clinical screen sharing, real-time vital notes, and in-call prescription drafting.", badge: "Encrypted WebRTC", img: "/stitch/landing-07.png", iconBox: "bg-teal/10 text-teal", badgeColor: "text-primary" },
-  { icon: Users, title: "Staff & Receptionist Portals", desc: "Provide receptionists with front-desk token queues and cash registers while keeping clinical diagnosis and confidential records doctor-restricted.", badge: "Role-Based Permissions", img: "/stitch/landing-08.png", iconBox: "bg-navy/10 text-navy", badgeColor: "text-primary" },
-  { icon: BarChart3, title: "Clinical Growth Analytics", desc: "Monitor OPD volume trends, revenue streams by procedure, patient return rates, and peak consultation hours from one visual executive cockpit.", badge: "Live Financial Ledger", img: "/stitch/landing-09.png", iconBox: "bg-success/10 text-success", badgeColor: "text-success" },
+  { icon: Globe, title: "Instant Branded Clinic Site", desc: "Launch your mobile-ready clinic portal in under 10 minutes with custom domain support and verified doctor credentials.", badge: "SEO Optimized", img: "/stitch/landing-02.webp", imgW: 512, imgH: 287, iconBox: "bg-royal/10 text-royal", badgeColor: "text-primary" },
+  { icon: MessageCircle, title: "Smart WhatsApp Engine", desc: "Automated appointment booking, instant directions, and 24-hour reminder pings sent straight to your patient's WhatsApp.", badge: "Reduces No-Shows by 48%", img: "/stitch/landing-03.webp", imgW: 512, imgH: 454, iconBox: "bg-success/10 text-success", badgeColor: "text-success" },
+  { icon: Receipt, title: "1-Click GST Invoices & UPI", desc: "Instant GST-compliant invoices with QR codes for fast UPI, card, or cash payments. Directly calculate tax splits and export reports for your CA.", badge: "Instant UPI QR", img: "/stitch/landing-04.webp", imgW: 512, imgH: 341, iconBox: "bg-teal/10 text-teal", badgeColor: "text-primary" },
+  { icon: FilePenLine, title: "Digital Rx & Smart EMR", desc: "100,000+ Indian drug formulations database. Create customized Rx templates with dosage instructions, lab orders, and historical comparisons.", badge: "Print or WhatsApp PDF", img: "/stitch/landing-05.webp", imgW: 512, imgH: 341, iconBox: "bg-navy/10 text-navy", badgeColor: "text-primary" },
+  { icon: Brain, title: "AI Patient Education Blog", desc: "Draft localized clinical articles on health symptoms in seconds. Educate your community and build local doctor authority on autopilot.", badge: "1-Click Auto-Publish", img: "/stitch/landing-06.webp", imgW: 512, imgH: 341, iconBox: "bg-ai-purple/10 text-ai-purple", badgeColor: "text-primary" },
+  { icon: Video, title: "Zero-App HD Teleconsult", desc: "Patients join via browser link with zero installation required. Includes clinical screen sharing, real-time vital notes, and in-call prescription drafting.", badge: "Encrypted WebRTC", img: "/stitch/landing-07.webp", imgW: 512, imgH: 285, iconBox: "bg-teal/10 text-teal", badgeColor: "text-primary" },
+  { icon: Users, title: "Staff & Receptionist Portals", desc: "Provide receptionists with front-desk token queues and cash registers while keeping clinical diagnosis and confidential records doctor-restricted.", badge: "Role-Based Permissions", img: "/stitch/landing-08.webp", imgW: 512, imgH: 341, iconBox: "bg-navy/10 text-navy", badgeColor: "text-primary" },
+  { icon: BarChart3, title: "Clinical Growth Analytics", desc: "Monitor OPD volume trends, revenue streams by procedure, patient return rates, and peak consultation hours from one visual executive cockpit.", badge: "Live Financial Ledger", img: "/stitch/landing-09.webp", imgW: 512, imgH: 306, iconBox: "bg-success/10 text-success", badgeColor: "text-success" },
 ];
 
 const FeaturesGrid = () => (
@@ -49,7 +51,10 @@ const FeaturesGrid = () => (
                   <img
                     src={f.img}
                     alt={f.title}
+                    width={f.imgW}
+                    height={f.imgH}
                     loading="lazy"
+                    decoding="async"
                     className="w-full h-full max-h-40 object-contain drop-shadow-sm transition-transform duration-300 hover:scale-105"
                   />
                 </div>
