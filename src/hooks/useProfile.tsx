@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, useCallback, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { takeGuardProfileRow } from "@/lib/guardProfileRow";
 import type { Permissions, PermissionKey } from "@/lib/staffPermissions";
 
 // Staff-aware: a logged-in staff member has no profiles row of their own
@@ -68,21 +69,42 @@ function useProfileState(enabled: boolean): ProfileState {
 
   const ownPractitionerCache = useRef<{ userId: string; id: string } | null>(null);
 
-  const fetchProfile = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
+  // `reuseGuardRow` is only true for the first load after mount: ProtectedRoute may just have read
+  // this same row, so that answer is taken once instead of asking again. Every refetch is fresh.
+  const loadProfile = useCallback(async (reuseGuardRow: boolean) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const user = session?.user ?? null;
     setAuthUserId(user?.id ?? null);
     if (!user) { setLoading(false); return; }
 
-    const { data: ownProfile } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+    // The own-practitioner lookup runs in parallel with the profile fetch. It is resolved once per
+    // auth user and remembered: realtime refetches must not repeat it. A failed lookup is logged and
+    // just leaves it null; it must never stop the profile from loading.
+    const cachedPractitionerId = ownPractitionerCache.current?.userId === user.id ? ownPractitionerCache.current.id : null;
+    const fetchOwnRow = async () => {
+      const shared = reuseGuardRow ? takeGuardProfileRow(user.id) : null;
+      if (shared) {
+        try {
+          const r = await shared;
+          // A failed shared read is not "no row": ask again for ourselves.
+          if (!r.error) return { data: r.data as Tables<"profiles"> | null };
+        } catch {
+          // fall through to our own read
+        }
+      }
+      return supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+    };
+    const [{ data: ownProfile }, practitionerRes] = await Promise.all([
+      fetchOwnRow(),
+      cachedPractitionerId
+        ? Promise.resolve(null)
+        : supabase.from("practitioners").select("id").eq("user_id", user.id).maybeSingle(),
+    ]);
     if (ownProfile) {
-      // The owner's own practitioner row (user_id is unique). Resolved once per auth user and
-      // remembered: realtime refetches must not repeat it. A failed lookup is logged and just
-      // leaves it null; it must never stop the profile from loading.
-      let ownPractitionerId = ownPractitionerCache.current?.userId === user.id ? ownPractitionerCache.current.id : null;
-      if (!ownPractitionerId) {
-        const { data, error } = await supabase.from("practitioners").select("id").eq("user_id", user.id).maybeSingle();
-        if (error) console.error("Could not load your practitioner record:", error);
-        ownPractitionerId = data?.id ?? null;
+      let ownPractitionerId = cachedPractitionerId;
+      if (practitionerRes) {
+        if (practitionerRes.error) console.error("Could not load your practitioner record:", practitionerRes.error);
+        ownPractitionerId = practitionerRes.data?.id ?? null;
         // Only a found row is remembered, so a row created later is still picked up.
         if (ownPractitionerId) ownPractitionerCache.current = { userId: user.id, id: ownPractitionerId };
       }
@@ -126,10 +148,12 @@ function useProfileState(enabled: boolean): ProfileState {
     setLoading(false);
   }, []);
 
+  const fetchProfile = useCallback(() => loadProfile(false), [loadProfile]);
+
   useEffect(() => {
     if (!enabled) return;
-    fetchProfile();
-  }, [enabled, fetchProfile]);
+    loadProfile(true);
+  }, [enabled, loadProfile]);
 
   // Keep the profile live: a plan change made elsewhere (superadmin edit,
   // payment webhook, expiry cron) shows up without a reload. If the viewer

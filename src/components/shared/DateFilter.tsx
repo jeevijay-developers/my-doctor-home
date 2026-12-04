@@ -17,6 +17,8 @@ type DateFilterProps = {
   activeLabel?: string;
   inactiveLabel?: string;
   clearClassName?: string;
+  /** Fired when the calendar's visible month changes (and when it opens), so a page can load that month's dots. */
+  onMonthChange?: (month: Date) => void;
 };
 
 const DateFilter = ({
@@ -31,6 +33,7 @@ const DateFilter = ({
   activeLabel = "Showing",
   inactiveLabel = "Showing all records",
   clearClassName = "text-royal",
+  onMonthChange,
 }: DateFilterProps) => (
   <Card className="border-border/60 shadow-none">
     <CardContent className="p-3">
@@ -53,6 +56,7 @@ const DateFilter = ({
               modifiersClassNames={{
                 hasRecords: `relative after:content-[''] after:absolute after:bottom-1 after:left-1/2 after:-translate-x-1/2 after:w-1 after:h-1 after:rounded-full ${markerClassName}`,
               }}
+              onMonthChange={onMonthChange}
               initialFocus
             />
           </PopoverContent>

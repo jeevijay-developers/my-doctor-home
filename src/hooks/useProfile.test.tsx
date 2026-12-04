@@ -3,14 +3,14 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { useProfile } from "./useProfile";
 
 const m = vi.hoisted(() => ({
-  getUser: vi.fn(),
+  getSession: vi.fn(),
   from: vi.fn(),
   channel: vi.fn(),
   removeChannel: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: { getUser: m.getUser }, from: m.from, channel: m.channel, removeChannel: m.removeChannel },
+  supabase: { auth: { getSession: m.getSession }, from: m.from, channel: m.channel, removeChannel: m.removeChannel },
 }));
 
 type Rows = {
@@ -26,7 +26,7 @@ const calls: { table: string; select?: string; eqs: [string, unknown][] }[] = []
 
 const setup = (userId: string | null, rows: Rows) => {
   calls.length = 0;
-  m.getUser.mockResolvedValue({ data: { user: userId ? { id: userId } : null } });
+  m.getSession.mockResolvedValue({ data: { session: userId ? { user: { id: userId } } : null } });
   m.from.mockImplementation((table: string) => {
     const rec = { table, select: undefined as string | undefined, eqs: [] as [string, unknown][] };
     calls.push(rec);

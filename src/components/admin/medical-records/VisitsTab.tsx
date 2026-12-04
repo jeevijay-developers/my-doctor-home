@@ -3,7 +3,7 @@
 // attached to a visit via appointment_id. Vitals are 1:1 with a visit and are
 // edited inline in the same dialog rather than as a separate tab, since the
 // spec's tab list has no standalone "Vitals" tab.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CalendarClock, Plus, Pencil, Trash2, ChevronDown, ChevronUp, Activity } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import PractitionerSelect from "../PractitionerSelect";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
+import { useAdminQuery, medicalRecordKey, invalidatePatientRecord } from "@/lib/adminQuery";
 
 type Visit = {
   id: string; visit_date: string; consultation_type: string | null; reason_for_visit: string | null;
@@ -38,6 +39,27 @@ type Vitals = {
 };
 type Appt = { id: string; date: string; service_name: string | null; appointment_type: string | null };
 
+const VISIT_COLUMNS = "id, visit_date, consultation_type, reason_for_visit, symptoms, diagnosis, doctor_notes, follow_up_date, appointment_id";
+const VITALS_COLUMNS = "id, visit_id, blood_pressure, pulse, temperature, weight, height, spo2, respiratory_rate, bmi";
+const NO_VISITS: Visit[] = [];
+const NO_APPOINTMENTS: Appt[] = [];
+const NO_VITALS: Record<string, Vitals> = {};
+
+// The three reads do not depend on each other, so they run together.
+const fetchVisitsData = async (patientId: string, doctorId: string, patientPhone: string) => {
+  const [v, vt, appts] = await Promise.all([
+    supabase.from("patient_visits").select(VISIT_COLUMNS).eq("patient_id", patientId).is("deleted_at", null).order("visit_date", { ascending: false }),
+    supabase.from("patient_vitals").select(VITALS_COLUMNS).eq("patient_id", patientId),
+    patientPhone
+      ? supabase.from("appointments").select("id, date, service_name, appointment_type").eq("doctor_id", doctorId).eq("patient_phone", patientPhone).order("date", { ascending: false }).limit(200)
+      : Promise.resolve({ data: [] as Appt[], error: null }),
+  ]);
+  if (v.error) throw v.error;
+  const vitals: Record<string, Vitals> = {};
+  for (const row of (vt.data || []) as Vitals[]) vitals[row.visit_id] = row;
+  return { visits: (v.data || []) as Visit[], vitals, appointments: (appts.data || []) as Appt[] };
+};
+
 const emptyVisit = {
   appointment_id: "", visit_date: new Date().toISOString().slice(0, 10), consultation_type: "",
   reason_for_visit: "", symptoms: "", diagnosis: "", doctor_notes: "", follow_up_date: "",
@@ -47,9 +69,13 @@ const emptyVitals = { blood_pressure: "", pulse: "", temperature: "", weight: ""
 const VisitsTab = ({ patientId, doctorId, patientPhone, onChange }: {
   patientId: string; doctorId: string; patientPhone: string; onChange?: () => void;
 }) => {
-  const [visits, setVisits] = useState<Visit[]>([]);
-  const [vitalsByVisit, setVitalsByVisit] = useState<Record<string, Vitals>>({});
-  const [appointments, setAppointments] = useState<Appt[]>([]);
+  const { data: loaded } = useAdminQuery(
+    medicalRecordKey(patientId, "visits", doctorId, patientPhone),
+    () => fetchVisitsData(patientId, doctorId, patientPhone),
+  );
+  const visits = loaded?.visits ?? NO_VISITS;
+  const vitalsByVisit = loaded?.vitals ?? NO_VITALS;
+  const appointments = loaded?.appointments ?? NO_APPOINTMENTS;
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -66,21 +92,9 @@ const VisitsTab = ({ patientId, doctorId, patientPhone, onChange }: {
   const isDoctorLogin = role === "doctor" && !!myPractitionerId;
   const needsDoctorPick = isMulti && !editingId && !form.appointment_id && !isDoctorLogin;
 
-  const load = async () => {
-    const { data: v } = await supabase.from("patient_visits").select("*").eq("patient_id", patientId).is("deleted_at", null).order("visit_date", { ascending: false });
-    setVisits((v || []) as Visit[]);
-    const { data: vt } = await supabase.from("patient_vitals").select("*").eq("patient_id", patientId);
-    const map: Record<string, Vitals> = {};
-    for (const row of (vt || []) as Vitals[]) map[row.visit_id] = row;
-    setVitalsByVisit(map);
-    if (patientPhone) {
-      const { data: appts } = await supabase.from("appointments").select("id, date, service_name, appointment_type").eq("doctor_id", doctorId).eq("patient_phone", patientPhone).order("date", { ascending: false });
-      setAppointments((appts || []) as Appt[]);
-    }
-  };
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, [patientId]);
+  // After a change every cached tab of this patient is dropped (Overview and Timeline show visits
+  // too); this tab, still mounted, refetches at once and keeps the old list on screen meanwhile.
+  const afterChange = () => { invalidatePatientRecord(patientId); onChange?.(); };
 
   const toggleExpand = (id: string) => setExpanded((prev) => {
     const next = new Set(prev);
@@ -166,8 +180,7 @@ const VisitsTab = ({ patientId, doctorId, patientPhone, onChange }: {
 
     toast.success(editingId ? "Visit updated successfully." : "Visit logged successfully.");
     setDialogOpen(false);
-    load();
-    onChange?.();
+    afterChange();
   };
 
   const confirmDelete = async () => {
@@ -176,8 +189,7 @@ const VisitsTab = ({ patientId, doctorId, patientPhone, onChange }: {
     if (error) { toast.error(dbErrorMessage(error, "patient_visits soft-delete", "Could not remove visit")); return; }
     toast.success("Visit removed");
     setDeleting(null);
-    load();
-    onChange?.();
+    afterChange();
   };
 
   return (

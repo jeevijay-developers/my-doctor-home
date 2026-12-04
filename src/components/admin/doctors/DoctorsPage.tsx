@@ -23,6 +23,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { LoadErrorAlert } from "../skeletons/ListSkeletons";
 import DoctorFormDialog from "./DoctorFormDialog";
 import DoctorHoursEditor from "./DoctorHoursEditor";
 import DeactivateDoctorDialog from "./DeactivateDoctorDialog";
@@ -62,6 +63,7 @@ const DoctorsPage = () => {
   const addTitle = !canAdd ? addBlockedReason : atLimit ? limitReason : undefined;
 
   const [logins, setLogins] = useState<DoctorLogin[]>([]);
+  const [loginsError, setLoginsError] = useState(false);
   const [editing, setEditing] = useState<Practitioner | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [hoursFor, setHoursFor] = useState<Practitioner | null>(null);
@@ -77,11 +79,17 @@ const DoctorsPage = () => {
   // anyone who can't simply sees no "Has login" badges.
   const loadLogins = useCallback(async () => {
     if (!clinicId || !showPage) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("staff_members")
       .select("id, practitioner_id, staff_name, status")
       .eq("doctor_id", clinicId)
       .eq("role", "doctor");
+    if (error) {
+      console.error("Doctor logins load failed:", error.message);
+      setLoginsError(true);
+      return;
+    }
+    setLoginsError(false);
     setLogins((data ?? []) as DoctorLogin[]);
   }, [clinicId, showPage]);
 
@@ -350,6 +358,10 @@ const DoctorsPage = () => {
         </div>
       </div>
 
+      {loginsError && (
+        <LoadErrorAlert message="Could not load doctor logins, so 'Has login' badges may be missing." onRetry={() => { void loadLogins(); }} />
+      )}
+
       {atLimit && (
         <div role="status" className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-foreground">
           <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-warning" aria-hidden="true" />
@@ -381,10 +393,10 @@ const DoctorsPage = () => {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                    <th className="p-3 font-semibold">Doctor</th>
-                    <th className="p-3 font-semibold">Status</th>
-                    <th className="p-3 font-semibold">Fee</th>
-                    <th className="p-3 font-semibold text-right">Actions</th>
+                    <th scope="col" className="p-3 font-semibold">Doctor</th>
+                    <th scope="col" className="p-3 font-semibold">Status</th>
+                    <th scope="col" className="p-3 font-semibold">Fee</th>
+                    <th scope="col" className="p-3 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>

@@ -10,6 +10,50 @@ const CACHE_TTL_MS = 60_000;
 let cachedSettings: { value: Record<string, unknown>; expiresAt: number } | null = null;
 let inFlightSettingsPromise: Promise<Record<string, unknown> | null> | null = null;
 
+// ONE realtime channel for every caller (AdminLayout, PlanEndedWall, usePlanPrices...). Opened by
+// the first subscriber, removed with the last. Every caller reads all keys (plan prices, banner,
+// flags), so the query stays select("*"); the table is tiny and the result is cached for 60 s.
+const settingsListeners = new Set<(mapped: Record<string, unknown>) => void>();
+let settingsChannel: ReturnType<NonNullable<typeof supabase>["channel"]> | null = null;
+
+function subscribeToSettingsChanges(listener: (mapped: Record<string, unknown>) => void): () => void {
+  settingsListeners.add(listener);
+  if (!settingsChannel) {
+    try {
+      // `supabase` may be partially mocked in tests, so every call is guarded.
+      const ch = supabase?.channel?.("platform_settings_shared");
+      if (ch && typeof ch.on === "function") {
+        ch.on("postgres_changes", { event: "*", schema: "public", table: "platform_settings" }, () => {
+          try {
+            supabase?.from?.("platform_settings")?.select?.("*")?.then?.(({ data }) => {
+              const mapped = toSettingsMap(data);
+              cachedSettings = { value: mapped, expiresAt: Date.now() + CACHE_TTL_MS };
+              settingsListeners.forEach((l) => l(mapped));
+            });
+          } catch {
+            // Ignore refresh failures; the next realtime event will retry.
+          }
+        }).subscribe?.();
+        settingsChannel = ch;
+      }
+    } catch {
+      // Realtime unavailable (e.g. mocked client); reads still work.
+    }
+  }
+  return () => {
+    settingsListeners.delete(listener);
+    if (settingsListeners.size === 0 && settingsChannel) {
+      const ch = settingsChannel;
+      settingsChannel = null;
+      try {
+        supabase?.removeChannel?.(ch);
+      } catch {
+        // Channel already torn down.
+      }
+    }
+  };
+}
+
 export function usePlatformSettings() {
   const [settings, setSettings] = useState<Record<string, unknown>>(() =>
     cachedSettings && cachedSettings.expiresAt > Date.now() ? cachedSettings.value : {}
@@ -57,36 +101,13 @@ export function usePlatformSettings() {
       }
     }
 
-    try {
-      const ch = supabase?.channel?.(`platform_settings_${Math.random().toString(36).slice(2)}`);
-      if (ch && typeof ch.on === "function") {
-        ch.on("postgres_changes", { event: "*", schema: "public", table: "platform_settings" }, () => {
-          try {
-            supabase?.from?.("platform_settings")?.select?.("*")?.then?.(({ data }) => {
-              const mapped = toSettingsMap(data);
-              cachedSettings = { value: mapped, expiresAt: Date.now() + CACHE_TTL_MS };
-              if (mounted) setSettings(mapped);
-            });
-          } catch {
-            // Ignore refresh failures; the next realtime event will retry.
-          }
-        }).subscribe?.();
-
-        return () => {
-          mounted = false;
-          try {
-            supabase?.removeChannel?.(ch);
-          } catch {
-            // Channel already torn down.
-          }
-        };
-      }
-    } catch {
-      // Realtime unavailable (e.g. mocked client); fall through to cleanup.
-    }
+    const unsubscribe = subscribeToSettingsChanges((mapped) => {
+      if (mounted) setSettings(mapped);
+    });
 
     return () => {
       mounted = false;
+      unsubscribe();
     };
   }, []);
 

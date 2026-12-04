@@ -1,84 +1,48 @@
 import { csvCell } from "@/lib/csv";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
+import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import {
-  CreditCard, TrendingUp, Calendar, IndianRupee, PieChart, Download,
-  FileText, Eye, Loader2, ChevronLeft, ChevronRight, X, Wallet, ArrowDownRight,
+  CreditCard, TrendingUp, Calendar, IndianRupee, Download,
+  FileText, Loader2, X,
 } from "lucide-react";
-import StatusBadge from "@/components/admin/StatusBadge";
-import PaymentStatusDonut, { type DonutSegment } from "@/components/shared/PaymentStatusDonut";
-import TestModeBadge from "@/components/shared/TestModeBadge";
 import { format, startOfWeek, startOfMonth, endOfWeek, endOfMonth, addMonths, subMonths } from "date-fns";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { generateInvoicePDF, type InvoicePayload } from "@/lib/invoicePdf";
+import type { InvoicePayload } from "@/lib/invoicePdf";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
 import LockedFeatureCard from "./LockedFeatureCard";
-import DateFilter from "@/components/shared/DateFilter";
-import PaginationBar, { PAGE_SIZE } from "@/components/shared/PaginationBar";
+import { StatCardsSkeleton, TableRowsSkeleton } from "./skeletons/ListSkeletons";
+import { PAGE_SIZE } from "@/components/shared/PaginationBar";
+import BillingStatCards from "./billing/BillingStatCards";
+import BillingModeSplit from "./billing/BillingModeSplit";
+import BillingTransactions from "./billing/BillingTransactions";
+import BillingInvoices from "./billing/BillingInvoices";
 import { paymentMethodLabel } from "@/lib/paymentDetails";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import DoctorRevenuePanel from "./DoctorRevenuePanel";
 import PractitionerSelect, { ALL_DOCTORS } from "./PractitionerSelect";
-import { UNATTRIBUTED, istDay, istMonthRange, stripDoctorTitle } from "@/lib/practitioners/revenue";
+import { UNATTRIBUTED, istMonthRange, stripDoctorTitle } from "@/lib/practitioners/revenue";
+import {
+  fetchAllBillingTransactions, fetchBillingInvoices, fetchBillingSummary, fetchBillingTransactions, fetchRawBilling,
+} from "@/lib/billing/api";
+import {
+  buildFallbackModel, filterTransactions, summarizeFallback, type DoctorScope,
+} from "@/lib/billing/fallback";
+import {
+  PAYMENT_MODES, type BillingSummary, type Invoice, type RawBilling, type SummaryParams, type TxRow,
+} from "@/lib/billing/types";
 
-type Invoice = {
-  id: string;
-  invoice_number: string;
-  patient_name: string;
-  service_name: string;
-  amount: number;
-  gst_rate: number;
-  gst_amount: number;
-  total_amount: number;
-  clinic_gstin: string | null;
-  status: string;
-  created_at: string;
-  appointment_id: string;
-  /** Doctor who saw the patient, snapshotted when the invoice was made (null = unknown). */
-  practitioner_id?: string | null;
-  commission_percent?: number | null;
-  commission_amount?: number | null;
-  net_amount?: number | null;
-  refunded_at?: string | null;
-  payment_method?: string | null;
-  payment_reference?: string | null;
-};
-
-const PAYMENT_MODES = ["cash", "upi", "card", "online"] as const;
-
-type LedgerRow = {
-  id: string;
-  payment_id?: string | null;
-  appointment_id: string;
-  gross_amount: number;
-  commission_percent: number;
-  commission_amount: number;
-  doctor_share: number;
-  paid?: boolean;
-  refunded?: boolean;
-  refunded_at?: string | null;
-  created_at?: string;
-};
-
-type PaymentRow = {
-  id: string;
-  appointment_id: string;
-  amount: number;
-  status?: string;
-  transfer_status?: string | null;
-  commission_percent?: number | null;
-  commission_amount?: number | null;
-  doctor_share?: number | null;
-  created_at?: string;
+const EMPTY_SUMMARY: BillingSummary = {
+  total_gross: 0, total_net: 0, day_gross: 0, week_gross: 0, period_gross: 0, period_net: 0,
+  modes: { cash: { count: 0, total: 0 }, upi: { count: 0, total: 0 }, card: { count: 0, total: 0 }, online: { count: 0, total: 0 }, unrecorded: { count: 0, total: 0 } },
+  paid_total: 0, counts: { paid: 0, pending: 0, pay_at_clinic: 0, refunded: 0, total: 0 }, earliest_date: null, invoice_count: 0,
 };
 
 const BillingPage = () => {
@@ -95,10 +59,19 @@ const BillingPage = () => {
   // raw plan tier — see FEATURE_KEYS.BILLING_INVOICES.
   const { hasFeature, loading: planLoading } = useFeatureAccess();
   const isPremium = hasFeature(FEATURE_KEYS.BILLING_INVOICES);
-  const [rawAppointments, setAppointments] = useState<any[]>([]);
-  const [rawInvoices, setInvoices] = useState<Invoice[]>([]);
-  const [ledger, setLedger] = useState<LedgerRow[]>([]);
-  const [payments, setPayments] = useState<PaymentRow[]>([]);
+  const [raw, setRaw] = useState<RawBilling | null>(null);
+  // "rpc": numbers and pages come from the billing RPCs. "fallback": every row is loaded and added up
+  // in the browser (the RPCs are missing or answered oddly). null until the first load decides.
+  const [mode, setMode] = useState<"rpc" | "fallback" | null>(null);
+  const modeRef = useRef<"rpc" | "fallback" | null>(null);
+  const [rpcSummary, setRpcSummary] = useState<BillingSummary | null>(null);
+  const [txData, setTxData] = useState<{ total: number; rows: TxRow[] }>({ total: 0, rows: [] });
+  const [invData, setInvData] = useState<{ total: number; rows: Invoice[] }>({ total: 0, rows: [] });
+  const [reloadTick, setReloadTick] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const paramsRef = useRef<SummaryParams | null>(null);
+  const paramsKeyRef = useRef("");
+  const lastKeyRef = useRef("");
   const [filter, setFilter] = useState("all");
   const [modeFilter, setModeFilter] = useState("all");
   // Transactions list defaults to the current month; switching to Date
@@ -112,37 +85,38 @@ const BillingPage = () => {
   const [page, setPage] = useState(1);
   const [invoicePage, setInvoicePage] = useState(1);
   const [viewingInvoice, setViewingInvoice] = useState<Invoice | null>(null);
+  const [dataStatus, setDataStatus] = useState<"loading" | "error" | "ready">("loading");
+
+  const switchToFallback = () => { modeRef.current = "fallback"; setMode("fallback"); };
 
   const loadData = async () => {
     if (!profile) return;
-    // The API returns at most 1,000 rows per request, so read every table in pages of 1,000;
-    // otherwise totals and the lists silently stop at 1,000 rows. "id" breaks ties so rows cannot
-    // repeat or vanish between pages. A failed table counts as empty, as before.
-    const fetchAll = async (build: () => any) => {
-      const rows: any[] = [];
-      for (let from = 0; ; from += 1000) {
-        try {
-          const res = await build().range(from, from + 999);
-          const chunk = res?.data;
-          if (!Array.isArray(chunk)) break;
-          rows.push(...chunk);
-          if (chunk.length < 1000) break;
-        } catch {
-          break;
+    setDataStatus((s) => (s === "ready" ? s : "loading"));
+    try {
+      // Preferred path: one small summary from the database. Any failure drops to the old full load.
+      if (modeRef.current !== "fallback" && paramsRef.current) {
+        const key = paramsKeyRef.current;
+        const s = await fetchBillingSummary(paramsRef.current);
+        if (s) {
+          lastKeyRef.current = key;
+          setRpcSummary(s);
+          modeRef.current = "rpc";
+          setMode("rpc");
+          setReloadTick((t) => t + 1);
+          setDataStatus("ready");
+          return;
         }
       }
-      return rows;
-    };
-    const [aData, iData, lData, pData] = await Promise.all([
-      fetchAll(() => supabase.from("appointments").select("*").eq("doctor_id", profile.id).order("date", { ascending: false }).order("id")),
-      fetchAll(() => (supabase.from("invoices" as any) as any).select("*").eq("doctor_id", profile.id).order("created_at", { ascending: false }).order("id")),
-      fetchAll(() => (supabase.from("doctor_ledger" as any) as any).select("*").eq("doctor_id", profile.id).order("created_at", { ascending: false }).order("id")),
-      fetchAll(() => (supabase.from("payments" as any) as any).select("*").eq("doctor_id", profile.id).order("created_at", { ascending: false }).order("id")),
-    ]);
-    setAppointments(aData);
-    setInvoices(iData as Invoice[]);
-    setLedger(lData as LedgerRow[]);
-    setPayments(pData as PaymentRow[]);
+      // Fallback: read every row (pages of 1,000) and add up in the browser. A failed table makes the
+      // whole load fail (never shown as empty).
+      const data = await fetchRawBilling(profile.id);
+      setRaw(data);
+      switchToFallback();
+      setDataStatus("ready");
+    } catch (e) {
+      console.error("Billing load failed", e);
+      setDataStatus("error");
+    }
   };
 
   useEffect(() => {
@@ -152,22 +126,23 @@ const BillingPage = () => {
   }, [profile, isPremium]);
 
   // Realtime: refresh when appointments, invoices, ledger, or payments change for this doctor
+  // A burst of row events (one payment touches several tables) is ONE reload.
+  const reloadDebounced = useDebouncedCallback(() => { loadData(); }, 1000);
   useEffect(() => {
     if (!profile || !isPremium) return;
     const channel = supabase.channel(`billing-${profile.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "appointments", filter: `doctor_id=eq.${profile.id}` }, () => loadData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "invoices", filter: `doctor_id=eq.${profile.id}` }, () => loadData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "doctor_ledger", filter: `doctor_id=eq.${profile.id}` }, () => loadData())
-      .on("postgres_changes", { event: "*", schema: "public", table: "payments", filter: `doctor_id=eq.${profile.id}` }, () => loadData())
+      .on("postgres_changes", { event: "*", schema: "public", table: "appointments", filter: `doctor_id=eq.${profile.id}` }, reloadDebounced)
+      .on("postgres_changes", { event: "*", schema: "public", table: "invoices", filter: `doctor_id=eq.${profile.id}` }, reloadDebounced)
+      .on("postgres_changes", { event: "*", schema: "public", table: "doctor_ledger", filter: `doctor_id=eq.${profile.id}` }, reloadDebounced)
+      .on("postgres_changes", { event: "*", schema: "public", table: "payments", filter: `doctor_id=eq.${profile.id}` }, reloadDebounced)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { reloadDebounced.cancel(); supabase.removeChannel(channel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, isPremium]);
 
   // Invoices are created by the database (invoice_on_appointment_billable: only when the visit is
   // completed AND paid). The client never inserts them, so a paid-but-not-completed appointment
   // cannot get an invoice from here.
-
   // Reset to page 1 whenever the filtered result set changes shape underneath the pager.
   useEffect(() => { setPage(1); }, [filter, modeFilter, periodMode, periodActive, selectedMonth, selectedDate, activeDoctor]);
   useEffect(() => { setInvoicePage(1); }, [activeDoctor]);
@@ -214,280 +189,110 @@ const BillingPage = () => {
   const perDoctorTo = dateModeActive ? selectedDateStr : monthModeActive ? selectedMonthEnd : istNowRange.to;
   const perDoctorLabel = dateModeActive ? format(selectedDate, "d MMM yyyy") : monthModeActive ? format(selectedMonth, "MMMM yyyy") : `${format(new Date(`${istNowRange.from}T12:00:00`), "MMMM yyyy")} (page below shows all time)`;
 
-  // Lookup maps for resolving platform commission split & Route settlement status
-  // Lookups use EVERY appointment: an invoice keeps its own doctor even if the visit was moved later.
-  const apptById = new Map(rawAppointments.map(a => [a.id, a]));
-  const apptGatewayById = new Map(rawAppointments.map(a => [a.id, a.payment_gateway]));
-  const ledgerByApptId = new Map(ledger.filter(l => l.appointment_id).map(l => [l.appointment_id, l]));
-  const paymentByApptId = new Map(payments.filter(p => p.appointment_id).map(p => [p.appointment_id, p]));
 
-  const resolveSplit = (params: {
-    grossAmount: number;
-    appointmentId?: string | null;
-    inv?: Invoice;
-    paymentStatus?: string;
-  }) => {
-    const gross = Number(params.grossAmount || 0);
-    const apptRow = params.appointmentId ? apptById.get(params.appointmentId) : undefined;
-    const ledgerRow = params.appointmentId ? ledgerByApptId.get(params.appointmentId) : undefined;
-    const paymentRow = params.appointmentId ? paymentByApptId.get(params.appointmentId) : undefined;
-    const inv = params.inv;
+  // What the database is asked for (also the key that tells us when to ask again).
+  const sp = useMemo<SummaryParams>(() => ({
+    from: periodActive ? (periodMode === "month" ? selectedMonthStart : selectedDateStr) : null,
+    to: periodActive ? (periodMode === "month" ? selectedMonthEnd : selectedDateStr) : null,
+    // The Month card's period; with the filter cleared it is all time.
+    cardFrom: periodActive ? monthCardStart : null,
+    cardTo: periodActive ? monthCardEnd : null,
+    day: dayCardDate,
+    weekFrom: weekStart,
+    weekTo: weekEnd,
+    practitionerId: activeDoctor === ALL_DOCTORS || activeDoctor === UNATTRIBUTED ? null : activeDoctor,
+    unattributed: activeDoctor === UNATTRIBUTED,
+  }), [periodActive, periodMode, selectedMonthStart, selectedMonthEnd, selectedDateStr, monthCardStart, monthCardEnd, dayCardDate, weekStart, weekEnd, activeDoctor]);
+  const spKey = JSON.stringify(sp);
+  paramsRef.current = sp;
+  paramsKeyRef.current = spKey;
 
-    const isPayAtClinic = params.paymentStatus === "pay_at_clinic" || apptRow?.payment_status === "pay_at_clinic";
-    const isRefunded =
-      params.paymentStatus === "refunded" ||
-      inv?.status === "refunded" ||
-      Boolean(ledgerRow?.refunded) ||
-      paymentRow?.status === "refunded" ||
-      paymentRow?.transfer_status === "reversed" ||
-      apptRow?.payment_status === "refunded";
+  // RPC mode: re-read the summary when the period or doctor changes (silently, no skeleton).
+  useEffect(() => {
+    if (mode !== "rpc" || !profile || !isPremium || spKey === lastKeyRef.current) return;
+    let cancelled = false;
+    (async () => {
+      const s = await fetchBillingSummary(sp);
+      if (cancelled) return;
+      if (s) { lastKeyRef.current = spKey; setRpcSummary(s); } else { switchToFallback(); loadData(); }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, spKey, profile, isPremium]);
 
-    if (isPayAtClinic) {
-      return {
-        gross,
-        commission_percent: 0,
-        commission_amount: 0,
-        net_amount: gross,
-        isRefunded: false,
-        settlement_status: "pay_at_clinic" as const,
-        settlement_label: "Pay at Clinic",
-      };
-    }
-
-    const invPct = inv?.commission_percent != null ? Number(inv.commission_percent) : null;
-    const ledgerPct = ledgerRow?.commission_percent != null ? Number(ledgerRow.commission_percent) : null;
-    const paymentPct = paymentRow?.commission_percent != null ? Number(paymentRow.commission_percent) : null;
-
-    const commission_percent =
-      (invPct != null && invPct > 0 ? invPct : null) ??
-      (ledgerPct != null && ledgerPct > 0 ? ledgerPct : null) ??
-      (paymentPct != null && paymentPct > 0 ? paymentPct : null) ??
-      invPct ??
-      ledgerPct ??
-      paymentPct ??
-      0;
-
-    const invComm = inv?.commission_amount != null ? Number(inv.commission_amount) : null;
-    const ledgerComm = ledgerRow?.commission_amount != null ? Number(ledgerRow.commission_amount) : null;
-    const paymentComm = paymentRow?.commission_amount != null ? Number(paymentRow.commission_amount) : null;
-
-    const commission_amount =
-      (invComm != null && invComm > 0 ? invComm : null) ??
-      (ledgerComm != null && ledgerComm > 0 ? ledgerComm : null) ??
-      (paymentComm != null && paymentComm > 0 ? paymentComm : null) ??
-      (commission_percent > 0 ? +(Math.round(gross * commission_percent) / 100).toFixed(2) : 0);
-
-    const invNet = inv?.net_amount != null ? Number(inv.net_amount) : null;
-    const ledgerNet = ledgerRow?.doctor_share != null ? Number(ledgerRow.doctor_share) : null;
-    const paymentNet = paymentRow?.doctor_share != null ? Number(paymentRow.doctor_share) : null;
-
-    const net_amount =
-      commission_amount > 0
-        ? (invNet != null && invNet < gross ? invNet : null) ??
-          (ledgerNet != null && ledgerNet < gross ? ledgerNet : null) ??
-          (paymentNet != null && paymentNet < gross ? paymentNet : null) ??
-          +(gross - commission_amount).toFixed(2)
-        : invNet ?? ledgerNet ?? paymentNet ?? gross;
-
-    let settlement_status: "settled" | "pending_settlement" | "failed" | "refunded" | "pay_at_clinic" = "settled";
-    let settlement_label = "Settled";
-    if (isRefunded) {
-      settlement_status = "refunded";
-      settlement_label = "Refunded";
-    } else if (paymentRow?.transfer_status === "failed") {
-      settlement_status = "failed";
-      settlement_label = "Settlement failed";
-    } else if (paymentRow?.transfer_status === "processed" || ledgerRow?.paid === true) {
-      settlement_status = "settled";
-      settlement_label = "Settled";
-    } else if (paymentRow || ledgerRow) {
-      settlement_status = "pending_settlement";
-      settlement_label = "Pending settlement";
-    }
-
-    return {
-      gross,
-      commission_percent,
-      commission_amount,
-      net_amount,
-      isRefunded,
-      settlement_status,
-      settlement_label,
-    };
-  };
-
-  // Revenue totals are computed from the persisted invoices table (not from
-  // live appointments), so deleting an appointment or patient later does NOT
-  // retroactively reduce Revenue / Billing figures. Refunded invoices are
-  // excluded so refunded bookings do not inflate positive revenue.
-  // IST calendar day, the same calendar the per-doctor report uses (a UTC slice put late-evening and
-  // early-morning invoices on the wrong day).
-  const invoiceDate = (inv: Invoice) => istDay(inv.created_at || "");
-  // Doctor filter: invoices by their snapshotted doctor, not-yet-invoiced appointments by their own.
-  const inScope = (pid: string | null | undefined) =>
-    activeDoctor === ALL_DOCTORS ? true : activeDoctor === UNATTRIBUTED ? !pid : pid === activeDoctor;
-  const doctorName = (pid: string | null | undefined): string | null =>
-    isMulti && pid ? (byId?.(pid)?.display_name ?? null) : null;
-  const invoices = rawInvoices.filter(i => inScope(i.practitioner_id));
-  const appointments = rawAppointments.filter(a => inScope(a.practitioner_id));
-  // Which appointments already have an invoice: from ALL invoices, so another doctor's invoice never
-  // makes its appointment reappear as an "open" row under a different doctor.
-  const invoicedApptIds = new Set(rawInvoices.map(i => i.appointment_id).filter(Boolean));
-
-  type RevenueEntry = {
-    date: string;
-    gross: number;
-    commission_amount: number;
-    net_amount: number;
-  };
-
-  const activeInvoiceEntries: RevenueEntry[] = invoices
-    .map(inv => {
-      const split = resolveSplit({ grossAmount: Number(inv.amount || 0), appointmentId: inv.appointment_id, inv });
-      return {
-        date: invoiceDate(inv),
-        gross: split.gross,
-        commission_amount: split.commission_amount,
-        net_amount: split.net_amount,
-        isRefunded: split.isRefunded,
-      };
-    })
-    .filter(entry => !entry.isRefunded);
-
-  // Fallback for paid appointments that have not yet been persisted into invoices
-  const uninvoicedPaidEntries: RevenueEntry[] = appointments
-    .filter(a => !invoicedApptIds.has(a.id) && a.payment_status === "paid")
-    .map(a => {
-      const split = resolveSplit({ grossAmount: Number(a.amount || 0), appointmentId: a.id, paymentStatus: a.payment_status });
-      return {
-        date: a.date || today,
-        gross: split.gross,
-        commission_amount: split.commission_amount,
-        net_amount: split.net_amount,
-        isRefunded: split.isRefunded,
-      };
-    })
-    .filter(entry => !entry.isRefunded);
-
-  const revenueEntries: RevenueEntry[] = [...activeInvoiceEntries, ...uninvoicedPaidEntries];
-
-  const todayRev = revenueEntries
-    .filter((e) => e.date === dayCardDate)
-    .reduce((s, e) => s + e.gross, 0);
-  const weekRev = revenueEntries
-    .filter((e) => e.date >= weekStart && e.date <= weekEnd)
-    .reduce((s, e) => s + e.gross, 0);
-  const periodRevenueEntries = !periodActive
-    ? revenueEntries
-    : revenueEntries.filter((e) => e.date >= monthCardStart && e.date <= monthCardEnd);
-  const monthRev = periodRevenueEntries.reduce((s, e) => s + e.gross, 0);
-
-  const totalGrossRev = revenueEntries.reduce((s, e) => s + e.gross, 0);
-  const totalNetCredited = +revenueEntries.reduce((s, e) => s + e.net_amount, 0).toFixed(2);
-  const periodNetRev = +periodRevenueEntries.reduce((s, e) => s + e.net_amount, 0).toFixed(2);
-
-  // Persisted transaction rows are built from the invoices table (which
-  // survives appointment/patient deletion via ON DELETE SET NULL). We then
-  // append appointments that haven't been invoiced yet (pending / pay-at-
-  // clinic / refunded / uninvoiced paid) so the doctor still sees open items.
-  type TxRow = {
-    key: string;
-    patient_name: string;
-    service_name: string;
-    date: string;
-    amount: number;
-    commission_percent: number;
-    commission_amount: number;
-    net_amount: number;
-    settlement_status: "settled" | "pending_settlement" | "failed" | "refunded" | "pay_at_clinic";
-    settlement_label: string;
-    payment_status: "paid" | "pending" | "refunded" | "pay_at_clinic";
-    status: string;
-    is_mock: boolean;
-    // cash / upi / card / online / other; null when the payment is unpaid or was never recorded.
-    payment_mode: string | null;
-    payment_reference: string | null;
-    doctor_name: string | null;
-  };
-
-  const invoiceTx: TxRow[] = invoices.map(i => {
-    const split = resolveSplit({ grossAmount: Number(i.amount || 0), appointmentId: i.appointment_id, inv: i });
-    return {
-      key: `inv-${i.id}`,
-      payment_mode: i.payment_method ?? (apptGatewayById.get(i.appointment_id) ? "online" : null),
-      payment_reference: i.payment_reference ?? null,
-      doctor_name: doctorName(i.practitioner_id),
-      patient_name: i.patient_name,
-      service_name: i.service_name,
-      date: invoiceDate(i),
-      amount: split.gross,
-      commission_percent: split.commission_percent,
-      commission_amount: split.commission_amount,
-      net_amount: split.net_amount,
-      settlement_status: split.settlement_status,
-      settlement_label: split.settlement_label,
-      payment_status: split.isRefunded ? "refunded" : "paid",
-      status: split.isRefunded ? "cancelled" : "completed",
-      is_mock: apptGatewayById.get(i.appointment_id) === "razorpay_mock",
-    };
-  });
-  const openApptTx: TxRow[] = appointments
-    .filter(a => !invoicedApptIds.has(a.id))
-    .map(a => {
-      const split = resolveSplit({
-        grossAmount: Number(a.amount || 0),
-        appointmentId: a.id,
-        paymentStatus: a.payment_status,
+  // RPC mode: the visible page of the Transactions list.
+  useEffect(() => {
+    if (mode !== "rpc" || !profile || !isPremium) return;
+    let cancelled = false;
+    (async () => {
+      const r = await fetchBillingTransactions({
+        from: sp.from, to: sp.to, practitionerId: sp.practitionerId, unattributed: sp.unattributed,
+        status: filter, mode: modeFilter, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE,
       });
-      const paymentStatus: TxRow["payment_status"] = split.isRefunded
-        ? "refunded"
-        : (a.payment_status || "pending");
-      return {
-        key: `apt-${a.id}`,
-        payment_mode: paymentStatus === "paid" ? (a.payment_gateway ? "online" : a.payment_method ?? null) : null,
-        payment_reference: paymentStatus === "paid" ? a.payment_reference ?? null : null,
-        doctor_name: doctorName(a.practitioner_id),
-        patient_name: a.patient_name,
-        service_name: a.service_name,
-        date: a.date,
-        amount: split.gross,
-        commission_percent: paymentStatus === "paid" || paymentStatus === "refunded" ? split.commission_percent : 0,
-        commission_amount: paymentStatus === "paid" || paymentStatus === "refunded" ? split.commission_amount : 0,
-        net_amount: paymentStatus === "paid" || paymentStatus === "refunded" ? split.net_amount : split.gross,
-        settlement_status: split.settlement_status,
-        settlement_label:
-          paymentStatus === "pay_at_clinic"
-            ? "Pay at Clinic"
-            : paymentStatus === "refunded"
-            ? "Refunded"
-            : paymentStatus === "paid"
-            ? split.settlement_label
-            : "Pending Payment",
-        payment_status: paymentStatus,
-        status: a.status,
-        is_mock: a.payment_gateway === "razorpay_mock",
-      };
-    });
-  const transactions: TxRow[] = [...invoiceTx, ...openApptTx].sort(
-    (a, b) => (b.date || "").localeCompare(a.date || "")
+      if (cancelled) return;
+      if (r) setTxData(r); else { switchToFallback(); loadData(); }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, profile, isPremium, page, filter, modeFilter, sp.from, sp.to, sp.practitionerId, sp.unattributed, reloadTick]);
+
+  // RPC mode: the visible page of the Invoices tab.
+  useEffect(() => {
+    if (mode !== "rpc" || !profile || !isPremium) return;
+    let cancelled = false;
+    (async () => {
+      const r = await fetchBillingInvoices(sp.practitionerId, sp.unattributed, PAGE_SIZE, (invoicePage - 1) * PAGE_SIZE);
+      if (cancelled) return;
+      if (r) setInvData(r); else { switchToFallback(); loadData(); }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, profile, isPremium, invoicePage, sp.practitionerId, sp.unattributed, reloadTick]);
+
+  // ---- Fallback path: everything is added up here, memoised (only used when the RPCs are unavailable).
+  const scope = useMemo<DoctorScope>(() => ({
+    all: activeDoctor === ALL_DOCTORS,
+    unattributed: activeDoctor === UNATTRIBUTED,
+    practitionerId: activeDoctor === ALL_DOCTORS || activeDoctor === UNATTRIBUTED ? null : activeDoctor,
+  }), [activeDoctor]);
+  const fb = useMemo(() => (mode === "fallback" && raw ? buildFallbackModel(raw, scope) : null), [mode, raw, scope]);
+  const fbSummary = useMemo(() => (fb ? summarizeFallback(fb, sp) : null), [fb, sp]);
+  const fbFiltered = useMemo(
+    () => (fb ? filterTransactions(fb.transactions, { from: sp.from, to: sp.to, status: filter, mode: modeFilter }) : []),
+    [fb, sp.from, sp.to, filter, modeFilter],
   );
+
+  const summary: BillingSummary = (mode === "rpc" ? rpcSummary : fbSummary) ?? EMPTY_SUMMARY;
+
+  const doctorName = useCallback((pid: string | null | undefined): string | null =>
+    isMulti && pid ? (byId?.(pid)?.display_name ?? null) : null, [isMulti, byId]);
+
+  // Revenue totals come from the persisted invoices (not live appointments), so deleting an appointment
+  // or patient later does NOT retroactively reduce Revenue / Billing figures. Refunded invoices are
+  // excluded so refunded bookings do not inflate positive revenue.
+  const todayRev = summary.day_gross;
+  const weekRev = summary.week_gross;
+  const monthRev = summary.period_gross;
+  const totalGrossRev = summary.total_gross;
+  const totalNetCredited = summary.total_net;
+  const periodNetRev = summary.period_net;
 
   // The Month navigator can't go past the real current month, and can't go
   // earlier than the doctor's very first transaction.
   const currentMonthKey = format(new Date(), "yyyy-MM");
   const selectedMonthKey = format(selectedMonth, "yyyy-MM");
-  const earliestTxDate = transactions.reduce((min, t) => (t.date && t.date < min ? t.date : min), today);
+  const earliestTxDate = summary.earliest_date && summary.earliest_date < today ? summary.earliest_date : today;
   const earliestMonthKey = earliestTxDate.slice(0, 7);
   const canGoPrevMonth = selectedMonthKey > earliestMonthKey;
   const canGoNextMonth = selectedMonthKey < currentMonthKey;
-  const monthYearOptions = (() => {
+  const monthYearOptions = useMemo(() => {
     const startYear = Number(earliestMonthKey.slice(0, 4));
     const endYear = Number(currentMonthKey.slice(0, 4));
     const years: number[] = [];
     for (let y = endYear; y >= startYear; y--) years.push(y);
     return years;
-  })();
-  const jumpToYear = (year: number) => {
+  }, [earliestMonthKey, currentMonthKey]);
+  const jumpToYear = useCallback((year: number) => {
     setSelectedMonth((d) => {
       const next = new Date(year, d.getMonth(), 1);
       const nextKey = format(next, "yyyy-MM");
@@ -495,65 +300,71 @@ const BillingPage = () => {
       if (nextKey < earliestMonthKey) return new Date(Number(earliestMonthKey.slice(0, 4)), Number(earliestMonthKey.slice(5, 7)) - 1, 1);
       return next;
     });
-  };
-
-  const periodTransactions = !periodActive
-    ? transactions
-    : periodMode === "month"
-    ? transactions.filter(t => t.date >= selectedMonthStart && t.date <= selectedMonthEnd)
-    : transactions.filter(t => t.date === selectedDateStr);
-
-  const filtered = periodTransactions
-    .filter(t => filter === "all" || t.payment_status === filter)
-    .filter(t => modeFilter === "all" || t.payment_mode === modeFilter);
+  }, [currentMonthKey, earliestMonthKey]);
+  const goPrevMonth = useCallback(() => setSelectedMonth((d) => subMonths(d, 1)), []);
+  const goNextMonth = useCallback(() => setSelectedMonth((d) => addMonths(d, 1)), []);
+  const clearPeriod = useCallback(() => setPeriodActive(false), []);
+  const showThisMonth = useCallback(() => { setSelectedMonth(new Date()); setPeriodActive(true); }, []);
+  const pickDate = useCallback((date: Date) => { setSelectedDate(date); setPeriodActive(true); setCalendarOpen(false); }, []);
 
   // How the money actually arrived, for the period on screen: paid transactions only, so
   // pending, pay-at-clinic and refunded rows never inflate cash / UPI / card totals.
-  const paidInPeriod = periodTransactions.filter(t => t.payment_status === "paid");
-  const modeTotals = PAYMENT_MODES.map(mode => {
-    const rows = paidInPeriod.filter(t => t.payment_mode === mode);
-    return { mode, label: paymentMethodLabel(mode), count: rows.length, total: rows.reduce((s, t) => s + t.amount, 0) };
-  });
-  const unrecordedRows = paidInPeriod.filter(t => !t.payment_mode || !(PAYMENT_MODES as readonly string[]).includes(t.payment_mode));
-  const unrecordedTotal = unrecordedRows.reduce((s, t) => s + t.amount, 0);
-  const paidInPeriodTotal = paidInPeriod.reduce((s, t) => s + t.amount, 0);
+  const modeTotals = useMemo(
+    () => PAYMENT_MODES.map((m) => ({ mode: m, label: paymentMethodLabel(m), count: summary.modes[m].count, total: summary.modes[m].total })),
+    [summary],
+  );
+  const unrecordedCount = summary.modes.unrecorded.count;
+  const unrecordedTotal = summary.modes.unrecorded.total;
+  const paidInPeriodTotal = summary.paid_total;
 
-  const totalCount = filtered.length;
-  const pageStart = (page - 1) * PAGE_SIZE;
-  const paginated = filtered.slice(pageStart, pageStart + PAGE_SIZE);
-  const invoicePageRows = invoices.slice((invoicePage - 1) * PAGE_SIZE, invoicePage * PAGE_SIZE);
+  const totalCount = mode === "rpc" ? txData.total : fbFiltered.length;
+  const paginated: TxRow[] = mode === "rpc" ? txData.rows : fbFiltered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const invoiceTotal = mode === "rpc" ? invData.total : (fb?.invoices.length ?? 0);
+  const invoicePageRows: Invoice[] = mode === "rpc"
+    ? invData.rows
+    : (fb?.invoices ?? []).slice((invoicePage - 1) * PAGE_SIZE, invoicePage * PAGE_SIZE);
   // If a refresh leaves fewer rows than the current page needs, step back to the last real page.
   useEffect(() => {
     const last = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
     if (page > last) setPage(last);
   }, [totalCount, page]);
   useEffect(() => {
-    const last = Math.max(1, Math.ceil(invoices.length / PAGE_SIZE));
+    const last = Math.max(1, Math.ceil(invoiceTotal / PAGE_SIZE));
     if (invoicePage > last) setInvoicePage(last);
-  }, [invoices.length, invoicePage]);
+  }, [invoiceTotal, invoicePage]);
 
-  const paidCount = transactions.filter(t => t.payment_status === "paid").length;
-  const pendingCount = transactions.filter(t => t.payment_status === "pending").length;
-  const clinicCount = transactions.filter(t => t.payment_status === "pay_at_clinic").length;
-  const refundedCount = transactions.filter(t => t.payment_status === "refunded").length;
-  const donutTotal = transactions.length || 1;
+  const paidCount = summary.counts.paid;
+  const pendingCount = summary.counts.pending;
+  const clinicCount = summary.counts.pay_at_clinic;
+  const refundedCount = summary.counts.refunded;
+  const allTxCount = summary.counts.total;
+  const donutTotal = allTxCount || 1;
 
-  const paymentColors: Record<string, { bg: string; text: string; label: string }> = {
-    paid: { bg: "bg-success/10", text: "text-success", label: "Paid" },
-    pending: { bg: "bg-warning/10", text: "text-warning", label: "Pending" },
-    refunded: { bg: "bg-destructive/10", text: "text-destructive", label: "Refunded" },
-    pay_at_clinic: { bg: "bg-royal/10", text: "text-royal", label: "Pay at Clinic" },
-  };
-
-  const revenueCards = [
+  const revenueCards = useMemo(() => [
     { label: dayCardLabel, value: todayRev, icon: Calendar },
     { label: weekCardLabel, value: weekRev, icon: TrendingUp },
     { label: monthCardLabel, value: monthRev, icon: IndianRupee },
-  ];
+  ], [dayCardLabel, todayRev, weekCardLabel, weekRev, monthCardLabel, monthRev]);
 
-  const exportTransactionsCSV = () => {
-    const rows = filtered.map(a => ({
-      ...(isMulti ? { "Doctor": a.doctor_name ?? "Unattributed" } : {}),
+  const exportTransactionsCSV = useCallback(async () => {
+    if (exporting) return;
+    // RPC mode reads the matching rows page by page (the screen only holds one page); the fallback
+    // already has them all in memory.
+    let list: TxRow[] | null = fbFiltered;
+    if (mode === "rpc") {
+      setExporting(true);
+      try {
+        list = await fetchAllBillingTransactions({
+          from: sp.from, to: sp.to, practitionerId: sp.practitionerId, unattributed: sp.unattributed,
+          status: filter, mode: modeFilter,
+        });
+      } finally {
+        setExporting(false);
+      }
+      if (!list) { toast.error("Could not export transactions"); return; }
+    }
+    const rows = list.map(a => ({
+      ...(isMulti ? { "Doctor": doctorName(a.practitioner_id) ?? "Unattributed" } : {}),
       "Patient Name": a.patient_name,
       "Service": a.service_name,
       "Date": a.date,
@@ -583,8 +394,7 @@ const BillingPage = () => {
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Transactions exported");
-  };
-
+  }, [exporting, mode, fbFiltered, sp, filter, modeFilter, isMulti, doctorName, profile]);
   const buildInvoicePayload = (inv: Invoice): InvoicePayload => ({
     invoice_number: inv.invoice_number,
     created_at: inv.created_at,
@@ -603,9 +413,11 @@ const BillingPage = () => {
     gst_registered: Boolean((profile as any)?.gst_registered),
   });
 
-  const downloadInvoice = (inv: Invoice) => {
+  const downloadInvoice = useCallback(async (inv: Invoice) => {
+    const { generateInvoicePDF } = await import("@/lib/invoicePdf");
     generateInvoicePDF(buildInvoicePayload(inv));
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMulti, byId, profile]);
 
   if (planLoading) {
     return (
@@ -668,69 +480,25 @@ const BillingPage = () => {
         </div>
       )}
 
-      <div className="grid sm:grid-cols-3 gap-4">
-        {revenueCards.map((r) => (
-          <Card key={r.label} className="border-border/60 shadow-none">
-            <CardContent className="p-5 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-muted-foreground">{r.label}</div>
-                <div className="font-heading font-extrabold text-2xl mt-1 text-foreground tabular-nums">{`₹${r.value.toLocaleString("en-IN")}`}</div>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-royal/10 flex items-center justify-center flex-shrink-0">
-                <r.icon className="h-5 w-5 text-royal" aria-hidden="true" />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Gross / Net Credited summary cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Card className="border-border/60 shadow-none">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Gross Revenue</span>
-              <IndianRupee className="h-3.5 w-3.5 text-royal" />
-            </div>
-            <div className="font-heading font-bold text-xl text-foreground mt-1" data-testid="summary-gross-revenue">
-              ₹{totalGrossRev.toLocaleString("en-IN")}
-            </div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
-              All time, paid by patients (excl. refunded)
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/60 shadow-none">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Net Credited to You</span>
-              <Wallet className="h-3.5 w-3.5 text-success" />
-            </div>
-            <div className="font-heading font-bold text-xl text-success mt-1" data-testid="summary-net-credited">
-              ₹{totalNetCredited.toLocaleString("en-IN")}
-            </div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
-              All time, from paid online and counter payments
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/60 shadow-none">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{monthCardLabel === "This Month" ? "This Month's Net Earnings" : `${monthCardLabel} Net Earnings`}</span>
-              <ArrowDownRight className="h-3.5 w-3.5 text-teal" />
-            </div>
-            <div className="font-heading font-bold text-xl text-foreground mt-1" data-testid="summary-period-net">
-              ₹{periodNetRev.toLocaleString("en-IN")}
-            </div>
-            <div className="text-[11px] text-muted-foreground mt-0.5">
-              Net earnings ({monthCardLabel})
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      {dataStatus === "error" ? (
+        <div role="alert" className="flex items-center justify-between gap-3 flex-wrap rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+          <span className="text-destructive">Could not load your revenue data. Totals are hidden until it loads.</span>
+          <Button variant="outline" size="sm" onClick={() => loadData()}>Retry</Button>
+        </div>
+      ) : dataStatus === "loading" ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading revenue">
+          <StatCardsSkeleton count={3} />
+          <Card className="border-border/60 shadow-none"><CardContent className="p-4"><TableRowsSkeleton rows={6} /></CardContent></Card>
+        </div>
+      ) : (
+      <>
+      <BillingStatCards
+        revenueCards={revenueCards}
+        totalGrossRev={totalGrossRev}
+        totalNetCredited={totalNetCredited}
+        periodNetRev={periodNetRev}
+        monthCardLabel={monthCardLabel}
+      />
 
       <Tabs defaultValue="transactions" className="space-y-5">
         <TabsList className="bg-card border border-border h-11">
@@ -742,308 +510,68 @@ const BillingPage = () => {
 
         <TabsContent value="transactions" className="space-y-4">
           <div className="grid lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-4">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h2 className="font-heading font-semibold text-lg text-foreground">Transactions</h2>
-                <div className="flex items-center gap-2">
-                  <Select value={filter} onValueChange={setFilter}>
-                    <SelectTrigger className="w-44 h-9"><SelectValue placeholder="Payment Status" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Payments</SelectItem>
-                      <SelectItem value="paid">Paid</SelectItem>
-                      <SelectItem value="pending">Pending</SelectItem>
-                      <SelectItem value="refunded">Refunded</SelectItem>
-                      <SelectItem value="pay_at_clinic">Pay at Clinic</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={modeFilter} onValueChange={setModeFilter}>
-                    <SelectTrigger className="w-36 h-9" aria-label="Payment mode"><SelectValue placeholder="Payment Mode" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Modes</SelectItem>
-                      {PAYMENT_MODES.map((m) => <SelectItem key={m} value={m}>{paymentMethodLabel(m)}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                  <Button size="sm" variant="outline" onClick={exportTransactionsCSV} className="h-9">
-                    <Download className="h-3.5 w-3.5 mr-1" /> Export CSV
-                  </Button>
-                </div>
-              </div>
+            <BillingTransactions
+              filter={filter}
+              onFilterChange={setFilter}
+              modeFilter={modeFilter}
+              onModeFilterChange={setModeFilter}
+              exporting={exporting}
+              onExport={exportTransactionsCSV}
+              periodMode={periodMode}
+              setPeriodMode={setPeriodMode}
+              periodActive={periodActive}
+              selectedMonth={selectedMonth}
+              selectedDate={selectedDate}
+              calendarOpen={calendarOpen}
+              setCalendarOpen={setCalendarOpen}
+              monthYearOptions={monthYearOptions}
+              canGoPrevMonth={canGoPrevMonth}
+              canGoNextMonth={canGoNextMonth}
+              onJumpToYear={jumpToYear}
+              onPrevMonth={goPrevMonth}
+              onNextMonth={goNextMonth}
+              onClearPeriod={clearPeriod}
+              onThisMonth={showThisMonth}
+              onDateChange={pickDate}
+              totalCount={totalCount}
+              allTxCount={allTxCount}
+              doctorScoped={activeDoctor !== ALL_DOCTORS}
+              rows={paginated}
+              page={page}
+              onPageChange={setPage}
+              isMulti={isMulti}
+              doctorName={doctorName}
+            />
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Card className="border-border/60 shadow-none">
-                  <CardContent className="p-2 flex items-center gap-2">
-                    <div className="inline-flex rounded-lg border border-border p-0.5 bg-muted/40 shrink-0">
-                      <Button
-                        type="button" size="sm" variant={periodMode === "month" ? "default" : "ghost"}
-                        className="h-8 px-3 text-xs"
-                        onClick={() => setPeriodMode("month")}
-                      >
-                        Month
-                      </Button>
-                      <Button
-                        type="button" size="sm" variant={periodMode === "date" ? "default" : "ghost"}
-                        className="h-8 px-3 text-xs"
-                        onClick={() => setPeriodMode("date")}
-                      >
-                        Date
-                      </Button>
-                    </div>
-
-                    {periodMode === "month" && periodActive && (
-                      <Select value={String(selectedMonth.getFullYear())} onValueChange={(y) => jumpToYear(Number(y))}>
-                        <SelectTrigger className="h-8 w-[80px] text-xs font-medium"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {monthYearOptions.map((y) => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {periodMode === "month" ? (
-                  <Card className="border-border/60 shadow-none">
-                    <CardContent className="p-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {periodActive ? (
-                          <>
-                            <Button
-                              variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label="Previous month"
-                              disabled={!canGoPrevMonth}
-                              onClick={() => canGoPrevMonth && setSelectedMonth((d) => subMonths(d, 1))}
-                            >
-                              <ChevronLeft className="h-4 w-4" />
-                            </Button>
-                            <span className="text-sm font-semibold text-foreground whitespace-nowrap px-1 min-w-[6.5rem] text-center">
-                              {format(selectedMonth, "MMMM yyyy")}
-                            </span>
-                            <Button
-                              variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label="Next month"
-                              disabled={!canGoNextMonth}
-                              onClick={() => canGoNextMonth && setSelectedMonth((d) => addMonths(d, 1))}
-                            >
-                              <ChevronRight className="h-4 w-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-royal" onClick={() => setPeriodActive(false)}>
-                              <X className="h-3 w-3" /> Clear
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <span className="text-xs text-muted-foreground px-1">Showing all transactions</span>
-                            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { setSelectedMonth(new Date()); setPeriodActive(true); }}>
-                              This Month
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <DateFilter
-                    selectedDate={selectedDate}
-                    dateFilterActive={periodActive}
-                    calendarOpen={calendarOpen}
-                    onCalendarOpenChange={setCalendarOpen}
-                    onDateChange={(date) => { setSelectedDate(date); setPeriodActive(true); setCalendarOpen(false); }}
-                    onClear={() => setPeriodActive(false)}
-                    activeLabel="Showing"
-                    inactiveLabel="Showing all transactions"
-                  />
-                )}
-              </div>
-
-              {totalCount === 0 ? (
-                <Card className="border-border/60 shadow-none">
-                  <CardContent className="py-16 text-center">
-                    <CreditCard className="h-12 w-12 text-success/20 mx-auto mb-3" />
-                    <p className="text-muted-foreground font-medium">
-                      {transactions.length === 0
-                        ? (activeDoctor !== ALL_DOCTORS ? "No transactions for this doctor yet" : "No transactions yet")
-                        : "No transactions in this period"}
-                    </p>
-                  </CardContent>
-                </Card>
-              ) : (
-                <>
-                  <div className="space-y-2">
-                    {paginated.map((a) => {
-                      const pc = paymentColors[a.payment_status] || paymentColors.pending;
-                      const showCommissionBreakdown = a.payment_status === "paid" || a.payment_status === "refunded";
-                      const settlementBadgeClass =
-                        a.settlement_status === "settled"
-                          ? "bg-success/10 text-success border-success/20"
-                          : a.settlement_status === "pending_settlement"
-                          ? "bg-warning/10 text-warning border-warning/20"
-                          : a.settlement_status === "failed" || a.settlement_status === "refunded"
-                          ? "bg-destructive/10 text-destructive border-destructive/20"
-                          : "bg-royal/10 text-royal border-royal/20";
-                      return (
-                        <Card key={a.key} className="border-border/60 shadow-none hover:shadow-sm transition-shadow">
-                          <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-start gap-3">
-                              <div className="w-10 h-10 rounded-full bg-success/10 flex items-center justify-center text-sm font-bold text-success flex-shrink-0">
-                                {a.patient_name?.charAt(0)?.toUpperCase() || "P"}
-                              </div>
-                              <div className="space-y-1">
-                                <div className="font-medium text-foreground text-sm">{a.patient_name}</div>
-                                <div className="text-xs text-muted-foreground">{a.service_name} · {a.date}{isMulti && a.doctor_name ? ` · ${a.doctor_name}` : ""}</div>
-                                {showCommissionBreakdown ? (
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground pt-0.5">
-                                    <span>Gross ₹{a.amount.toLocaleString("en-IN")}</span>
-                                    <span>·</span>
-                                    <span className={a.payment_status === "refunded" ? "text-destructive line-through" : "text-success font-semibold"}>
-                                      Net Credited ₹{a.net_amount.toLocaleString("en-IN")}
-                                    </span>
-                                  </div>
-                                ) : a.payment_status === "pay_at_clinic" ? (
-                                  <div className="text-[11px] text-muted-foreground pt-0.5">
-                                    Pay at Clinic · Net Credited ₹{a.net_amount.toLocaleString("en-IN")}
-                                  </div>
-                                ) : null}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2 sm:gap-3 flex-wrap flex-shrink-0">
-                              <Badge variant="outline" className={`text-[10px] ${pc.bg} ${pc.text}`}>{pc.label}</Badge>
-                              {a.payment_status === "paid" && (
-                                <Badge variant="outline" className="text-[10px]" title={a.payment_reference ? `Ref: ${a.payment_reference}` : undefined}>
-                                  {paymentMethodLabel(a.payment_mode)}{a.payment_reference ? ` · ${a.payment_reference}` : ""}
-                                </Badge>
-                              )}
-                              {/* Bank settlement only applies to online payments; counter payments are never settled online. */}
-                              {a.payment_status === "paid" && a.payment_mode === "online" && (
-                                <Badge variant="outline" className={`text-[10px] ${settlementBadgeClass}`}>
-                                  {a.settlement_label}
-                                </Badge>
-                              )}
-                              <StatusBadge status={a.status} />
-                              {a.is_mock && <TestModeBadge />}
-                              <div className="text-right">
-                                <span className="font-heading font-bold text-foreground">
-                                  ₹{(a.payment_status === "paid" ? a.net_amount : a.amount).toLocaleString("en-IN")}
-                                </span>
-                                {a.payment_status === "paid" && a.commission_amount > 0 && (
-                                  <div className="text-[10px] text-muted-foreground">
-                                    of ₹{a.amount.toLocaleString("en-IN")}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      );
-                    })}
-                  </div>
-                  <PaginationBar page={page} totalCount={totalCount} onPageChange={setPage} />
-                </>
-              )}
-            </div>
-
-            <div className="space-y-4">
-            <Card className="border-border/60 shadow-none">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <PieChart className="h-4 w-4 text-royal" /> Payment Status
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <PaymentStatusDonut
-                  total={donutTotal}
-                  buckets={
-                    [
-                      { label: "Paid", count: paidCount, color: "hsl(var(--success))" },
-                      { label: "Pending", count: pendingCount, color: "hsl(var(--warning))" },
-                      { label: "Pay at Clinic", count: clinicCount, color: "hsl(var(--royal))" },
-                      { label: "Refunded", count: refundedCount, color: "hsl(var(--destructive))" },
-                    ] satisfies DonutSegment[]
-                  }
-                />
-              </CardContent>
-            </Card>
-
-            <Card className="border-border/60 shadow-none" data-testid="payment-mode-breakdown">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Wallet className="h-4 w-4 text-teal" /> Collected by Mode
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2.5">
-                {modeTotals.map((m) => (
-                  <div key={m.mode} className="flex items-center justify-between text-sm" data-testid={`mode-total-${m.mode}`}>
-                    <span className="text-muted-foreground">{m.label} <span className="text-[11px]">({m.count})</span></span>
-                    <span className="font-semibold text-foreground">₹{m.total.toLocaleString("en-IN")}</span>
-                  </div>
-                ))}
-                {unrecordedRows.length > 0 && (
-                  <div className="flex items-center justify-between text-sm" data-testid="mode-total-unrecorded">
-                    <span className="text-muted-foreground">Not recorded <span className="text-[11px]">({unrecordedRows.length})</span></span>
-                    <span className="font-semibold text-foreground">₹{unrecordedTotal.toLocaleString("en-IN")}</span>
-                  </div>
-                )}
-                <div className="flex items-center justify-between text-sm border-t border-border pt-2.5">
-                  <span className="font-medium text-foreground">Total paid</span>
-                  <span className="font-heading font-bold text-foreground">₹{paidInPeriodTotal.toLocaleString("en-IN")}</span>
-                </div>
-                <p className="text-[11px] text-muted-foreground">Gross amounts for the period shown, paid transactions only.</p>
-              </CardContent>
-            </Card>
-            </div>
+            <BillingModeSplit
+              donutTotal={donutTotal}
+              paidCount={paidCount}
+              pendingCount={pendingCount}
+              clinicCount={clinicCount}
+              refundedCount={refundedCount}
+              modeTotals={modeTotals}
+              unrecordedCount={unrecordedCount}
+              unrecordedTotal={unrecordedTotal}
+              paidInPeriodTotal={paidInPeriodTotal}
+            />
           </div>
         </TabsContent>
 
         <TabsContent value="invoices" className="space-y-3">
-          {invoices.length === 0 ? (
-            <Card className="border-border/60 shadow-none">
-              <CardContent className="py-16 text-center">
-                <FileText className="h-12 w-12 text-royal/20 mx-auto mb-3" />
-                <p className="text-muted-foreground font-medium">{activeDoctor !== ALL_DOCTORS ? "No invoices for this doctor yet" : "No invoices yet"}</p>
-                <p className="text-xs text-muted-foreground/60 mt-1">
-                  Invoices auto-generate when an appointment's payment is marked as Paid.
-                </p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="space-y-2">
-              {invoicePageRows.map((inv) => (
-                <Card key={inv.id} className="border-border/60 shadow-none hover:shadow-sm transition-shadow">
-                  <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-royal/10 flex items-center justify-center text-royal flex-shrink-0">
-                        <FileText className="h-5 w-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="font-medium text-foreground text-sm truncate">{inv.invoice_number}</div>
-                        <div className="text-xs text-muted-foreground truncate">
-                          {inv.patient_name} · {inv.service_name} · {format(new Date(inv.created_at), "d MMM yyyy")}
-                          {doctorName(inv.practitioner_id) ? ` · ${doctorName(inv.practitioner_id)}` : ""}
-                          {inv.payment_method ? ` · ${paymentMethodLabel(inv.payment_method)}${inv.payment_reference ? ` ${inv.payment_reference}` : ""}` : ""}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Badge
-                        variant="outline"
-                        className={`text-[10px] capitalize ${
-                          inv.status === "refunded" ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"
-                        }`}
-                      >
-                        {inv.status}
-                      </Badge>
-                      <span className="font-heading font-bold text-foreground">₹{Number(inv.total_amount).toLocaleString("en-IN")}</span>
-                      <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => setViewingInvoice(inv)}>
-                        <Eye className="h-3.5 w-3.5 mr-1" /> View
-                      </Button>
-                      <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => downloadInvoice(inv)}>
-                        <Download className="h-3.5 w-3.5 mr-1" /> PDF
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-              <PaginationBar page={invoicePage} totalCount={invoices.length} onPageChange={setInvoicePage} />
-            </div>
-          )}
+          <BillingInvoices
+            invoiceTotal={invoiceTotal}
+            invoicePageRows={invoicePageRows}
+            doctorScoped={activeDoctor !== ALL_DOCTORS}
+            invoicePage={invoicePage}
+            onPageChange={setInvoicePage}
+            doctorName={doctorName}
+            onView={setViewingInvoice}
+            onDownload={downloadInvoice}
+          />
         </TabsContent>
       </Tabs>
+      </>
+      )}
 
       <Dialog open={!!viewingInvoice} onOpenChange={(o) => !o && setViewingInvoice(null)}>
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">

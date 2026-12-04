@@ -166,7 +166,7 @@ const PatientCombobox = ({ clinicId, value, valueLabel, practitionerId, onSelect
           type="button"
           variant="outline"
           role="combobox"
-          aria-label="Patient"
+          aria-label={value ? `Patient: ${valueLabel || "Selected patient"}` : "Patient"}
           aria-expanded={open}
           disabled={disabled}
           className="h-10 w-full justify-between px-3 font-normal"
@@ -179,8 +179,8 @@ const PatientCombobox = ({ clinicId, value, valueLabel, practitionerId, onSelect
         <Command shouldFilter={false}>
           <CommandInput value={query} onValueChange={setQuery} placeholder="Name or phone number" aria-label="Search patients" />
           <CommandList className="max-h-[260px]">
-            {loading && <div className="py-6 text-center text-sm text-muted-foreground">Searching…</div>}
-            {empty && <CommandEmpty>No patient found — type the name below to add a new one</CommandEmpty>}
+            {loading && <div role="status" aria-live="polite" className="py-6 text-center text-sm text-muted-foreground">Searching…</div>}
+            {empty && <CommandEmpty role="status" aria-live="polite">No patient found — type the name below to add a new one</CommandEmpty>}
             {!loading && !searching && today.length > 0 && <CommandGroup heading="Today's patients">{today.map(row)}</CommandGroup>}
             {!loading && results.length > 0 && (
               <CommandGroup heading={searching ? "Matching patients" : "Recent patients"}>{results.map(row)}</CommandGroup>

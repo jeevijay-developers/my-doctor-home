@@ -14,10 +14,10 @@ type Props = {
   idPrefix: string;
 };
 
-const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) => (
+const Chip = ({ on, onClick, children, radio }: { on: boolean; onClick: () => void; children: React.ReactNode; radio?: boolean }) => (
   <button
     type="button"
-    aria-pressed={on}
+    {...(radio ? { role: "radio", "aria-checked": on } : { "aria-pressed": on })}
     onClick={onClick}
     className={`text-sm rounded-full border px-3 py-1.5 transition-colors ${
       on ? "bg-royal text-white border-royal" : "bg-background text-foreground border-border hover:bg-secondary"
@@ -35,10 +35,14 @@ const CustomFieldInput = ({ block, value, onChange, idPrefix }: Props) => {
       {block.label}{block.required ? " *" : ""}
     </Label>
   );
-  const group = (children: React.ReactNode) => (
+  const group = (children: React.ReactNode, single = false) => (
     <div className="space-y-1.5">
-      <Label className="text-sm">{block.label}{block.required ? " *" : ""}</Label>
-      <div role="group" aria-label={block.label} className="flex flex-wrap gap-1.5">{children}</div>
+      <Label id={`${id}-label`} className="text-sm">{block.label}{block.required ? " *" : ""}</Label>
+      <div
+        role={single ? "radiogroup" : "group"}
+        {...(single ? { "aria-labelledby": `${id}-label` } : { "aria-label": block.label })}
+        className="flex flex-wrap gap-1.5"
+      >{children}</div>
     </div>
   );
 
@@ -78,8 +82,9 @@ const CustomFieldInput = ({ block, value, onChange, idPrefix }: Props) => {
     case "select":
       return group(
         block.options.map((o) => (
-          <Chip key={o} on={value === o} onClick={() => onChange(value === o ? undefined : o)}>{o}</Chip>
+          <Chip key={o} radio on={value === o} onClick={() => onChange(value === o ? undefined : o)}>{o}</Chip>
         )),
+        true,
       );
     case "multiselect": {
       const chosen = Array.isArray(value) ? (value as string[]) : [];
@@ -98,15 +103,17 @@ const CustomFieldInput = ({ block, value, onChange, idPrefix }: Props) => {
     case "checkbox":
       return group(
         <>
-          <Chip on={value === true} onClick={() => onChange(value === true ? undefined : true)}>Yes</Chip>
-          <Chip on={value === false} onClick={() => onChange(value === false ? undefined : false)}>No</Chip>
+          <Chip radio on={value === true} onClick={() => onChange(value === true ? undefined : true)}>Yes</Chip>
+          <Chip radio on={value === false} onClick={() => onChange(value === false ? undefined : false)}>No</Chip>
         </>,
+        true,
       );
     case "pain_scale":
       return group(
         PAIN_LABELS.map((p, i) => (
-          <Chip key={p} on={value === i} onClick={() => onChange(value === i ? undefined : i)}>{i} · {p}</Chip>
+          <Chip key={p} radio on={value === i} onClick={() => onChange(value === i ? undefined : i)}>{i} · {p}</Chip>
         )),
+        true,
       );
     case "tooth_chart":
       return (

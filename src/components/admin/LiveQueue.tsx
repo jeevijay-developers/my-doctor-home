@@ -300,6 +300,9 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
 
   return (
     <div className="space-y-4">
+      <div role="status" aria-live="polite" className="sr-only">
+        {allTab ? `${roomsBusy} in rooms, ${totalWaiting} waiting` : `${serving ? `Now serving ${tokenLabel(serving.queue_number)}` : "No one in the room"}, ${waitingCount} waiting`}
+      </div>
       {stale && (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 text-destructive text-sm px-3 py-2 flex items-center justify-between gap-2">
           <span>Cannot reach the server. This board may be out of date, so actions are paused.</span>

@@ -50,7 +50,7 @@ const openNew = async () => {
 const choosePatient = async (dialog: HTMLElement, label: string) => {
   fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
   fireEvent.click(await screen.findByRole("option", { name: label }));
-  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Patient" })).toHaveTextContent(label));
+  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent(label));
 };
 
 beforeEach(() => {
@@ -121,7 +121,7 @@ describe("PrescriptionsPage - clinic with a default template", () => {
     const dialog = await openNew();
     await choosePatient(dialog, "Aaryan (8871876376)");
     fireEvent.change(await within(dialog).findByLabelText("OPD No."), { target: { value: "14023" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "No" }));
+    fireEvent.click(within(dialog).getByRole("radio", { name: "No" }));
     fireEvent.click(within(dialog).getByRole("button", { name: /Clinical findings tooth 16/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "IOPAR" }));
     fireEvent.change(within(dialog).getByLabelText("Diagnosis"), { target: { value: "Pulpitis" } });

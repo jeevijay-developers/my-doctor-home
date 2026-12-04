@@ -85,7 +85,7 @@ describe("BillingPage - By doctor (multi-doctor)", () => {
     render(<MemoryRouter><BillingPage /></MemoryRouter>);
     await screen.findByRole("heading", { level: 1, name: /^revenue$/i });
     expect(screen.queryByTestId("doctor-revenue")).not.toBeInTheDocument();
-    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.rpc.mock.calls.some((c: unknown[]) => c[0] === "get_practitioner_revenue")).toBe(false);
   });
 
   it("is absent without billing.view", async () => {
@@ -93,7 +93,7 @@ describe("BillingPage - By doctor (multi-doctor)", () => {
     render(<MemoryRouter><BillingPage /></MemoryRouter>);
     await screen.findByRole("heading", { level: 1, name: /^revenue$/i });
     expect(screen.queryByTestId("doctor-revenue")).not.toBeInTheDocument();
-    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.rpc.mock.calls.some((c: unknown[]) => c[0] === "get_practitioner_revenue")).toBe(false);
   });
 
   const seedInvoices = () => {
@@ -148,7 +148,7 @@ describe("BillingPage - By doctor (multi-doctor)", () => {
     expect(screen.queryByTestId("doctor-earnings-strip")).not.toBeInTheDocument();
     expect(screen.queryByTestId("doctor-revenue")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Filter revenue by doctor")).not.toBeInTheDocument();
-    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.rpc.mock.calls.some((c: unknown[]) => c[0] === "get_practitioner_revenue")).toBe(false);
   });
 
   it("adds a Doctor column name to transaction rows in a multi-doctor clinic", async () => {

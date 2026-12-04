@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { removeReplacedUpload } from "@/lib/storageCleanup";
 import { useProfile } from "@/hooks/useProfile";
 import { User, MapPin, Upload, UserCircle, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import BioAssistant from "./BioAssistant";
 import SpecializationSelect from "@/components/shared/SpecializationSelect";
 import QualificationInput from "@/components/shared/QualificationInput";
 import { lookupPincode, isValidPincode } from "@/lib/pincode";
+import { compressImage } from "@/lib/imageCompress";
 
 
 
@@ -156,10 +158,12 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !profile) return;
+    const picked = e.target.files?.[0];
+    if (!picked || !profile) return;
+    const file = await compressImage(picked, { maxEdge: 512, quality: 0.85 });
     const ext = file.name.split(".").pop();
     const path = `${profile.id}/profile.${ext}`;
+    const previousPhotoUrl = (profile as { profile_photo_url?: string | null }).profile_photo_url;
     const { error: uploadError } = await supabase.storage.from("doctor-uploads").upload(path, file, { upsert: true });
     if (uploadError) {
       console.error("Profile photo upload failed:", uploadError);
@@ -178,15 +182,20 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
       toast.error("Photo uploaded, but couldn't save it to your profile. Please try again.");
       return;
     }
+    // The extension follows the compressed type, so a replacement can land on a new path: drop the old file.
+    await removeReplacedUpload(supabase, previousPhotoUrl, path, `${profile.id}/profile.`);
     await refetch();
     toast.success("Profile picture updated successfully");
   };
 
   const handleSignatureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !profile) return;
+    const picked = e.target.files?.[0];
+    if (!picked || !profile) return;
+    // PNG keeps the signature's transparent background.
+    const file = await compressImage(picked, { maxEdge: 600, type: picked.type === "image/png" ? "image/png" : "auto" });
     const ext = file.name.split(".").pop();
     const path = `${profile.id}/signature.${ext}`;
+    const previousSignatureUrl = (profile as { signature_url?: string | null }).signature_url;
     const { error: uploadError } = await supabase.storage.from("doctor-uploads").upload(path, file, { upsert: true });
     if (uploadError) {
       console.error("Signature upload failed:", uploadError);
@@ -201,6 +210,7 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
       toast.error("Signature uploaded, but couldn't save it to your profile. Please try again.");
       return;
     }
+    await removeReplacedUpload(supabase, previousSignatureUrl, path, `${profile.id}/signature.`);
     await refetch();
     toast.success("Signature updated successfully");
   };
@@ -230,7 +240,7 @@ const ProfilePage = ({ variant = "single" }: ProfilePageProps = {}) => {
           <div className="relative group">
             <div className="w-24 h-24 rounded-2xl bg-secondary flex items-center justify-center overflow-hidden border-2 border-border p-1">
               {profile?.profile_photo_url ? (
-                <img src={profile.profile_photo_url} alt="Profile" className="max-w-full max-h-full w-auto h-auto object-contain rounded-xl" />
+                <img src={profile.profile_photo_url} alt={`Photo of ${profile.full_name || "the doctor"}`} className="max-w-full max-h-full w-auto h-auto object-contain rounded-xl" />
               ) : (
                 <User className="h-10 w-10 text-muted-foreground" />
               )}

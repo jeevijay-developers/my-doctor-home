@@ -6,7 +6,6 @@
 // anywhere on it (not just the title/icon) switches the parent Tabs to that
 // section's own existing tab — the same TabsList stays visible throughout,
 // so getting back to Overview is always just one click away.
-import { useEffect, useState } from "react";
 import {
   AlertTriangle, Stethoscope, Pill, CalendarClock, FileText, History, Bell,
 } from "lucide-react";
@@ -14,8 +13,42 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAdminQuery, medicalRecordKey } from "@/lib/adminQuery";
 
 type Row = Record<string, unknown>;
+
+type OverviewData = {
+  allergies: Row[]; conditions: Row[]; medications: Row[]; lastVisit: Row | null;
+  documents: Row[]; recentEvents: { label: string; date: string }[]; reminder: Row | null;
+};
+
+const fetchOverview = async (patientId: string): Promise<OverviewData> => {
+  const [al, co, me, vi, docs, rem] = await Promise.all([
+    supabase.from("patient_allergies").select("id, allergy_name, reaction").eq("patient_id", patientId).is("deleted_at", null).eq("is_active", true),
+    supabase.from("patient_conditions").select("id, condition_name, status").eq("patient_id", patientId).is("deleted_at", null).in("status", ["active", "under_treatment"]),
+    supabase.from("patient_medications").select("id, medicine_name, dosage, frequency").eq("patient_id", patientId).is("deleted_at", null).eq("status", "active"),
+    supabase.from("patient_visits").select("visit_date, consultation_type, diagnosis, reason_for_visit").eq("patient_id", patientId).is("deleted_at", null).order("visit_date", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("patient_documents").select("id, document_name, document_date").eq("patient_id", patientId).is("deleted_at", null).order("document_date", { ascending: false }).limit(3),
+    supabase.from("patient_checkup_reminders").select("next_checkup_date, frequency, status").eq("patient_id", patientId).neq("status", "cancelled").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  // One failing section must not blank the others: log it and show that card as empty.
+  for (const r of [al, co, me, vi, docs, rem]) if (r.error) console.error("Overview load failed:", r.error.message);
+  const lastVisit = (vi.data as Row | null) || null;
+  const documents = (docs.data || []) as Row[];
+  const events: { label: string; date: string }[] = [];
+  if (lastVisit) events.push({ label: "Visit logged", date: String(lastVisit.visit_date) });
+  for (const d of documents) events.push({ label: `Document uploaded — ${String(d.document_name)}`, date: String(d.document_date) });
+  events.sort((a, b) => (a.date < b.date ? 1 : -1));
+  return {
+    allergies: (al.data || []) as Row[],
+    conditions: (co.data || []) as Row[],
+    medications: (me.data || []) as Row[],
+    lastVisit,
+    documents,
+    recentEvents: events.slice(0, 3),
+    reminder: (rem.data as Row | null) || null,
+  };
+};
 
 const SubCard = ({ title, icon: Icon, iconClass, onClick, children }: {
   title: string; icon: typeof Stethoscope; iconClass: string; onClick?: () => void; children: React.ReactNode;
@@ -38,42 +71,18 @@ const SubCard = ({ title, icon: Icon, iconClass, onClick, children }: {
   </Card>
 );
 
-const OverviewTab = ({ patientId, refreshKey, onNavigate }: {
-  patientId: string; refreshKey: number; onNavigate?: (tab: string) => void;
+const OverviewTab = ({ patientId, onNavigate }: {
+  // refreshKey is accepted for compatibility; changes are picked up through invalidatePatientRecord().
+  patientId: string; refreshKey?: number; onNavigate?: (tab: string) => void;
 }) => {
-  const [allergies, setAllergies] = useState<Row[]>([]);
-  const [conditions, setConditions] = useState<Row[]>([]);
-  const [medications, setMedications] = useState<Row[]>([]);
-  const [lastVisit, setLastVisit] = useState<Row | null>(null);
-  const [documents, setDocuments] = useState<Row[]>([]);
-  const [recentEvents, setRecentEvents] = useState<{ label: string; date: string }[]>([]);
-  const [reminder, setReminder] = useState<Row | null>(null);
-
-  useEffect(() => {
-    const load = async () => {
-      const [{ data: al }, { data: co }, { data: me }, { data: vi }, { data: docs }, { data: rem }] = await Promise.all([
-        supabase.from("patient_allergies").select("*").eq("patient_id", patientId).is("deleted_at", null).eq("is_active", true),
-        supabase.from("patient_conditions").select("*").eq("patient_id", patientId).is("deleted_at", null).in("status", ["active", "under_treatment"]),
-        supabase.from("patient_medications").select("*").eq("patient_id", patientId).is("deleted_at", null).eq("status", "active"),
-        supabase.from("patient_visits").select("*").eq("patient_id", patientId).is("deleted_at", null).order("visit_date", { ascending: false }).limit(1).maybeSingle(),
-        supabase.from("patient_documents").select("id, document_name, document_date").eq("patient_id", patientId).is("deleted_at", null).order("document_date", { ascending: false }).limit(3),
-        supabase.from("patient_checkup_reminders").select("next_checkup_date, frequency, status").eq("patient_id", patientId).neq("status", "cancelled").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-      ]);
-      setAllergies(al || []);
-      setConditions(co || []);
-      setMedications(me || []);
-      setLastVisit(vi || null);
-      setDocuments(docs || []);
-      setReminder(rem || null);
-
-      const events: { label: string; date: string }[] = [];
-      if (vi) events.push({ label: "Visit logged", date: String(vi.visit_date) });
-      for (const d of docs || []) events.push({ label: `Document uploaded — ${String(d.document_name)}`, date: String(d.document_date) });
-      events.sort((a, b) => (a.date < b.date ? 1 : -1));
-      setRecentEvents(events.slice(0, 3));
-    };
-    load();
-  }, [patientId, refreshKey]);
+  const { data } = useAdminQuery(medicalRecordKey(patientId, "overview"), () => fetchOverview(patientId));
+  const allergies = data?.allergies ?? [];
+  const conditions = data?.conditions ?? [];
+  const medications = data?.medications ?? [];
+  const lastVisit = data?.lastVisit ?? null;
+  const documents = data?.documents ?? [];
+  const recentEvents = data?.recentEvents ?? [];
+  const reminder = data?.reminder ?? null;
 
   const go = (tab: string) => () => onNavigate?.(tab);
 

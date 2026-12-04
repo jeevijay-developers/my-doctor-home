@@ -1,47 +1,45 @@
-import { lazy, Suspense, useEffect, useState, useCallback, useRef } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
-import { Globe, ExternalLink, Copy, Monitor, Smartphone, Tablet, Save, Plus, Trash2, GripVertical, ChevronUp, ChevronDown, RotateCcw, Clock, UserCircle, AlertCircle, Loader2, MessageSquare, Mail, FileText } from "lucide-react";
+import { Globe, ExternalLink, Copy, Monitor, Smartphone, Tablet, Save, Loader2, MessageSquare, Mail, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { DigitsInput } from "@/components/ui/digits-input";
-import { AmountInput } from "@/components/ui/amount-input";
-import { FormattedPhoneInput } from "@/components/ui/formatted-phone-input";
-import { PhoneInput } from "@/components/ui/phone-input";
-import { isValidIndianPhone, normalizeIndianPhone, phoneErrorMessage } from "@/lib/phone";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { isValidIndianPhone, normalizeIndianPhone, phoneErrorMessage } from "@/lib/phone";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ProfilePage from "@/components/admin/ProfilePage";
-import LockedFeatureCard from "@/components/admin/LockedFeatureCard";
 import { toast } from "@/hooks/use-toast";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
-import { ONLINE_BOOKING_DEFAULT, SUCCESS_RATE_DEFAULT } from "@/lib/doctorSite/doctorFacts";
-import { DEFAULT_QUICK_STATS, AVAILABLE_STAT_ICONS, QuickStatItem, MAX_QUICK_STATS, QUICK_STAT_LABEL_MAX, QUICK_STAT_VALUE_MAX, quickStatVisibility } from "@/lib/quickStats";
+import { DEFAULT_QUICK_STATS } from "@/lib/quickStats";
 import { buildDoctorMeta } from "@/lib/seo/doctorSeo";
-import { SLOT_DURATION_OPTIONS, DEFAULT_SLOT_DURATION_MINUTES, DEFAULT_ADVANCE_BOOKING_DAYS } from "@/lib/timeSlots";
+import { SLOT_DURATION_OPTIONS } from "@/lib/timeSlots";
+import { loadReviewSummary, type ReviewSummaryRow } from "@/lib/reviewSummary";
 import { PREVIEW_SETTINGS_MESSAGE, withoutPlatformDefaults, automaticHeroText, prefillHeroText, stripAutomaticHeroText, type AutomaticHeroText } from "@/lib/doctorSite/heroSettings";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { clinicDisplayUrl } from "@/lib/clinicSlug";
-import { GALLERY_ACCEPT, GALLERY_MAX_PHOTOS, planGalleryUpload } from "@/lib/galleryUpload";
-import QuickHoursTools from "@/components/admin/QuickHoursTools";
-import SeoSnippetEditor from "@/components/admin/SeoSnippetEditor";
-import { ClinicSiteItems, TeamBanner, PhotoField, type UploadState } from "@/components/admin/ClinicSiteSections";
+import { ClinicSiteItems, TeamBanner, type UploadState } from "@/components/admin/ClinicSiteSections";
+import { compressImage } from "@/lib/imageCompress";
+import { removeReplacedUpload, uploadPathFromUrl } from "@/lib/storageCleanup";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import type { Service, WorkingHour, Review, WebSettings } from "@/components/admin/my-website/types";
+import { HERO_KEYS, QUICK_STATS_KEYS, ABOUT_KEYS, BOOKING_KEYS, WEBSITE_SETTINGS_KEYS } from "@/components/admin/my-website/settingsKeys";
+import { useSettingsSlice } from "@/components/admin/my-website/useSettingsSlice";
+import HeroSection from "@/components/admin/my-website/HeroSection";
+import QuickStatsSection from "@/components/admin/my-website/QuickStatsSection";
+import AboutSection from "@/components/admin/my-website/AboutSection";
+import ServicesSection from "@/components/admin/my-website/ServicesSection";
+import GallerySection from "@/components/admin/my-website/GallerySection";
+import HoursSection from "@/components/admin/my-website/HoursSection";
+import OnlineConsultationSection from "@/components/admin/my-website/OnlineConsultationSection";
+import BookingSection from "@/components/admin/my-website/BookingSection";
+import WebsiteSettingsSection from "@/components/admin/my-website/WebsiteSettingsSection";
+import PreviewPane from "@/components/admin/my-website/PreviewPane";
 
-// `offeredBy` (multi-doctor clinics only): the doctors this service is limited to; [] = every doctor,
-// undefined = not loaded (never written back).
-type Service = { id?: string; name: string; description: string; price: number; type: string; duration: number; active: boolean; sort_order: number; offeredBy?: string[] };
-
-type WorkingHour = { id?: string; day_of_week: number; is_open: boolean; start_time: string | null; end_time: string | null; start_time_2: string | null; end_time_2: string | null };
-type Review = { id: string; patient_name: string; rating: number; review_text: string | null; is_visible: boolean; is_pinned: boolean; created_at: string; practitioner_id?: string | null };
-type WebSettings = Record<string, any>;
 const HERO_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
 const idsKey = (ids: string[]) => [...ids].sort().join(",");
@@ -51,9 +49,8 @@ const SERVICE_MAPPING_ERRORS: Record<string, string> = {
   INVALID_PRACTITIONER: "One of the chosen doctors is not active in this clinic.",
 };
 
-const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
+const WebsiteEditor = ({ heightClass, onDirtyChange }: { heightClass: string; onDirtyChange?: (dirty: boolean) => void }) => {
   const nav = useNavigate();
   const { profile, isStaff, can, refetch: refetchProfile } = useProfile();
   // The number shown on the Call button is the clinic phone from Profile (profiles.phone). It is edited
@@ -68,7 +65,7 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
   // Until the main doctor is known, hours load by clinic as they always did (in a
   // single-doctor clinic those are the same rows), so the grid never shows up empty.
   const { primary, isMulti, active: activeDoctors } = usePractitioners();
-  const activeList = activeDoctors ?? [];
+  const activeList = useMemo(() => activeDoctors ?? [], [activeDoctors]);
   const isMultiRef = useRef(isMulti);
   isMultiRef.current = isMulti;
   // Saved "Offered by" per service id (as loaded / last saved), so only real changes are written.
@@ -97,6 +94,11 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   const [saving, setSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
+  // Unsaved-changes tracking: `baseline` is the editable state as last loaded/saved (null until the first load,
+  // so a fresh page is never "dirty"). load() runs after every successful save, which re-captures it.
+  type EditorSnapshot = { settings: WebSettings; services: Service[]; workingHours: WorkingHour[]; phone: string };
+  const [baseline, setBaseline] = useState<EditorSnapshot | null>(null);
+  const [loadTick, setLoadTick] = useState(0);
   const [previewKey, setPreviewKey] = useState(0);
   const previewRef = useRef<HTMLIFrameElement>(null);
   // The hero boxes show the site's automatic text; `prefilledRef` is what was filled in at load, `autoHeroRef` what the site shows now.
@@ -137,6 +139,8 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     savedOfferedRef.current = Object.fromEntries(Object.entries(m).map(([id, ids]) => [id, idsKey(ids)]));
   };
 
+  const storedPhotoUrlsRef = useRef<{ hero_photo_url: string | null; about_photo_url: string | null }>({ hero_photo_url: null, about_photo_url: null });
+
   const load = useCallback(async () => {
     if (!profile) return;
     const multiNow = isMultiRef.current;
@@ -144,10 +148,15 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
       supabase.from("website_settings").select("*").eq("doctor_id", profile.id).single(),
       supabase.from("services").select("*").eq("doctor_id", profile.id).order("sort_order"),
       fetchHours(profile.id),
-      supabase.from("reviews").select("*").eq("doctor_id", profile.id).order("created_at", { ascending: false }),
+      loadReviewSummary(profile.id).then((data) => ({ data })).catch(() => ({ data: [] as ReviewSummaryRow[] })),
       multiNow ? supabase.from("service_practitioners").select("service_id, practitioner_id").eq("doctor_id", profile.id) : Promise.resolve(null),
     ]);
     if (settingsRes.data) {
+      // The photo URLs the database holds right now: the only ones a later save may clean up after.
+      storedPhotoUrlsRef.current = {
+        hero_photo_url: (settingsRes.data as any).hero_photo_url ?? null,
+        about_photo_url: (settingsRes.data as any).about_photo_url ?? null,
+      };
       let parsedStats = null;
       if (settingsRes.data.seo_keywords) {
         try {
@@ -178,6 +187,7 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     })));
     setWorkingHours((hoursRes.data || []) as WorkingHour[]);
     setReviews((reviewsRes.data || []) as Review[]);
+    setLoadTick((t) => t + 1);
   }, [profile, fetchHours]);
 
   useEffect(() => { load(); }, [load]);
@@ -191,7 +201,11 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     if (!isMulti) { hoursLoadedFor.current = primaryId; return; }
     let cancelled = false;
     fetchHours(profile.id).then((res) => {
-      if (!cancelled && !res.error) setWorkingHours((res.data || []) as WorkingHour[]);
+      if (!cancelled && !res.error) {
+        const rows = (res.data || []) as WorkingHour[];
+        setWorkingHours(rows);
+        setBaseline((b) => (b ? { ...b, workingHours: rows } : b)); // a late load is not a user edit
+      }
     });
     return () => { cancelled = true; };
   }, [profile, primaryId, isMulti, fetchHours]);
@@ -206,13 +220,27 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
       const m = offeredMap((res.data || []) as any[]);
       mappingsLoadedRef.current = true;
       recordSaved(m);
-      setServices((prev) => prev.map((s) => (s.offeredBy === undefined ? { ...s, offeredBy: s.id ? m[s.id] ?? [] : [] } : s)));
+      const fill = (prev: Service[]) => prev.map((s) => (s.offeredBy === undefined ? { ...s, offeredBy: s.id ? m[s.id] ?? [] : [] } : s));
+      setServices(fill);
+      setBaseline((b) => (b ? { ...b, services: fill(b.services) } : b)); // a late load is not a user edit
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, isMulti]);
 
   const lastFailureRef = useRef("");
+
+  useEffect(() => {
+    if (loadTick > 0) setBaseline({ settings, services, workingHours, phone });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadTick]);
+  const dirty = canEditWebsite && baseline !== null &&
+    JSON.stringify({ settings, services, workingHours, phone }) !== JSON.stringify(baseline);
+  const { guard, pendingLeave, confirmLeave, cancelLeave } = useUnsavedChangesGuard(dirty);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
 
   const saveAllRef = useCallback(() => {
     if (profile && settings.id) saveAll(true);
@@ -285,6 +313,15 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     }
     const { error: settingsError } = await supabase.from("website_settings").update(settingsData as any).eq("doctor_id", profile.id);
     if (settingsError) { toast({ title: "Save failed", description: settingsError.message, variant: "destructive" }); return; }
+
+    // The new photo URLs are stored now: remove an earlier file whose path changed (e.g. .jpg -> .webp).
+    for (const [key, folder] of [["hero_photo_url", "hero-photo."], ["about_photo_url", "about-photo."]] as const) {
+      const prev = storedPhotoUrlsRef.current[key];
+      const next = (settingsData as any)[key] as string | null | undefined;
+      if (next === undefined || next === prev) continue;
+      storedPhotoUrlsRef.current[key] = next ?? null;
+      await removeReplacedUpload(supabase, prev, uploadPathFromUrl(next), `${profile.id}/${folder}`);
+    }
 
     if (phoneChanged) {
       const next = phone.trim() ? normalizeIndianPhone(phone) : "";
@@ -359,34 +396,32 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     }
   };
 
-  const updateSetting = (key: string, value: any) => setSettings((prev) => ({ ...prev, [key]: value }));
-  const autoHero = automaticHeroText(profile, reviews.filter((r) => r.is_visible));
+  const updateSetting = useCallback((key: string, value: any) => setSettings((prev) => ({ ...prev, [key]: value })), []);
+  const autoHero = useMemo(() => automaticHeroText(profile, reviews.filter((r) => r.is_visible)), [profile, reviews]);
   autoHeroRef.current = autoHero;
   const heroDiffersFromAutomatic = (Object.keys(autoHero) as (keyof AutomaticHeroText)[]).some(
     (k) => k in settings && String(settings[k] ?? "").trim().toLowerCase() !== autoHero[k].trim().toLowerCase(),
   );
-  const resetHeroToAutomatic = () => setSettings((prev) => prefillHeroText({
+  const resetHeroToAutomatic = useCallback(() => setSettings((prev) => prefillHeroText({
     ...prev, hero_headline_line1: "", hero_headline_line2: "", hero_description: "", hero_location_label: "", hero_hours_label: "",
     hero_primary_button_label: "", hero_secondary_button_label: "", hero_directions_label: "", hero_stat_text: "",
-  }, autoHero));
-  // Team clinics label the section switches (a screen reader otherwise hears an unnamed switch); single-doctor pages stay as they were.
-  const teamLabel = (label: string) => (isMulti ? { "aria-label": label } : {});
+  }, autoHero)), [autoHero]);
 
   // What the public page uses while the stored title/description is blank: the shared builder, so the
   // preview can never disagree with the page (team clinics get the clinic-level text).
-  const autoSeo = profile
+  const autoSeo = useMemo(() => (profile
     ? buildDoctorMeta({
         origin: window.location.origin,
         profile,
         settings: { ...settings, seo_title: "", seo_description: "" },
         practitioners: activeList as any[],
       })
-    : { title: "", description: "" };
+    : { title: "", description: "" }), [profile, settings, activeList]);
 
   const [resettingSeo, setResettingSeo] = useState<"seo_title" | "seo_description" | null>(null);
   // Clears one stored SEO value ("" is what an emptied box already saved) straight away, so the owner does
   // not have to find the Save button. On failure nothing changes locally and the error is shown.
-  const resetSeoField = async (key: "seo_title" | "seo_description") => {
+  const resetSeoField = useCallback(async (key: "seo_title" | "seo_description") => {
     if (!profile || !canEditWebsite) return;
     setResettingSeo(key);
     try {
@@ -401,12 +436,12 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     } finally {
       setResettingSeo(null);
     }
-  };
+  }, [profile, canEditWebsite, updateSetting]);
 
   const [heroUpload, setHeroUpload] = useState<UploadState>({ status: "idle" });
   const heroUploadingRef = useRef(false);
   const heroFileRef = useRef<File | null>(null);
-  const uploadHeroFile = async (file: File) => {
+  const uploadHeroFile = useCallback(async (file: File) => {
     if (!profile || !canEditWebsite || heroUploadingRef.current) return;
     if (!file.type.startsWith("image/")) { setHeroUpload({ status: "error", message: "Please choose an image file (JPG, PNG or WebP)." }); return; }
     if (file.size > HERO_PHOTO_MAX_BYTES) { setHeroUpload({ status: "error", message: "That photo is over 5 MB. Please choose a smaller one." }); return; }
@@ -414,9 +449,10 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     heroUploadingRef.current = true;
     setHeroUpload({ status: "uploading" });
     try {
-      const ext = file.name.split(".").pop();
+      const small = await compressImage(file, { maxEdge: 1600, quality: 0.82 });
+      const ext = small.name.split(".").pop();
       const path = `${profile.id}/hero-photo.${ext}`;
-      const { error } = await supabase.storage.from("doctor-uploads").upload(path, file, { upsert: true });
+      const { error } = await supabase.storage.from("doctor-uploads").upload(path, small, { upsert: true });
       if (error) { setHeroUpload({ status: "error", message: error.message || "Upload failed." }); toast({ title: "Upload failed", description: error.message, variant: "destructive" }); return; }
       const { data: { publicUrl } } = supabase.storage.from("doctor-uploads").getPublicUrl(path);
       // upsert reuses the same path, so bust the cache or the browser keeps showing the old image.
@@ -429,13 +465,13 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     } finally {
       heroUploadingRef.current = false;
     }
-  };
-  const handleHeroPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  }, [profile, canEditWebsite, updateSetting]);
+  const handleHeroPhotoUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (file) void uploadHeroFile(file);
-  };
-  const retryHeroUpload = () => { if (heroFileRef.current) void uploadHeroFile(heroFileRef.current); };
+  }, [uploadHeroFile]);
+  const retryHeroUpload = useCallback(() => { if (heroFileRef.current) void uploadHeroFile(heroFileRef.current); }, [uploadHeroFile]);
   useEffect(() => {
     if (heroUpload.status !== "uploading") return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
@@ -443,9 +479,10 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     return () => window.removeEventListener("beforeunload", warn);
   }, [heroUpload.status]);
 
-  const handleAboutPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !profile || !canEditWebsite) return;
+  const handleAboutPhotoUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
+    if (!picked || !profile || !canEditWebsite) return;
+    const file = await compressImage(picked, { maxEdge: 1200, quality: 0.82 });
     const ext = file.name.split(".").pop();
     const path = `${profile.id}/about-photo.${ext}`;
     const { error } = await supabase.storage.from("doctor-uploads").upload(path, file, { upsert: true });
@@ -453,67 +490,57 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
     const { data: { publicUrl } } = supabase.storage.from("doctor-uploads").getPublicUrl(path);
     updateSetting("about_photo_url", `${publicUrl}?v=${Date.now()}`);
     toast({ title: "About photo uploaded — click Save to publish it" });
-  };
+  }, [profile, canEditWebsite, updateSetting]);
 
-  const addService = () => {
+  // Services: callbacks are stable (they read the latest list through functional updates or a ref) so the
+  // memoised Services section only re-renders when the list itself changes.
+  const servicesRef = useRef(services);
+  servicesRef.current = services;
+  const addService = useCallback(() => {
     if (!canEditWebsite) return;
-    setServices([...services, { name: "", description: "", price: 500, type: "clinic", duration: 30, active: true, sort_order: services.length, ...(isMulti ? { offeredBy: [] } : {}) }]);
-  };
-  const removeService = async (idx: number) => {
+    setServices((prev) => [...prev, { name: "", description: "", price: 500, type: "clinic", duration: 30, active: true, sort_order: prev.length, ...(isMulti ? { offeredBy: [] } : {}) }]);
+  }, [canEditWebsite, isMulti]);
+  const removeService = useCallback(async (idx: number) => {
     if (!canEditWebsite) return;
-    const s = services[idx];
+    const current = servicesRef.current;
+    const s = current[idx];
     if (s.id) await supabase.from("services").delete().eq("id", s.id);
-    setServices(services.filter((_, i) => i !== idx));
-  };
-  const updateService = (idx: number, key: string, value: any) => {
-    const updated = [...services];
-    (updated[idx] as any)[key] = value;
-    setServices(updated);
-  };
+    setServices(current.filter((_, i) => i !== idx));
+  }, [canEditWebsite]);
+  const updateService = useCallback((idx: number, key: string, value: any) => {
+    setServices((prev) => {
+      const updated = [...prev];
+      (updated[idx] as any)[key] = value;
+      return updated;
+    });
+  }, []);
 
-  const quickStatsList: QuickStatItem[] =
-    settings.quick_stats && Array.isArray(settings.quick_stats) && settings.quick_stats.length > 0
-      ? settings.quick_stats
-      : DEFAULT_QUICK_STATS;
+  const updateWorkingHour = useCallback((dayIdx: number, key: string, value: any) => {
+    setWorkingHours((prev) => {
+      const updated = [...prev];
+      const idx = updated.findIndex((h) => h.day_of_week === dayIdx);
+      if (idx >= 0) (updated[idx] as any)[key] = value;
+      return updated;
+    });
+  }, []);
+  const resetHours = useCallback(() => {
+    if (profile) fetchHours(profile.id).then((res) => { if (!res.error) setWorkingHours((res.data || []) as WorkingHour[]); });
+  }, [profile, fetchHours]);
+  const openAbout = useCallback(() => setAboutOpen(true), []);
 
-  const updateStatItem = (idx: number, field: string, val: any) => {
-    const updated = [...quickStatsList];
-    updated[idx] = { ...updated[idx], [field]: val };
-    updateSetting("quick_stats", updated);
-  };
-
-  const addStatItem = () => {
-    if (quickStatsList.length >= MAX_QUICK_STATS) return;
-    // Blank on purpose: a stat with no value stays hidden on the site, so a placeholder never shows as a claim.
-    const updated = [
-      ...quickStatsList,
-      { id: `custom_${Date.now()}`, label: "", value: "", icon: "Award", active: true },
-    ];
-    updateSetting("quick_stats", updated);
-  };
-
-  const moveStatItem = (idx: number, dir: -1 | 1) => {
-    const to = idx + dir;
-    if (to < 0 || to >= quickStatsList.length) return;
-    const updated = [...quickStatsList];
-    [updated[idx], updated[to]] = [updated[to], updated[idx]];
-    updateSetting("quick_stats", updated);
-  };
-
-  const removeStatItem = (idx: number) => {
-    const updated = quickStatsList.filter((_, i) => i !== idx);
-    updateSetting("quick_stats", updated);
-  };
-
-  const updateWorkingHour = (dayIdx: number, key: string, value: any) => {
-    const updated = [...workingHours];
-    const idx = updated.findIndex((h) => h.day_of_week === dayIdx);
-    if (idx >= 0) (updated[idx] as any)[key] = value;
-    setWorkingHours(updated);
-  };
+  // Each memoised section gets only the settings it reads, with a stable identity until one of them changes.
+  const heroSlice = useSettingsSlice(settings, HERO_KEYS);
+  const quickStatsSlice = useSettingsSlice(settings, QUICK_STATS_KEYS);
+  const aboutSlice = useSettingsSlice(settings, ABOUT_KEYS);
+  const bookingSlice = useSettingsSlice(settings, BOOKING_KEYS);
+  const websiteSettingsSlice = useSettingsSlice(settings, WEBSITE_SETTINGS_KEYS);
 
   const previewUrl = profile?.slug ? `/dr/${profile.slug}` : "";
   const previewWidth = previewDevice === "desktop" ? "100%" : previewDevice === "tablet" ? "768px" : "375px";
+  // The site loads its data after the frame's load event; send now and again shortly after.
+  const sendPreviewRef = useRef(sendPreview);
+  sendPreviewRef.current = sendPreview;
+  const onPreviewLoad = useCallback(() => { const send = sendPreviewRef.current; send(); window.setTimeout(send, 1200); }, []);
 
   const copyUrl = () => {
     const url = `${window.location.origin}${previewUrl}`;
@@ -523,6 +550,18 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
 
   return (
     <div className={`flex min-w-0 flex-col ${heightClass}`}>
+      <AlertDialog open={pendingLeave} onOpenChange={(o) => !o && cancelLeave()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+            <AlertDialogDescription>You have unsaved website changes. If you leave now they will be lost.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmLeave}>Leave</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* Top Bar */}
       <div className="sticky top-0 z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 sm:px-4 sm:py-3 lg:static">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -543,6 +582,7 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
               <Button size="sm" variant="ghost" className="h-11 lg:h-9"><ExternalLink className="h-3 w-3 mr-1" /> View</Button>
             </a>
           )}
+          {dirty && <span role="status" className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">Unsaved changes</span>}
           {canEditWebsite && (
             <Button size="sm" onClick={() => saveAll(false)} disabled={saving} className="h-11 bg-royal hover:bg-royal/90 lg:h-9">
               <Save className="h-3 w-3 mr-1" /> {saving ? "Saving..." : "Save"}
@@ -577,581 +617,68 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
               />
             ) : (
             <>
-            {/* Hero Section */}
-            <AccordionItem value="hero" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">Hero Banner</AccordionTrigger>
-              <AccordionContent className="space-y-4 pb-4">
-                <p className="text-xs text-muted-foreground">
-                  The first thing patients see. Each box shows the text your website uses right now; change it to use your own wording. Text that matches the automatic wording is saved as automatic. Save to publish.
-                </p>
-                {canEditWebsite && (
-                  <Button type="button" size="sm" variant="outline" onClick={resetHeroToAutomatic} disabled={!heroDiffersFromAutomatic}>
-                    <RotateCcw className="h-3 w-3 mr-1" /> Reset to automatic
-                  </Button>
-                )}
+            <HeroSection
+              settings={heroSlice}
+              autoHero={autoHero}
+              heroDiffersFromAutomatic={heroDiffersFromAutomatic}
+              onResetHero={resetHeroToAutomatic}
+              fullName={profile?.full_name}
+              canEdit={canEditWebsite}
+              isStaff={isStaff}
+              phone={phone}
+              setPhone={setPhone}
+              updateSetting={updateSetting}
+              heroUpload={heroUpload}
+              setHeroUpload={setHeroUpload}
+              onHeroPhoto={handleHeroPhotoUpload}
+              onHeroRetry={retryHeroUpload}
+            />
 
-                <PhotoField
-                  label="Hero Photo" kind="photo" url={settings.hero_photo_url} alt="Hero" canEdit={canEditWebsite} fit="cover"
-                  onUpload={handleHeroPhotoUpload} onRetry={retryHeroUpload} upload={heroUpload}
-                  onRemove={() => { setHeroUpload({ status: "idle" }); updateSetting("hero_photo_url", null); }}
-                  note="Only used in the hero banner. Your Profile photo is not used here. JPG, PNG or WebP, up to 5 MB."
-                />
+            <QuickStatsSection settings={quickStatsSlice} experienceYears={profile?.experience_years} canEdit={canEditWebsite} updateSetting={updateSetting} />
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <Label className="text-xs">Headline — Line 1</Label>
-                    <Input
-                      placeholder={autoHero.hero_headline_line1 || "Your name"}
-                      value={settings.hero_headline_line1 ?? ""}
-                      onChange={(e) => updateSetting("hero_headline_line1", e.target.value)}
-                      disabled={!canEditWebsite}
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-xs">Headline — Line 2 (highlighted)</Label>
-                    <Input
-                      placeholder="e.g. for your whole family"
-                      value={settings.hero_headline_line2 ?? ""}
-                      onChange={(e) => updateSetting("hero_headline_line2", e.target.value)}
-                      disabled={!canEditWebsite}
-                    />
-                  </div>
-                </div>
-                <p className="-mt-2 text-[10px] text-muted-foreground">By default your name is the headline. Line 2 is shown in italics.</p>
-
-                <div>
-                  <Label className="text-xs">Description</Label>
-                  <Textarea
-                    placeholder={autoHero.hero_description}
-                    value={settings.hero_description ?? ""}
-                    onChange={(e) => updateSetting("hero_description", e.target.value)}
-                    rows={2}
-                    disabled={!canEditWebsite}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <Label className="text-xs">Location Label</Label>
-                    <Input
-                      placeholder={autoHero.hero_location_label}
-                      value={settings.hero_location_label ?? ""}
-                      onChange={(e) => updateSetting("hero_location_label", e.target.value)}
-                      disabled={!canEditWebsite}
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-xs">Hours Label</Label>
-                    <Input
-                      placeholder={autoHero.hero_hours_label}
-                      value={settings.hero_hours_label ?? ""}
-                      onChange={(e) => updateSetting("hero_hours_label", e.target.value)}
-                      disabled={!canEditWebsite}
-                    />
-                  </div>
-                </div>
-                <p className="-mt-2 text-[10px] text-muted-foreground">Shown beside your clinic address and today's hours, under the hero text.</p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <Label className="text-xs">Book Button Label</Label>
-                    <Input
-                      placeholder={autoHero.hero_primary_button_label}
-                      value={settings.hero_primary_button_label ?? ""}
-                      onChange={(e) => updateSetting("hero_primary_button_label", e.target.value)}
-                      disabled={!canEditWebsite}
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-0.5">The button that opens booking, in the top bar, the bottom bar on phones and the footer.</p>
-                  </div>
-                  <div>
-                    <Label className="text-xs">Call Button Label</Label>
-                    <Input
-                      placeholder={autoHero.hero_secondary_button_label}
-                      value={settings.hero_secondary_button_label ?? ""}
-                      onChange={(e) => updateSetting("hero_secondary_button_label", e.target.value)}
-                      disabled={!canEditWebsite}
-                    />
-                    {!isStaff ? (
-                      <div className="mt-2">
-                        <Label className="text-xs">Phone number on the Call button</Label>
-                        <PhoneInput
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="10-digit mobile"
-                          disabled={!canEditWebsite}
-                          aria-label="Clinic phone number"
-                        />
-                        {phone.trim() && !isValidIndianPhone(phone) && (
-                          <p className="text-[10px] text-destructive mt-0.5">{phoneErrorMessage}</p>
-                        )}
-                        <p className="text-[10px] text-muted-foreground mt-0.5">Shown after the label in the hero, clinic details and footer. This is the same clinic phone as in Profile. Clear it to hide the Call button.</p>
-                      </div>
-                    ) : (
-                      <p className="text-[10px] text-muted-foreground mt-0.5">Your phone number is added after it in the hero. Only the clinic owner can change the number.</p>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <Label className="text-xs">"Get Directions" Link Label</Label>
-                  <Input
-                    placeholder={autoHero.hero_directions_label}
-                    value={settings.hero_directions_label ?? ""}
-                    onChange={(e) => updateSetting("hero_directions_label", e.target.value)}
-                    disabled={!canEditWebsite}
-                  />
-                </div>
-
-                <div className="p-3 rounded-lg bg-secondary space-y-2 border border-border/50">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-xs">Photo badge (floats on your hero photo)</Label>
-                    <Switch
-                      checked={settings.show_hero_stat_badge ?? true}
-                      onCheckedChange={(v) => updateSetting("show_hero_stat_badge", v)}
-                      disabled={!canEditWebsite}
-                    />
-                  </div>
-                  {(settings.show_hero_stat_badge ?? true) && (
-                    <>
-                      <Input
-                        placeholder={autoHero.hero_stat_text || "Shows your rating, or your years of experience"}
-                        value={settings.hero_stat_text ?? ""}
-                        onChange={(e) => updateSetting("hero_stat_text", e.target.value)}
-                        disabled={!canEditWebsite}
-                      />
-                      <Select
-                        value={settings.hero_stat_icon || "Star"}
-                        onValueChange={(v) => updateSetting("hero_stat_icon", v)}
-                        disabled={!canEditWebsite}
-                      >
-                        <SelectTrigger className="h-9">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {AVAILABLE_STAT_ICONS.map((ic) => (
-                            <SelectItem key={ic.value} value={ic.value}>
-                              <div className="flex items-center gap-2">
-                                <ic.icon className="h-4 w-4 text-royal" />
-                                <span>{ic.label}</span>
-                              </div>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </>
-                  )}
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-
-            {/* Quick Stats */}
-            <AccordionItem value="stats" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">
-                <div className="flex items-center justify-between w-full pr-2">
-                  Quick Stats
-                  <Switch checked={settings.show_quick_stats ?? true} onCheckedChange={(v) => updateSetting("show_quick_stats", v)} onClick={(e) => e.stopPropagation()} />
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="space-y-4 pb-4">
-                <p className="text-xs text-muted-foreground">
-                  Up to {MAX_QUICK_STATS} highlights shown in the hero of your website, for example "Patients Treated 5,000+". A stat appears once it is switched on and has your own value; "Years Experience" comes from your Profile.
-                </p>
-                {quickStatsList.map((stat, i) => (
-                  <div key={stat.id || i} className="p-3 rounded-lg bg-secondary space-y-3 border border-border/50">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        {canEditWebsite && (
-                          <div className="flex flex-col">
-                            <button type="button" aria-label={`Move stat ${i + 1} up`} disabled={i === 0} onClick={() => moveStatItem(i, -1)} className="text-muted-foreground disabled:opacity-30">
-                              <ChevronUp className="h-3 w-3" />
-                            </button>
-                            <button type="button" aria-label={`Move stat ${i + 1} down`} disabled={i === quickStatsList.length - 1} onClick={() => moveStatItem(i, 1)} className="text-muted-foreground disabled:opacity-30">
-                              <ChevronDown className="h-3 w-3" />
-                            </button>
-                          </div>
-                        )}
-                        <span className="text-xs font-semibold text-primary">
-                          Stat #{i + 1} {stat.id === "experience" && "(Experience)"}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Switch
-                          aria-label={`Show stat ${i + 1}`}
-                          checked={stat.active !== false}
-                          onCheckedChange={(v) => updateStatItem(i, "active", v)}
-                          disabled={!canEditWebsite}
-                        />
-                        {canEditWebsite && (
-                          <button type="button" onClick={() => removeStatItem(i)} title="Remove stat" aria-label={`Remove stat ${i + 1}`}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <Label className="text-xs">Label</Label>
-                        <Input
-                          placeholder="e.g. Patients Treated"
-                          maxLength={QUICK_STAT_LABEL_MAX}
-                          value={stat.label}
-                          onChange={(e) => updateStatItem(i, "label", e.target.value)}
-                          disabled={!canEditWebsite}
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-xs">Value</Label>
-                        <Input
-                          placeholder={
-                            stat.id === "experience"
-                              ? `Default: ${profile?.experience_years || 0}+`
-                              : stat.id === "booking"
-                                ? `Default: ${ONLINE_BOOKING_DEFAULT}`
-                                : stat.id === "success"
-                                  ? `Default: ${SUCCESS_RATE_DEFAULT}`
-                                  : "e.g. 5,000+"
-                          }
-                          maxLength={QUICK_STAT_VALUE_MAX}
-                          value={stat.value}
-                          onChange={(e) => updateStatItem(i, "value", e.target.value)}
-                          disabled={!canEditWebsite}
-                        />
-                        {stat.id === "experience" && !stat.value && (
-                          <p className="text-[10px] text-muted-foreground mt-0.5">
-                            Defaults to onboarding experience ({profile?.experience_years || 0}+). Type to override.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <Label className="text-xs">Icon</Label>
-                      <Select
-                        value={stat.icon || "Users"}
-                        onValueChange={(v) => updateStatItem(i, "icon", v)}
-                        disabled={!canEditWebsite}
-                      >
-                        <SelectTrigger className="h-9">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {AVAILABLE_STAT_ICONS.map((ic) => (
-                            <SelectItem key={ic.value} value={ic.value}>
-                              <div className="flex items-center gap-2">
-                                <ic.icon className="h-4 w-4 text-royal" />
-                                <span>{ic.label}</span>
-                              </div>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    {(() => {
-                      const vis = quickStatVisibility(stat, { sectionOn: settings.show_quick_stats ?? true, experienceYears: profile?.experience_years });
-                      return (
-                        <p className={`text-[11px] ${vis.shown ? "text-success" : "text-muted-foreground"}`}>{vis.reason}</p>
-                      );
-                    })()}
-                  </div>
-                ))}
-
-                {canEditWebsite && (
-                  <Button size="sm" variant="outline" onClick={addStatItem} disabled={quickStatsList.length >= MAX_QUICK_STATS}>
-                    <Plus className="h-3 w-3 mr-1" /> Add Quick Stat
-                    {quickStatsList.length >= MAX_QUICK_STATS && ` (max ${MAX_QUICK_STATS})`}
-                  </Button>
-                )}
-              </AccordionContent>
-            </AccordionItem>
-
-            {/* About */}
-            <AccordionItem value="about" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">
-                <div className="flex items-center justify-between w-full pr-2">
-                  About
-                  <Switch checked={settings.show_about ?? true} onCheckedChange={(v) => updateSetting("show_about", v)} onClick={(e) => e.stopPropagation()} />
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="space-y-3 pb-4">
-                <p className="text-xs text-muted-foreground">
-                  Your bio is the About text patients read on your website. Edit it, with your name, specialization, qualifications, experience, phone, clinic and consultation fee, in Edit About / Profile. Changes reflect on your public website and Profile page once saved.
-                </p>
-                <div>
-                  <Label className="text-xs">About Photo</Label>
-                  <div className="flex items-center gap-3 mt-1">
-                    <div className="w-14 h-14 rounded-lg bg-secondary border border-border/50 flex items-center justify-center overflow-hidden shrink-0">
-                      {settings.about_photo_url ? (
-                        <img src={settings.about_photo_url} alt="About" className="w-full h-full object-cover" />
-                      ) : (
-                        <UserCircle className="h-6 w-6 text-muted-foreground" />
-                      )}
-                    </div>
-                    {canEditWebsite && (
-                      <div className="flex flex-col gap-1">
-                        <label className="text-xs font-medium text-royal hover:underline cursor-pointer">
-                          <input type="file" accept="image/*" className="hidden" onChange={handleAboutPhotoUpload} />
-                          {settings.about_photo_url ? "Change Photo" : "Upload Photo"}
-                        </label>
-                        {settings.about_photo_url && (
-                          <button
-                            type="button"
-                            className="text-xs text-muted-foreground hover:underline text-left"
-                            onClick={() => updateSetting("about_photo_url", null)}
-                          >
-                            Remove Photo
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <p className="text-[10px] text-muted-foreground mt-1">
-                    Only used in the About section. Your Profile photo is not used here.
-                  </p>
-                </div>
-                <Button size="sm" onClick={() => setAboutOpen(true)}>Edit About / Profile</Button>
-              </AccordionContent>
-            </AccordionItem>
+            <AboutSection settings={aboutSlice} fullName={profile?.full_name} canEdit={canEditWebsite} updateSetting={updateSetting} onAboutPhoto={handleAboutPhotoUpload} onEditAbout={openAbout} />
 
             </>
             )}
 
-            {/* Services */}
-            <AccordionItem value="services" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">
-                <div className="flex items-center justify-between w-full pr-2">
-                  Services
-                  <Switch {...teamLabel("Show services section")} checked={settings.show_services ?? true} onCheckedChange={(v) => updateSetting("show_services", v)} onClick={(e) => e.stopPropagation()} />
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="space-y-4 pb-4">
-                {services.map((s, i) => (
-                  <div key={i} className="p-3 rounded-lg bg-secondary space-y-2">
-                    <div className="flex items-center justify-between">
-                      <GripVertical className="h-4 w-4 text-muted-foreground" />
-                      <div className="flex items-center gap-2">
-                        <Switch checked={s.active} onCheckedChange={(v) => updateService(i, "active", v)} disabled={!canEditWebsite} />
-                        {canEditWebsite && (
-                          <button onClick={() => removeService(i)}><Trash2 className="h-4 w-4 text-destructive" /></button>
-                        )}
-                      </div>
-                    </div>
-                    <Input placeholder="Service name" value={s.name} onChange={(e) => updateService(i, "name", e.target.value)} />
-                    <Input placeholder="Description" value={s.description} onChange={(e) => updateService(i, "description", e.target.value)} />
-                    {isMulti && s.offeredBy && (
-                      <div role="group" aria-label="Offered by" className="space-y-1">
-                        <Label className="text-xs">Offered by</Label>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(() => {
-                            const chip = "rounded-full border px-3 py-1 text-xs transition-colors disabled:opacity-60";
-                            const on = "border-primary bg-primary text-primary-foreground";
-                            const off = "border-input bg-background text-foreground hover:bg-accent";
-                            const picked = s.offeredBy.filter((id) => activeList.some((d) => d.id === id));
-                            // Mapped, but only to doctors who are no longer active: not the same as "all doctors".
-                            const onlyInactive = s.offeredBy.length > 0 && picked.length === 0;
-                            return (
-                              <>
-                                <button type="button" aria-pressed={picked.length === 0 && !onlyInactive} disabled={!canEditWebsite}
-                                  className={`${chip} ${picked.length === 0 && !onlyInactive ? on : off}`}
-                                  onClick={() => updateService(i, "offeredBy", [])}>All doctors</button>
-                                {activeList.map((d) => {
-                                  const sel = picked.includes(d.id);
-                                  return (
-                                    <button key={d.id} type="button" aria-pressed={sel} disabled={!canEditWebsite}
-                                      className={`${chip} ${sel ? on : off}`}
-                                      onClick={() => updateService(i, "offeredBy", sel ? picked.filter((x) => x !== d.id) : [...picked, d.id])}>
-                                      {d.display_name}
-                                    </button>
-                                  );
-                                })}
-                              </>
-                            );
-                          })()}
-                        </div>
-                        {s.offeredBy.length > 0 && !s.offeredBy.some((id) => activeList.some((d) => d.id === id)) && (
-                          <p role="alert" className="text-xs text-warning">Only offered by doctors who are no longer active — patients can't book it.</p>
-                        )}
-                      </div>
-                    )}
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <Label className="text-xs">Type</Label>
-                        <Select value={s.type} onValueChange={(v) => updateService(i, "type", v)} disabled={!canEditWebsite}>
-                          <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                          <SelectContent><SelectItem value="clinic">Clinic</SelectItem><SelectItem value="online">Online</SelectItem><SelectItem value="both">Both</SelectItem></SelectContent>
-                        </Select>
-                      </div>
-                      <div><Label className="text-xs">Duration</Label><DigitsInput maxLength={3} placeholder="0" value={s.duration || ""} onChange={(e) => updateService(i, "duration", e.target.value === "" ? 0 : Number(e.target.value))} disabled={!canEditWebsite} /></div>
-                      <div><Label className="text-xs">Price (₹)</Label><AmountInput placeholder="500" value={s.price ?? ""} onChange={(e) => updateService(i, "price", e.target.value === "" ? 0 : Number(e.target.value))} disabled={!canEditWebsite} /></div>
-                    </div>
-                  </div>
-                ))}
-                {canEditWebsite && (
-                  <Button size="sm" variant="outline" onClick={addService}><Plus className="h-3 w-3 mr-1" /> Add Service</Button>
-                )}
-              </AccordionContent>
-            </AccordionItem>
+            <ServicesSection
+              services={services}
+              showServices={settings.show_services}
+              canEdit={canEditWebsite}
+              isMulti={isMulti}
+              activeList={activeList}
+              updateSetting={updateSetting}
+              onUpdate={updateService}
+              onRemove={removeService}
+              onAdd={addService}
+            />
 
-            {/* Gallery */}
-            <AccordionItem value="gallery" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">
-                <div className="flex items-center justify-between w-full pr-2">
-                  Gallery
-                  <Switch {...teamLabel("Show gallery section")} checked={settings.show_gallery ?? false} onCheckedChange={(v) => updateSetting("show_gallery", v)} onClick={(e) => e.stopPropagation()} disabled={!canEditWebsite} />
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="pb-4">
-                <p className="text-xs text-muted-foreground mb-2">Upload up to {GALLERY_MAX_PHOTOS} clinic photos (JPG, PNG or WebP, 5 MB each) with optional captions. You can select several at once.</p>
-                <GalleryUploader doctorId={profile?.id} canEdit={canEditWebsite} />
-              </AccordionContent>
-            </AccordionItem>
+            <GallerySection showGallery={settings.show_gallery} isMulti={isMulti} canEdit={canEditWebsite} doctorId={profile?.id} updateSetting={updateSetting} />
 
-            {/* Working Hours */}
-            <AccordionItem value="hours" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">
-                <div className="flex items-center justify-between w-full pr-2">
-                  <span className="flex items-center gap-2"><Clock className="h-4 w-4" /> Working Hours</span>
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="space-y-3 pb-4">
-                <div className="p-3 rounded-lg bg-secondary space-y-1.5">
-                  <Label className="text-xs">Appointment Slot Duration</Label>
-                  <Select
-                    value={String(settings.slot_duration_minutes ?? DEFAULT_SLOT_DURATION_MINUTES)}
-                    onValueChange={(v) => updateSetting("slot_duration_minutes", Number(v))}
-                    disabled={!canEditWebsite}
-                  >
-                    <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {SLOT_DURATION_OPTIONS.map((mins) => (
-                        <SelectItem key={mins} value={String(mins)}>{mins} minutes</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-[11px] text-muted-foreground">
-                    How far apart patient appointment slots are on your booking page.
-                  </p>
-                </div>
-                {isMulti ? (
-                  <p className="p-3 rounded-lg bg-secondary text-xs text-muted-foreground">
-                    Each doctor's hours are set on the{" "}
-                    <Link to="/admin/doctors" className="font-medium text-royal underline underline-offset-2">Doctors page</Link>.
-                  </p>
-                ) : (<>
-                <QuickHoursTools
-                  rows={workingHours}
-                  onChange={setWorkingHours}
-                  disabled={!canEditWebsite}
-                  onReset={() => { if (profile) fetchHours(profile.id).then((res) => { if (!res.error) setWorkingHours((res.data || []) as WorkingHour[]); }); }}
-                />
-                {dayNames.map((day, idx) => {
-                  const wh = workingHours.find((h) => h.day_of_week === idx);
-                  if (!wh) return null;
-                  return (
-                    <div key={idx} className="p-3 rounded-lg bg-secondary space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-primary">{day}</span>
-                        <Switch checked={wh.is_open} onCheckedChange={(v) => updateWorkingHour(idx, "is_open", v)} />
-                      </div>
-                      {wh.is_open && (
-                        <div className="space-y-2">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <div><Label className="text-xs">Morning Start</Label><Input type="time" value={wh.start_time || ""} onChange={(e) => updateWorkingHour(idx, "start_time", e.target.value)} /></div>
-                            <div><Label className="text-xs">Morning End</Label><Input type="time" value={wh.end_time || ""} onChange={(e) => updateWorkingHour(idx, "end_time", e.target.value)} /></div>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <div><Label className="text-xs">Evening Start</Label><Input type="time" value={wh.start_time_2 || ""} onChange={(e) => updateWorkingHour(idx, "start_time_2", e.target.value || null)} /></div>
-                            <div><Label className="text-xs">Evening End</Label><Input type="time" value={wh.end_time_2 || ""} onChange={(e) => updateWorkingHour(idx, "end_time_2", e.target.value || null)} /></div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                </>)}
-              </AccordionContent>
-            </AccordionItem>
+            <HoursSection
+              slotDuration={settings.slot_duration_minutes}
+              workingHours={workingHours}
+              setWorkingHours={setWorkingHours}
+              isMulti={isMulti}
+              canEdit={canEditWebsite}
+              updateSetting={updateSetting}
+              updateWorkingHour={updateWorkingHour}
+              onReset={resetHours}
+            />
 
             {/* Online Consultation */}
-            {isPremium ? (
-            <AccordionItem value="online" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">
-                <div className="flex items-center justify-between w-full pr-2">
-                  Online Consultation
-                  <Switch checked={settings.show_online_consultation ?? false} onCheckedChange={(v) => updateSetting("show_online_consultation", v)} onClick={(e) => e.stopPropagation()} />
-                </div>
-              </AccordionTrigger>
-              <AccordionContent className="space-y-3 pb-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div><Label>Fee ₹</Label><AmountInput value={settings.online_fee || 500} onChange={(e) => updateSetting("online_fee", e.target.value === "" ? 0 : Number(e.target.value))} /></div>
-                  <div>
-                    <Label>Duration</Label>
-                    <Select value={String(settings.online_duration || 30)} onValueChange={(v) => updateSetting("online_duration", Number(v))}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="15">15 min</SelectItem>
-                        <SelectItem value="30">30 min</SelectItem>
-                        <SelectItem value="45">45 min</SelectItem>
-                        <SelectItem value="60">60 min</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Video consultations are powered by Zoom. Unique meeting links will be generated automatically upon booking.
-                </p>
-              </AccordionContent>
-            </AccordionItem>
-            ) : featuresLoading ? (
-              <div className="border rounded-xl px-4 py-3 text-sm text-muted-foreground">Checking your plan…</div>
-            ) : (
-              <div className="border rounded-xl px-4 py-3">
-                <LockedFeatureCard
-                  featureName="Online Consultation"
-                  description="Video consultations via Zoom, with fee and duration settings. Available on Premium."
-                  source={sourceOf(FEATURE_KEYS.ONLINE_CONSULTATION)}
-                />
-              </div>
-            )}
+            <OnlineConsultationSection
+              isPremium={isPremium}
+              featuresLoading={featuresLoading}
+              lockedSource={!isPremium && !featuresLoading ? sourceOf(FEATURE_KEYS.ONLINE_CONSULTATION) : undefined}
+              showOnline={settings.show_online_consultation}
+              onlineFee={settings.online_fee}
+              onlineDuration={settings.online_duration}
+              updateSetting={updateSetting}
+            />
 
             {/* Booking Settings */}
-            <AccordionItem value="booking" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">Booking Settings</AccordionTrigger>
-              <AccordionContent className="space-y-3 pb-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label>Advance Booking (days)</Label>
-                    <DigitsInput
-                      maxLength={3}
-                      value={settings.booking_advance_days ?? DEFAULT_ADVANCE_BOOKING_DAYS}
-                      onChange={(e) => updateSetting("booking_advance_days", e.target.value === "" ? "" : Number(e.target.value))}
-                      className="h-10"
-                    />
-                    <p className="text-[11px] text-muted-foreground">How far ahead patients can book (1–365 days).</p>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label>Require Online Payment</Label>
-                  <Switch checked={settings.require_payment ?? false} onCheckedChange={(v) => updateSetting("require_payment", v)} disabled={!canEditWebsite} />
-                </div>
-                <div className="flex items-center justify-between">
-                  <Label>Auto-Confirm Bookings</Label>
-                  <Switch checked={settings.auto_confirm ?? true} onCheckedChange={(v) => updateSetting("auto_confirm", v)} />
-                </div>
-                <div>
-                  <Label>Buffer Between Appointments (min)</Label>
-                  <Select value={String(settings.buffer_minutes || 0)} onValueChange={(v) => updateSetting("buffer_minutes", Number(v))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="0">None</SelectItem>
-                      <SelectItem value="5">5 min</SelectItem>
-                      <SelectItem value="10">10 min</SelectItem>
-                      <SelectItem value="15">15 min</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </AccordionContent>
-            </AccordionItem>
+            <BookingSection settings={bookingSlice} canEdit={canEditWebsite} updateSetting={updateSetting} />
 
             {/* Reviews and Blog are managed in their own tabs; only whether they show on the site is set here. */}
             <AccordionItem value="reviews" className="border rounded-xl px-4">
@@ -1164,7 +691,7 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
               <AccordionContent className="pb-4 space-y-2">
                 <p className="text-xs text-muted-foreground">Switch the reviews section on or off on your website. Pin, hide and read reviews in the Reviews tab.</p>
                 {canViewReviews && (
-                  <button type="button" onClick={() => nav("/admin/my-website/reviews")} className="inline-flex items-center gap-1 text-sm text-royal hover:underline font-medium">
+                  <button type="button" onClick={() => guard(() => nav("/admin/my-website/reviews"))} className="inline-flex items-center gap-1 text-sm text-royal hover:underline font-medium">
                     Open Reviews &rarr;
                   </button>
                 )}
@@ -1181,7 +708,7 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
               <AccordionContent className="pb-4 space-y-2">
                 <p className="text-xs text-muted-foreground">Switch the blog section on or off on your website. Write and manage posts in the Blog tab.</p>
                 {canViewBlog && (
-                  <button type="button" onClick={() => nav("/admin/my-website/blog")} className="inline-flex items-center gap-1 text-sm text-royal hover:underline font-medium">
+                  <button type="button" onClick={() => guard(() => nav("/admin/my-website/blog"))} className="inline-flex items-center gap-1 text-sm text-royal hover:underline font-medium">
                     Open Blog Manager &rarr;
                   </button>
                 )}
@@ -1189,65 +716,21 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
             </AccordionItem>
 
             {/* Website Settings */}
-            <AccordionItem value="websettings" className="border rounded-xl px-4">
-              <AccordionTrigger className="text-sm font-semibold text-primary">Website Settings</AccordionTrigger>
-              <AccordionContent className="space-y-3 pb-4">
-                <SeoSnippetEditor
-                  title={settings.seo_title || ""}
-                  description={settings.seo_description || ""}
-                  autoTitle={autoSeo.title}
-                  autoDescription={autoSeo.description}
-                  displayUrl={profile?.slug ? clinicDisplayUrl(profile.slug) : "doctylia.com"}
-                  disabled={!canEditWebsite}
-                  onChange={updateSetting}
-                  onReset={resetSeoField}
-                  resetting={resettingSeo}
-                />
-                <div><Label>WhatsApp Number</Label><FormattedPhoneInput value={settings.whatsapp_number || ""} onChange={(e) => updateSetting("whatsapp_number", e.target.value)} placeholder="+919XXXXXXXX" /></div>
-                <div><Label>WhatsApp Pre-fill Message</Label><Input value={settings.whatsapp_message || ""} onChange={(e) => updateSetting("whatsapp_message", e.target.value)} /></div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div><Label>Facebook</Label><Input value={settings.social_facebook || ""} onChange={(e) => updateSetting("social_facebook", e.target.value)} placeholder="URL" /></div>
-                  <div><Label>Instagram</Label><Input value={settings.social_instagram || ""} onChange={(e) => updateSetting("social_instagram", e.target.value)} placeholder="URL" /></div>
-                  <div><Label>YouTube</Label><Input value={settings.social_youtube || ""} onChange={(e) => updateSetting("social_youtube", e.target.value)} placeholder="URL" /></div>
-                  <div><Label>LinkedIn</Label><Input value={settings.social_linkedin || ""} onChange={(e) => updateSetting("social_linkedin", e.target.value)} placeholder="URL" /></div>
-                </div>
-                <div><Label>Google Analytics ID</Label><Input value={settings.google_analytics_id || ""} onChange={(e) => updateSetting("google_analytics_id", e.target.value)} placeholder="G-XXXXXXXXXX" /></div>
-              </AccordionContent>
-            </AccordionItem>
+            <WebsiteSettingsSection
+              settings={websiteSettingsSlice}
+              autoTitle={autoSeo.title}
+              autoDescription={autoSeo.description}
+              displayUrl={profile?.slug ? clinicDisplayUrl(profile.slug) : "doctylia.com"}
+              canEdit={canEditWebsite}
+              updateSetting={updateSetting}
+              onResetSeo={resetSeoField}
+              resettingSeo={resettingSeo}
+            />
           </Accordion>
         </div>
 
         {/* Right Preview */}
-        <div className={`${mobileView === "edit" ? "hidden lg:flex" : "flex"} min-w-0 flex-1 items-start justify-center overflow-auto bg-secondary p-2 sm:p-4 lg:p-6`}>
-          <div className="bg-card rounded-xl shadow-lg overflow-hidden transition-all duration-300" style={{ width: previewWidth, maxWidth: "100%" }}>
-            <div className="bg-secondary px-4 py-2 flex items-center gap-2 border-b border-border">
-              <div className="flex gap-1.5">
-                <div className="w-3 h-3 rounded-full bg-destructive/40" />
-                <div className="w-3 h-3 rounded-full bg-warning/40" />
-                <div className="w-3 h-3 rounded-full bg-success/40" />
-              </div>
-              <div className="flex-1 text-center">
-                <code className="text-xs text-muted-foreground">{previewUrl || "your-page.doctylia.com"}</code>
-              </div>
-            </div>
-            {previewUrl ? (
-              <iframe
-                ref={previewRef}
-                key={previewKey}
-                src={previewUrl}
-                // The site loads its data after the frame's load event; send now and again shortly after.
-                onLoad={() => { sendPreview(); window.setTimeout(sendPreview, 1200); }}
-                className="w-full"
-                style={{ height: "calc(100dvh - 12rem)", minHeight: 480 }}
-                title="Preview"
-              />
-            ) : (
-              <div className="flex items-center justify-center h-96 text-muted-foreground">
-                Complete onboarding to see your website preview
-              </div>
-            )}
-          </div>
-        </div>
+        <PreviewPane previewUrl={previewUrl} previewWidth={previewWidth} previewKey={previewKey} mobileView={mobileView} previewRef={previewRef} onLoad={onPreviewLoad} />
       </div>
 
       <Dialog open={aboutOpen} onOpenChange={setAboutOpen}>
@@ -1258,124 +741,6 @@ const WebsiteEditor = ({ heightClass }: { heightClass: string }) => {
           <ProfilePage />
         </DialogContent>
       </Dialog>
-    </div>
-  );
-};
-
-// Gallery sub-component with captions
-const GalleryUploader = ({ doctorId, canEdit }: { doctorId?: string; canEdit: boolean }) => {
-  const [photos, setPhotos] = useState<any[]>([]);
-  const [editingCaption, setEditingCaption] = useState<string | null>(null);
-  const [uploading, setUploading] = useState<string[]>([]);
-  const [notes, setNotes] = useState<string[]>([]);
-  const [dragOver, setDragOver] = useState(false);
-
-  useEffect(() => {
-    if (!doctorId) return;
-    supabase.from("gallery_photos").select("*").eq("doctor_id", doctorId).order("sort_order").then(({ data }) => setPhotos(data || []));
-  }, [doctorId]);
-
-  const uploadFiles = async (picked: File[]) => {
-    if (!doctorId || !canEdit || picked.length === 0) return;
-    const { accepted, rejected } = planGalleryUpload(picked, photos.length);
-    setNotes(rejected.map((r) => `${r.name}: ${r.reason}`));
-    if (accepted.length === 0) return;
-    setUploading(accepted.map((f) => f.name));
-    const failed: string[] = [];
-    let order = photos.length;
-    for (const file of accepted) {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const path = `${doctorId}/gallery/${Date.now()}-${order}.${ext}`;
-      const { error } = await supabase.storage.from("doctor-uploads").upload(path, file);
-      if (error) { failed.push(`${file.name}: upload failed`); setUploading((u) => u.filter((n) => n !== file.name)); continue; }
-      const { data: { publicUrl } } = supabase.storage.from("doctor-uploads").getPublicUrl(path);
-      const { error: insertError } = await supabase.from("gallery_photos").insert({ doctor_id: doctorId, photo_url: publicUrl, sort_order: order });
-      if (insertError) failed.push(`${file.name}: could not be saved`); else order += 1;
-      setUploading((u) => u.filter((n) => n !== file.name));
-    }
-    const { data } = await supabase.from("gallery_photos").select("*").eq("doctor_id", doctorId).order("sort_order");
-    setPhotos(data || []);
-    setNotes((n) => [...n, ...failed]);
-    const done = accepted.length - failed.length;
-    if (done > 0) toast({ title: done === 1 ? "Photo uploaded" : `${done} photos uploaded` });
-    if (failed.length > 0) toast({ title: "Some photos were not uploaded", variant: "destructive" });
-  };
-
-  const upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = "";
-    await uploadFiles(files);
-  };
-
-  const remove = async (id: string) => {
-    if (!canEdit) return;
-    await supabase.from("gallery_photos").delete().eq("id", id);
-    setPhotos(photos.filter((p) => p.id !== id));
-  };
-
-  const updateCaption = async (id: string, caption: string) => {
-    if (!canEdit) return;
-    await supabase.from("gallery_photos").update({ caption }).eq("id", id);
-    setPhotos(photos.map((p) => p.id === id ? { ...p, caption } : p));
-    setEditingCaption(null);
-  };
-
-  const busy = uploading.length > 0;
-
-  return (
-    <div className="space-y-2">
-    <div className="grid grid-cols-3 gap-2">
-      {photos.map((p) => (
-        <div key={p.id} className="space-y-1">
-          <div className="relative aspect-square rounded-lg overflow-hidden group border border-border/40">
-            <img src={p.photo_url} alt={p.caption || ""} className="w-full h-full object-cover" />
-            {canEdit && (
-              <button onClick={() => remove(p.id)} className="absolute top-1 right-1 bg-destructive/80 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition"><Trash2 className="h-3 w-3" /></button>
-            )}
-          </div>
-          {editingCaption === p.id ? (
-            <Input
-              autoFocus
-              defaultValue={p.caption || ""}
-              placeholder="Caption..."
-              className="h-7 text-xs"
-              onBlur={(e) => updateCaption(p.id, e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && updateCaption(p.id, (e.target as HTMLInputElement).value)}
-            />
-          ) : (
-            <button
-              onClick={() => canEdit && setEditingCaption(p.id)}
-              className="text-xs text-muted-foreground hover:text-primary truncate w-full text-left"
-              disabled={!canEdit}
-            >
-              {p.caption || (canEdit ? "Add caption..." : "")}
-            </button>
-          )}
-        </div>
-      ))}
-      {canEdit && photos.length < GALLERY_MAX_PHOTOS && (
-        <label
-          className={`aspect-square rounded-lg border-2 border-dashed flex flex-col items-center justify-center gap-1 text-center px-1 cursor-pointer hover:border-royal transition ${dragOver ? "border-royal bg-royal/5" : "border-border"} ${busy ? "pointer-events-none opacity-60" : ""}`}
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); void uploadFiles(Array.from(e.dataTransfer.files)); }}
-        >
-          <input type="file" accept={GALLERY_ACCEPT} multiple className="hidden" aria-label="Upload gallery photos" disabled={busy} onChange={upload} />
-          <Plus className="h-6 w-6 text-muted-foreground" />
-          <span className="text-[10px] text-muted-foreground leading-tight">Add photos (select several or drop)</span>
-        </label>
-      )}
-    </div>
-    {busy && (
-      <ul className="text-xs text-muted-foreground space-y-0.5" aria-live="polite">
-        {uploading.map((n) => <li key={n}>Uploading {n}...</li>)}
-      </ul>
-    )}
-    {notes.length > 0 && (
-      <ul role="alert" className="text-xs text-destructive space-y-0.5">
-        {notes.map((n, i) => <li key={i}>{n}</li>)}
-      </ul>
-    )}
     </div>
   );
 };
@@ -1404,6 +769,9 @@ const MyWebsite = () => {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const { isStaff, can } = useProfile();
+  const [editorDirty, setEditorDirty] = useState(false);
+  // Tab switches are the only in-app exit this page controls (sidebar links cannot be blocked under BrowserRouter).
+  const { guard, pendingLeave, confirmLeave, cancelLeave } = useUnsavedChangesGuard(editorDirty, { warnOnUnload: false });
   const allowed: Record<SiteTab, boolean> = {
     editor: !isStaff || can("website.view"),
     reviews: !isStaff || can("reviews.view"),
@@ -1417,9 +785,21 @@ const MyWebsite = () => {
 
   return (
     <div className="min-w-0">
+      <AlertDialog open={pendingLeave} onOpenChange={(o) => !o && cancelLeave()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+            <AlertDialogDescription>You have unsaved website changes. If you leave now they will be lost.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmLeave}>Leave</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {visible.length > 1 && (
         <div className="border-b border-border bg-card px-3 py-2 sm:px-4">
-          <Tabs value={active} onValueChange={(v) => nav(TAB_PATHS[v as SiteTab])}>
+          <Tabs value={active} onValueChange={(v) => guard(() => nav(TAB_PATHS[v as SiteTab]))}>
             <TabsList className="h-11 max-w-full overflow-x-auto bg-secondary" aria-label="My Website sections">
               {allowed.editor && <TabsTrigger value="editor" className="gap-1.5"><Globe className="h-3.5 w-3.5" /> Website Editor</TabsTrigger>}
               {allowed.reviews && <TabsTrigger value="reviews" className="gap-1.5"><MessageSquare className="h-3.5 w-3.5" /> Reviews</TabsTrigger>}
@@ -1430,7 +810,7 @@ const MyWebsite = () => {
         </div>
       )}
       {active === "editor" ? (
-        <WebsiteEditor heightClass={visible.length > 1 ? "lg:h-[calc(100vh-3.5rem-4.25rem)]" : "lg:h-[calc(100vh-3.5rem)]"} />
+        <WebsiteEditor heightClass={visible.length > 1 ? "lg:h-[calc(100vh-3.5rem-4.25rem)]" : "lg:h-[calc(100vh-3.5rem)]"} onDirtyChange={setEditorDirty} />
       ) : (
         <Suspense fallback={<TabFallback />}>
           {active === "reviews" && <ReviewsManagePage />}

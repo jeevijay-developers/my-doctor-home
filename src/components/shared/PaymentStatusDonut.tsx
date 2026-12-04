@@ -16,7 +16,7 @@ const PaymentStatusDonut = ({ buckets, total }: PaymentStatusDonutProps) => {
 
   return (
     <div>
-      <div className="relative w-40 h-40 mx-auto mb-4">
+      <div role="img" aria-label={`Payment status chart, ${total} total: ${buckets.map((b) => `${b.count} ${b.label}`).join(", ")}`} className="relative w-40 h-40 mx-auto mb-4">
         {chartData.length > 0 ? (
           <ResponsiveContainer>
             <PieChart>

@@ -65,14 +65,14 @@ describe("TemplateFormFields", () => {
   it("dental template: text, choice, multi-choice and pain answers are collected by field id", () => {
     render(<Harness config={dental()} />);
     fireEvent.change(screen.getByLabelText("OPD No."), { target: { value: "14023" } });
-    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
     fireEvent.click(screen.getByRole("button", { name: "IOPAR" }));
     fireEvent.click(screen.getByRole("button", { name: "RVG" }));
-    fireEvent.click(screen.getByRole("button", { name: "3 · Severe" }));
+    fireEvent.click(screen.getByRole("radio", { name: "3 · Severe" }));
     expect(out().extra).toMatchObject({ cf_opd_no: "14023", cf_mlc: "Yes", cf_investigations: ["IOPAR", "RVG"], cf_pain: 3 });
 
     // Tapping the chosen option again clears it.
-    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
     fireEvent.click(screen.getByRole("button", { name: "IOPAR" }));
     expect(out().extra).toMatchObject({ cf_investigations: ["RVG"] });
     expect(out().extra.cf_mlc).toBeUndefined();

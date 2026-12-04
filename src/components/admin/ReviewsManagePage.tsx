@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,6 +9,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { useAdminQuery } from "@/lib/adminQuery";
+import { fetchReviewSummary, invalidateReviews, reviewSummaryKey } from "@/lib/reviewSummary";
 
 type Review = {
   id: string; patient_name: string; rating: number; review_text: string | null;
@@ -16,31 +18,67 @@ type Review = {
   practitioner_id?: string | null;
 };
 
+const PAGE_SIZE = 25;
+const REVIEW_COLUMNS = "id, patient_name, rating, review_text, is_pinned, is_verified, is_visible, created_at, practitioner_id";
+
 const ReviewsManagePage = () => {
   const { profile, can } = useProfile();
   const { isMulti, active, byId } = usePractitioners();
-  const [allReviews, setReviews] = useState<Review[]>([]);
+  const doctorId = profile?.id ?? null;
   // "all" | "clinic" (not about one doctor) | a practitioner id. Only multi-doctor clinics ever filter.
   const [doctorFilter, setDoctorFilter] = useState("all");
-  const reviews = !isMulti || doctorFilter === "all"
-    ? allReviews
-    : allReviews.filter((r) => (doctorFilter === "clinic" ? !r.practitioner_id : r.practitioner_id === doctorFilter));
+  const effectiveFilter = isMulti ? doctorFilter : "all";
+
+  // Figures (total, average, verified, pinned) come from the narrow summary rows shared with My
+  // Website; the list below is paged.
+  const { data: summaryRows } = useAdminQuery(doctorId ? reviewSummaryKey(doctorId) : null, () => fetchReviewSummary(doctorId!));
+  const summary = (summaryRows ?? []).filter((r) =>
+    effectiveFilter === "all" ? true : effectiveFilter === "clinic" ? !r.practitioner_id : r.practitioner_id === effectiveFilter);
+
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const reviewsRef = useRef<Review[]>([]);
+  reviewsRef.current = reviews;
+  const [matchCount, setMatchCount] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const doctorLabel = (r: Review) => (r.practitioner_id ? byId(r.practitioner_id)?.display_name ?? "Doctor" : "Clinic");
   // Doctors who are no longer active but still have reviews stay selectable, so those reviews are never unreachable.
-  const inactiveReviewed = Array.from(new Set(allReviews.map((r) => r.practitioner_id).filter((id): id is string => !!id)))
+  const inactiveReviewed = Array.from(new Set((summaryRows ?? []).map((r) => r.practitioner_id).filter((id): id is string => !!id)))
     .filter((id) => !active.some((d) => d.id === id));
   const [selected, setSelected] = useState<Review | null>(null);
 
-  const load = async () => {
+  // A slower, older response must never overwrite a newer one.
+  const loadSeq = useRef(0);
+  // "reset": first page (filter changed); "refresh": reload what is already shown; "more": next page.
+  const load = async (mode: "reset" | "refresh" | "more" = "refresh") => {
     if (!profile) return;
-    const { data } = await supabase.from("reviews").select("*").eq("doctor_id", profile.id).order("created_at", { ascending: false });
-    setReviews((data || []) as Review[]);
+    const seq = ++loadSeq.current;
+    const loaded = reviewsRef.current.length;
+    const from = mode === "more" ? loaded : 0;
+    const to = mode === "more" ? loaded + PAGE_SIZE - 1 : Math.max(PAGE_SIZE, mode === "refresh" ? loaded : 0) - 1;
+    let q = supabase.from("reviews").select(REVIEW_COLUMNS, { count: "exact" }).eq("doctor_id", profile.id);
+    if (effectiveFilter === "clinic") q = q.is("practitioner_id", null);
+    else if (effectiveFilter !== "all") q = q.eq("practitioner_id", effectiveFilter);
+    q = q.order("created_at", { ascending: false }).order("id").range(from, to);
+    if (mode === "more") setLoadingMore(true);
+    const { data, count, error } = await q;
+    if (mode === "more") setLoadingMore(false);
+    if (seq !== loadSeq.current) return;
+    if (error) { toast.error("Couldn't load reviews."); return; }
+    const rows = (data || []) as Review[];
+    setReviews((prev) => {
+      if (mode !== "more") return rows;
+      const seen = new Set(prev.map((r) => r.id));
+      return [...prev, ...rows.filter((r) => !seen.has(r.id))];
+    });
+    setMatchCount(count ?? rows.length);
   };
 
-  useEffect(() => { load(); }, [profile]);
+  useEffect(() => { load("reset"); }, [profile?.id, effectiveFilter]);
 
   const togglePin = async (id: string, current: boolean) => {
-    await supabase.from("reviews").update({ is_pinned: !current }).eq("id", id);
+    const { error } = await supabase.from("reviews").update({ is_pinned: !current }).eq("id", id);
+    if (error) { toast.error("Couldn't update the pin."); return; }
+    if (doctorId) invalidateReviews(doctorId);
     load();
     setSelected((prev) => (prev && prev.id === id ? { ...prev, is_pinned: !current } : prev));
     toast.success(!current ? "Review pinned" : "Review unpinned");
@@ -49,14 +87,15 @@ const ReviewsManagePage = () => {
   const toggleVisibility = async (id: string, current: boolean) => {
     const { error } = await supabase.from("reviews").update({ is_visible: !current }).eq("id", id);
     if (error) { toast.error("Couldn't update review visibility."); return; }
+    if (doctorId) invalidateReviews(doctorId);
     setReviews((prev) => prev.map((r) => (r.id === id ? { ...r, is_visible: !current } : r)));
     setSelected((prev) => (prev && prev.id === id ? { ...prev, is_visible: !current } : prev));
     toast.success(!current ? "Review is now visible on your website" : "Review hidden from your website");
   };
 
-  const avgRating = reviews.length > 0 ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1) : "0";
-  const verifiedCount = reviews.filter(r => r.is_verified).length;
-  const pinnedCount = reviews.filter(r => r.is_pinned).length;
+  const avgRating = summary.length > 0 ? (summary.reduce((s, r) => s + r.rating, 0) / summary.length).toFixed(1) : "0";
+  const verifiedCount = summary.filter(r => r.is_verified).length;
+  const pinnedCount = summary.filter(r => r.is_pinned).length;
 
   return (
     <div className="max-w-6xl mx-auto space-y-5">
@@ -70,7 +109,7 @@ const ReviewsManagePage = () => {
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Total", value: String(reviews.length), color: "text-foreground", bg: "bg-secondary" },
+          { label: "Total", value: String(summary.length), color: "text-foreground", bg: "bg-secondary" },
           { label: "Avg Rating", value: avgRating, color: "text-warning", bg: "bg-warning/10" },
           { label: "Verified", value: String(verifiedCount), color: "text-success", bg: "bg-success/10" },
           { label: "Pinned", value: String(pinnedCount), color: "text-royal", bg: "bg-royal/10" },
@@ -236,6 +275,14 @@ const ReviewsManagePage = () => {
               </Card>
             ))}
           </div>
+
+          {reviews.length < matchCount && (
+            <div className="flex justify-center">
+              <Button variant="outline" onClick={() => load("more")} disabled={loadingMore}>
+                Load more ({reviews.length} of {matchCount})
+              </Button>
+            </div>
+          )}
         </>
       )}
 

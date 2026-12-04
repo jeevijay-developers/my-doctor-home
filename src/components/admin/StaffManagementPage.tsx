@@ -22,6 +22,7 @@ import { normalizePhoneNumber } from "@/lib/auth/otp/productionOtpService";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PERMISSION_MODULES, PERMISSION_PRESETS, type PermissionKey, type Permissions } from "@/lib/staffPermissions";
 import { edgeFunctionErrorMessage } from "@/lib/edgeFunctionError";
+import { LoadErrorAlert, TableRowsSkeleton } from "./skeletons/ListSkeletons";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
@@ -57,7 +58,9 @@ const StaffManagementPage = () => {
   const { accessLevel: trialAccessLevel } = useTrialStatus();
   const writeDisabled = trialAccessLevel === "grace";
   const [staff, setStaff] = useState<StaffRow[]>([]);
+  // loading is true only until the first load finishes; later reloads keep the rows on screen.
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -72,9 +75,18 @@ const StaffManagementPage = () => {
 
   const load = async () => {
     if (!profile) return;
-    setLoading(true);
-    const { data } = await supabase.from("staff_members").select("*").eq("doctor_id", profile.id).order("created_at", { ascending: false });
-    setStaff((data || []) as unknown as StaffRow[]);
+    const { data, error } = await supabase
+      .from("staff_members")
+      .select("id, staff_name, phone, status, permissions, created_at, last_login_at, role, practitioner_id")
+      .eq("doctor_id", profile.id)
+      .order("created_at", { ascending: false });
+    if (error) {
+      console.error("Staff load failed:", error.message);
+      setLoadError(true);
+    } else {
+      setStaff((data || []) as unknown as StaffRow[]);
+      setLoadError(false);
+    }
     setLoading(false);
   };
 
@@ -256,9 +268,14 @@ const StaffManagementPage = () => {
         </Button>
       </div>
 
+      {loadError && (
+        <LoadErrorAlert message="Could not load staff accounts." onRetry={() => { void load(); }} />
+      )}
       {loading ? (
-        <p className="text-sm text-muted-foreground py-10 text-center">Loading…</p>
-      ) : staff.length === 0 ? (
+        <Card className="border-border/60 shadow-none" aria-busy="true" aria-label="Loading staff">
+          <CardContent className="p-4"><TableRowsSkeleton rows={4} /></CardContent>
+        </Card>
+      ) : staff.length === 0 && loadError ? null : staff.length === 0 ? (
         <Card className="border-border/60 shadow-none">
           <CardContent className="py-16 text-center">
             <UserCog className="h-12 w-12 text-royal/20 mx-auto mb-3" />
@@ -318,17 +335,17 @@ const StaffManagementPage = () => {
                         ) : (
                         <div className="flex items-center gap-1">
                           {can("staff.edit") && (
-                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEdit(s)} aria-label="Edit">
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEdit(s)} aria-label={`Edit ${s.staff_name}`}>
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
                           )}
                           {can("staff.disable") && (
-                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setStatusTarget(s)} aria-label={s.status === "active" ? "Deactivate" : "Activate"}>
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setStatusTarget(s)} aria-label={`${s.status === "active" ? "Deactivate" : "Activate"} ${s.staff_name}`}>
                               {s.status === "active" ? <Ban className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                             </Button>
                           )}
                           {!isStaff && (
-                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive hover:text-destructive" onClick={() => setDeleting(s)} aria-label="Delete">
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive hover:text-destructive" onClick={() => setDeleting(s)} aria-label={`Delete ${s.staff_name}`}>
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           )}
@@ -382,17 +399,17 @@ const StaffManagementPage = () => {
                   ) : (
                   <div className="flex items-center gap-1 pt-1 border-t border-border">
                     {can("staff.edit") && (
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => openEdit(s)} aria-label="Edit">
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => openEdit(s)} aria-label={`Edit ${s.staff_name}`}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
                     )}
                     {can("staff.disable") && (
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => setStatusTarget(s)} aria-label={s.status === "active" ? "Deactivate" : "Activate"}>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => setStatusTarget(s)} aria-label={`${s.status === "active" ? "Deactivate" : "Activate"} ${s.staff_name}`}>
                         {s.status === "active" ? <Ban className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                       </Button>
                     )}
                     {!isStaff && (
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-destructive hover:text-destructive" onClick={() => setDeleting(s)} aria-label="Delete">
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-destructive hover:text-destructive" onClick={() => setDeleting(s)} aria-label={`Delete ${s.staff_name}`}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     )}
@@ -414,19 +431,19 @@ const StaffManagementPage = () => {
           <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label>{editingDoctorLogin ? "Doctor login name" : "Staff Name *"}</Label>
-                <Input value={form.staff_name} onChange={(e) => setForm({ ...form, staff_name: e.target.value })} className="h-10" disabled={editingDoctorLogin} />
+                <Label htmlFor="staff-name">{editingDoctorLogin ? "Doctor login name" : "Staff Name *"}</Label>
+                <Input id="staff-name" value={form.staff_name} onChange={(e) => setForm({ ...form, staff_name: e.target.value })} className="h-10" disabled={editingDoctorLogin} />
               </div>
               <div className="space-y-1.5">
-                <Label>Phone Number *</Label>
-                <FormattedPhoneInput value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91 98765 43210" className="h-10" disabled={editingDoctorLogin} />
+                <Label htmlFor="staff-phone">Phone Number *</Label>
+                <FormattedPhoneInput id="staff-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91 98765 43210" className="h-10" disabled={editingDoctorLogin} />
               </div>
               {editingDoctorLogin && (
                 <p className="sm:col-span-2 text-xs text-muted-foreground">This is a doctor's login. Only its permissions can be changed here; the name follows the doctor and the phone number is changed from the Doctors page.</p>
               )}
               <div className={`space-y-1.5 sm:col-span-2 ${editingDoctorLogin ? "hidden" : ""}`}>
-                <Label>Confirm Phone Number *</Label>
-                <FormattedPhoneInput value={form.confirm_phone} onChange={(e) => setForm({ ...form, confirm_phone: e.target.value })} placeholder="Re-enter the number" className="h-10" />
+                <Label htmlFor="staff-confirm-phone">Confirm Phone Number *</Label>
+                <FormattedPhoneInput id="staff-confirm-phone" value={form.confirm_phone} onChange={(e) => setForm({ ...form, confirm_phone: e.target.value })} placeholder="Re-enter the number" className="h-10" />
                 <p className="text-xs text-muted-foreground">Staff log in at Doctylia's login page with this number and a one-time code. Double-check it — anyone holding this number gets this staff access.</p>
               </div>
             </div>

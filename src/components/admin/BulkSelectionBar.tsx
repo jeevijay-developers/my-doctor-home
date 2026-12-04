@@ -33,20 +33,20 @@ const BulkSelectionBar = ({ itemLabel, selectedCount, allOnPageSelected, onSelec
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 text-xs px-2.5 rounded-full border-royal/40 text-royal hover:bg-royal/10 hover:text-royal"
+                className="h-10 text-xs px-3 rounded-full border-royal/40 text-royal hover:bg-royal/10 hover:text-royal"
                 onClick={onSelectAll}
               >
                 Select all
               </Button>
             )}
-            <Button variant="ghost" size="sm" className="h-8 text-xs px-2" onClick={onClear}>
+            <Button variant="ghost" size="sm" className="h-10 text-xs px-3" onClick={onClear}>
               Clear
             </Button>
           </div>
         </div>
         <Button
           size="sm"
-          className="h-9 w-full text-xs bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-xl"
+          className="h-10 w-full text-xs bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-xl"
           onClick={onDeleteClick}
         >
           <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete Selected

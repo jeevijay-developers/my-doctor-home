@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { prefetchRoute } from "@/pages/adminRouteLoaders";
 import { LayoutDashboard, Globe, CalendarCheck, Users, CreditCard, Settings, LogOut, ClipboardList, UserCog, LifeBuoy, Stethoscope, Pill } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -6,6 +9,8 @@ import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
 import type { PermissionKey } from "@/lib/staffPermissions";
+import { clearAdminCaches } from "@/lib/adminQuery";
+import { hasDirtyGuards, requestNavigation } from "@/hooks/useUnsavedChangesGuard";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -80,17 +85,42 @@ const AdminSidebar = () => {
     return can(item.permission);
   });
 
-  const handleLogout = async () => {
+  // After first paint, warm the three most-used pages while the browser is idle.
+  useEffect(() => {
+    const run = () => ["/admin/dashboard", "/admin/appointments", "/admin/patients"].forEach(prefetchRoute);
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(run);
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(run, 1500);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Unsaved-changes guard: when no page is dirty this only closes the mobile drawer (the link's
+  // normal navigation proceeds untouched). When a page is dirty, the click is cancelled and the
+  // navigation is handed to that page's confirm dialog; it runs only if the user confirms.
+  const guardedNavClick = (e: React.MouseEvent, url: string) => {
+    if (!hasDirtyGuards() || e.defaultPrevented) { closeMobileSidebar(); return; }
+    // Let new-tab gestures (ctrl/cmd/shift/middle click) through: they don't leave this page.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    requestNavigation(() => { closeMobileSidebar(); navigate(url); });
+  };
+
+  const doLogout = async () => {
     await supabase.auth.signOut();
+    clearAdminCaches();
     navigate("/");
   };
+  const handleLogout = () => { requestNavigation(() => { void doLogout(); }); };
 
   return (
     <Sidebar collapsible="icon" className="border-r border-sidebar-border">
       <SidebarContent className="bg-sidebar">
         {/* Logo */}
         <div className="px-4 py-6 flex items-center gap-2">
-          <Link to="/admin/dashboard" onClick={closeMobileSidebar} className="inline-flex items-center">
+          <Link to="/admin/dashboard" onClick={(e) => guardedNavClick(e, "/admin/dashboard")}className="inline-flex items-center">
             {!collapsed && (
               <>
                 <img
@@ -119,13 +149,23 @@ const AdminSidebar = () => {
           <SidebarGroupLabel className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">Menu</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
+              {loading && Array.from({ length: 9 }).map((_, i) => (
+                <SidebarMenuItem key={`sk-${i}`}>
+                  <div className="h-11 flex items-center gap-2 px-2" aria-hidden="true">
+                    <Skeleton className="h-4 w-4 rounded" />
+                    {!collapsed && <Skeleton className="h-4 flex-1" />}
+                  </div>
+                </SidebarMenuItem>
+              ))}
               {visibleItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton asChild className="rounded-xl h-11">
                     <NavLink
                       to={item.url}
                       end
-                      onClick={closeMobileSidebar}
+                      onClick={(e) => guardedNavClick(e, item.url)}
+                      onMouseEnter={() => prefetchRoute(item.url)}
+                      onFocus={() => prefetchRoute(item.url)}
                       className="relative text-sidebar-foreground font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
                       activeClassName="!bg-sidebar-accent !text-sidebar-accent-foreground !font-semibold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:rounded-full before:bg-sidebar-primary"
                     >

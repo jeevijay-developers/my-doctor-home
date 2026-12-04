@@ -86,9 +86,9 @@ describe("StaffManagementPage", () => {
   it("doctor sees edit, deactivate and delete actions", async () => {
     render(<MemoryRouter><StaffManagementPage /></MemoryRouter>);
     await screen.findAllByText("Sunita Desk");
-    expect(screen.getAllByLabelText("Edit").length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText("Deactivate").length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText("Delete").length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(/^Edit (?!permissions)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(/^Deactivate /).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(/^Delete /).length).toBeGreaterThan(0);
   });
 
   it("staff with only staff.view sees no row actions at all", async () => {
@@ -96,9 +96,9 @@ describe("StaffManagementPage", () => {
     h.granted = ["staff.view"];
     render(<MemoryRouter><StaffManagementPage /></MemoryRouter>);
     await screen.findAllByText("Sunita Desk");
-    expect(screen.queryByLabelText("Edit")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Deactivate")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Delete")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Edit (?!permissions)/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Deactivate /)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Delete /)).not.toBeInTheDocument();
   });
 
   it("staff with staff.edit/staff.disable get those, but never Delete (doctor-only)", async () => {
@@ -106,9 +106,9 @@ describe("StaffManagementPage", () => {
     h.granted = ["staff.view", "staff.edit", "staff.disable"];
     render(<MemoryRouter><StaffManagementPage /></MemoryRouter>);
     await screen.findAllByText("Sunita Desk");
-    expect(screen.getAllByLabelText("Edit").length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText("Deactivate").length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText("Delete")).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Edit (?!permissions)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText(/^Deactivate /).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText(/^Delete /)).not.toBeInTheDocument();
   });
 
   it("staff without staff.create cannot see an enabled Add Staff button", async () => {
@@ -154,7 +154,7 @@ describe("StaffManagementPage", () => {
   it("deleting needs confirmation, then calls delete-staff-account for that staff id", async () => {
     render(<MemoryRouter><StaffManagementPage /></MemoryRouter>);
     await screen.findAllByText("Sunita Desk");
-    fireEvent.click(screen.getAllByLabelText("Delete")[0]);
+    fireEvent.click(screen.getAllByLabelText(/^Delete /)[0]);
     expect(mock.current.invoke).not.toHaveBeenCalled();
     const confirm = (await screen.findAllByRole("button", { name: "Delete" })).pop()!;
     fireEvent.click(confirm);
@@ -167,7 +167,7 @@ describe("StaffManagementPage", () => {
   it("deactivating sets status inactive for that staff row only", async () => {
     render(<MemoryRouter><StaffManagementPage /></MemoryRouter>);
     await screen.findAllByText("Sunita Desk");
-    fireEvent.click(screen.getAllByLabelText("Deactivate")[0]);
+    fireEvent.click(screen.getAllByLabelText(/^Deactivate /)[0]);
     expect(await screen.findByText("Deactivate staff account?")).toBeTruthy();
     expect(mock.current.queries.some((q: any) => q.ops.some((o: any[]) => o[0] === "update"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
@@ -188,14 +188,14 @@ describe("StaffManagementPage", () => {
     const tr = screen.getAllByText("Dr Mehta")[0].closest("tr")!;
     expect(within(tr).getByText("Doctor")).toBeInTheDocument();
     expect(within(tr).getByLabelText("Edit permissions for Dr Mehta")).toBeInTheDocument();
-    expect(within(tr).queryByLabelText("Edit")).not.toBeInTheDocument();
-    expect(within(tr).queryByLabelText("Delete")).not.toBeInTheDocument();
+    expect(within(tr).queryByLabelText(/^Edit (?!permissions)/)).not.toBeInTheDocument();
+    expect(within(tr).queryByLabelText(/^Delete /)).not.toBeInTheDocument();
     const staffTr = screen.getAllByText("Sunita Desk")[0].closest("tr")!;
     expect(within(staffTr).queryByText("Doctor")).not.toBeInTheDocument();
-    expect(within(staffTr).getByLabelText("Edit")).toBeInTheDocument();
-    expect(within(staffTr).getByLabelText("Delete")).toBeInTheDocument();
-    expect(screen.getAllByLabelText("Delete")).toHaveLength(2);
-    expect(screen.getAllByLabelText("Edit")).toHaveLength(2);
+    expect(within(staffTr).getByLabelText(/^Edit (?!permissions)/)).toBeInTheDocument();
+    expect(within(staffTr).getByLabelText(/^Delete /)).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Delete /)).toHaveLength(2);
+    expect(screen.getAllByLabelText(/^Edit (?!permissions)/)).toHaveLength(2);
     // desktop + mobile surfaces
     expect(screen.getAllByLabelText("Edit permissions for Dr Mehta")).toHaveLength(2);
   });

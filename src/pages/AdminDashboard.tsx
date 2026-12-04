@@ -1,37 +1,43 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ROUTE_LOADERS } from "./adminRouteLoaders";
 import AdminLayout from "@/components/admin/AdminLayout";
 import PermissionGate from "@/components/admin/PermissionGate";
 import { ProfileProvider, useProfile } from "@/hooks/useProfile";
 import { useClaimPendingReferral } from "@/hooks/useClaimPendingReferral";
 import { PractitionersProvider } from "@/hooks/usePractitioners";
 
-const DashboardHome = lazy(() => import("@/components/admin/DashboardHome"));
-const MyWebsite = lazy(() => import("@/components/admin/MyWebsite"));
-const AppointmentsPage = lazy(() => import("@/components/admin/AppointmentsPage"));
-const PatientsPage = lazy(() => import("@/components/admin/PatientsPage"));
-const PatientMedicalRecord = lazy(() => import("@/components/admin/PatientMedicalRecord"));
-const BillingPage = lazy(() => import("@/components/admin/BillingPage"));
-const SettingsPage = lazy(() => import("@/components/admin/SettingsPage"));
-const PrescriptionsPage = lazy(() => import("@/components/admin/PrescriptionsPage"));
-const StaffManagementPage = lazy(() => import("@/components/admin/StaffManagementPage"));
-const DoctorsPage = lazy(() => import("@/components/admin/doctors/DoctorsPage"));
-const SupportPage = lazy(() => import("@/components/admin/SupportPage"));
-const PharmacyLayout = lazy(() => import("@/components/admin/pharmacy/PharmacyLayout"));
-const PharmacyDashboard = lazy(() => import("@/components/admin/pharmacy/PharmacyDashboard"));
-const PharmacyCatalogPage = lazy(() => import("@/components/admin/pharmacy/PharmacyCatalogPage"));
-const PharmacySuppliersPage = lazy(() => import("@/components/admin/pharmacy/PharmacySuppliersPage"));
-const PharmacyPurchaseOrdersPage = lazy(() => import("@/components/admin/pharmacy/PharmacyPurchaseOrdersPage"));
-const PharmacyInventoryPage = lazy(() => import("@/components/admin/pharmacy/PharmacyInventoryPage"));
-const PharmacySalesPage = lazy(() => import("@/components/admin/pharmacy/PharmacySalesPage"));
-const PharmacyCompliancePage = lazy(() => import("@/components/admin/pharmacy/PharmacyCompliancePage"));
-const PharmacyReportsPage = lazy(() => import("@/components/admin/pharmacy/PharmacyReportsPage"));
-const PharmacyRecallPage = lazy(() => import("@/components/admin/pharmacy/PharmacyRecallPage"));
+const DashboardHome = lazy(ROUTE_LOADERS.DashboardHome);
+const MyWebsite = lazy(ROUTE_LOADERS.MyWebsite);
+const AppointmentsPage = lazy(ROUTE_LOADERS.AppointmentsPage);
+const PatientsPage = lazy(ROUTE_LOADERS.PatientsPage);
+const PatientMedicalRecord = lazy(ROUTE_LOADERS.PatientMedicalRecord);
+const BillingPage = lazy(ROUTE_LOADERS.BillingPage);
+const SettingsPage = lazy(ROUTE_LOADERS.SettingsPage);
+const PrescriptionsPage = lazy(ROUTE_LOADERS.PrescriptionsPage);
+const StaffManagementPage = lazy(ROUTE_LOADERS.StaffManagementPage);
+const DoctorsPage = lazy(ROUTE_LOADERS.DoctorsPage);
+const SupportPage = lazy(ROUTE_LOADERS.SupportPage);
+const PharmacyLayout = lazy(ROUTE_LOADERS.PharmacyLayout);
+const PharmacyDashboard = lazy(ROUTE_LOADERS.PharmacyDashboard);
+const PharmacyCatalogPage = lazy(ROUTE_LOADERS.PharmacyCatalogPage);
+const PharmacySuppliersPage = lazy(ROUTE_LOADERS.PharmacySuppliersPage);
+const PharmacyPurchaseOrdersPage = lazy(ROUTE_LOADERS.PharmacyPurchaseOrdersPage);
+const PharmacyInventoryPage = lazy(ROUTE_LOADERS.PharmacyInventoryPage);
+const PharmacySalesPage = lazy(ROUTE_LOADERS.PharmacySalesPage);
+const PharmacyCompliancePage = lazy(ROUTE_LOADERS.PharmacyCompliancePage);
+const PharmacyReportsPage = lazy(ROUTE_LOADERS.PharmacyReportsPage);
+const PharmacyRecallPage = lazy(ROUTE_LOADERS.PharmacyRecallPage);
 
 const PageFallback = () => (
-  <div className="flex items-center justify-center py-24">
-    <Loader2 className="h-7 w-7 animate-spin text-royal" />
+  <div className="space-y-6 py-2" aria-busy="true">
+    <Skeleton className="h-8 w-56" />
+    <div className="grid gap-4 md:grid-cols-3">
+      <Skeleton className="h-32 rounded-xl" />
+      <Skeleton className="h-32 rounded-xl" />
+      <Skeleton className="h-32 rounded-xl" />
+    </div>
   </div>
 );
 
@@ -101,3 +107,5 @@ const AdminDashboard = () => (
 );
 
 export default AdminDashboard;
+
+export { ROUTE_LOADERS };

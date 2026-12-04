@@ -92,7 +92,8 @@ const SupportPage = () => {
       .from("support_tickets")
       .select("id, subject, description, status, priority, category, reply, replied_at, created_at")
       .eq(isStaff ? "submitted_by_user_id" : "doctor_id", authUserId)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(200);
     if (error) {
       setLoadError(error.message);
       setLoadingTickets(false);
@@ -173,7 +174,7 @@ const SupportPage = () => {
           {loadingTickets ? (
             <p className="text-sm text-muted-foreground text-center py-6">Loading…</p>
           ) : loadError ? (
-            <div className="text-center py-8">
+            <div role="alert" className="text-center py-8">
               <p className="text-sm text-destructive font-medium">Couldn't load your requests</p>
               <p className="text-xs text-muted-foreground mt-1">{loadError}</p>
               <Button size="sm" variant="outline" className="mt-3" onClick={loadTickets}>Try again</Button>
@@ -200,7 +201,7 @@ const SupportPage = () => {
                 </div>
                 <div className="text-xs text-muted-foreground mt-1.5">
                   {new Date(t.created_at).toLocaleDateString()}
-                  {t.reply && <span className="text-success ml-2">● Replied</span>}
+                  {t.reply && <span className="text-success ml-2"><span aria-hidden="true">● </span>Replied</span>}
                 </div>
               </button>
             ))
@@ -216,14 +217,14 @@ const SupportPage = () => {
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label>Subject</Label>
-              <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="What do you need help with?" />
+              <Label htmlFor="support-subject">Subject</Label>
+              <Input id="support-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="What do you need help with?" />
             </div>
             <div>
               <div className="space-y-1.5">
-                <Label>Category</Label>
+                <Label htmlFor="support-category">Category</Label>
                 <Select value={category} onValueChange={setCategory}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="support-category"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {CATEGORY_OPTIONS.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
                   </SelectContent>
@@ -231,8 +232,8 @@ const SupportPage = () => {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label>Description</Label>
-              <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={5} />
+              <Label htmlFor="support-description">Description</Label>
+              <Textarea id="support-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={5} />
             </div>
             <Button onClick={submit} disabled={!subject.trim() || busy} className="w-full">{busy ? "Sending…" : "Send"}</Button>
           </div>

@@ -41,7 +41,7 @@ describe("PrescriptionPatientFields", () => {
   it("shows the stored name on the picker for a linked patient that is in no result list", () => {
     renderFields(value({ patient_id: "gone", patient_name: "Old Patient", patient_age: "50" }));
     expect(screen.queryByLabelText(/patient name/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Patient" })).toHaveTextContent("Old Patient");
+    expect(screen.getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Old Patient");
     expect(screen.getByLabelText("Age")).toHaveValue("50");
     expect(screen.getByRole("button", { name: /clear patient/i })).toBeInTheDocument();
   });

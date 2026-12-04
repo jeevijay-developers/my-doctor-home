@@ -15,11 +15,11 @@ const state = (over: Record<string, unknown>) => ({
 describe("PermissionGate", () => {
   beforeEach(() => useProfileMock.mockReset());
 
-  it("shows a spinner, never the children, while loading", () => {
+  it("renders nothing, never the children, while loading", () => {
     useProfileMock.mockReturnValue(state({ loading: true, isStaff: true, can: () => false }));
     const { container } = render(<PermissionGate permission="patients.view">secret</PermissionGate>);
     expect(screen.queryByText("secret")).not.toBeInTheDocument();
-    expect(container.querySelector(".animate-spin")).toBeTruthy();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("always lets the doctor through, even for doctor-only (null) pages", () => {
