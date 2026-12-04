@@ -26,6 +26,8 @@ export interface MarketingPage {
   /** The direct answer, shown first (good for featured snippets and AI answers). */
   lead: string;
   sections: MarketingSection[];
+  /** Visible question-and-answer content (answer engines quote these). Plain text, no FAQPage markup. */
+  faq?: Array<{ q: string; a: string }>;
   /** Paths of related pages, shown as links. */
   related: string[];
   /** Short label used when this page is listed on the hub. */
@@ -87,6 +89,13 @@ const HEAD_PAGES: MarketingPage[] = [
       },
       common.trial,
     ],
+    faq: [
+      { q: "What is clinic management software?", a: "Clinic management software is a system a clinic uses to run its day: online appointments, a patient queue, patient records and prescriptions, billing and reminders. Doctylia also adds a branded website for the doctor." },
+      { q: "Is Doctylia available in my city?", a: "Yes. Doctylia is available to doctors in every city and town in India, and any clinic can sign up and go live the same way." },
+      { q: "Does Doctylia support GST billing?", a: "Yes. It creates GST invoices in one click with a dynamic UPI QR code and the right HSN/SAC classification, and can send them to the patient on WhatsApp." },
+      { q: "Can patients book appointments online?", a: "Yes. Patients book on your clinic website at any hour. The slot is locked automatically and the patient gets a WhatsApp confirmation and reminders." },
+      { q: "Can I try Doctylia before paying?", a: "Yes. Every new clinic can start with a 7-day free trial, no credit card needed. Current plans are on the pricing page." },
+    ],
     related: [
       "/doctor-website",
       "/solutions/appointment-booking-software-for-doctors",
@@ -130,6 +139,13 @@ const HEAD_PAGES: MarketingPage[] = [
         ],
       },
       common.trial,
+    ],
+    faq: [
+      { q: "How do I get a website for my clinic?", a: "Sign up for Doctylia and your page is created at doctylia.com/dr/your-name. You add your bio, services, timings and photos from your dashboard, with no coding." },
+      { q: "Can patients book appointments on my website?", a: "Yes. The booking form is built in, with live slot locking, and bookings go straight into your appointment list and queue." },
+      { q: "Will patients be able to find my clinic?", a: "Your page can appear in the Doctylia doctor directory by name, specialty and city. Add your area, pincode and Google Maps link, and you can set your own SEO title and description." },
+      { q: "Do I need to write articles for my website?", a: "No, but you can. The AI blog writer drafts patient-education articles that you review and publish under your name." },
+      { q: "Can I try it free?", a: "Yes. There is a 7-day free trial with no credit card needed." },
     ],
     related: [
       "/clinic-management-software",

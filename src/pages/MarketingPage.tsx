@@ -98,6 +98,20 @@ const MarketingPage = () => {
           ))
         )}
 
+        {page.faq && page.faq.length > 0 && (
+          <section className="mt-12">
+            <h2 className="font-heading text-2xl font-bold text-navy">Common questions</h2>
+            <div className="mt-4 space-y-5">
+              {page.faq.map((f) => (
+                <div key={f.q}>
+                  <h3 className="font-heading text-lg font-semibold text-navy">{f.q}</h3>
+                  <p className="mt-1 leading-7 text-muted-foreground">{f.a}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {related.length > 0 && (
           <section className="mt-12">
             <h2 className="font-heading text-2xl font-bold text-navy">Related</h2>
