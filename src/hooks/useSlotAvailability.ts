@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 /**
  * Reusable hook that returns booked-slot counts and helpers so callers can
- * decide whether a given time_slot is full. It polls every 8s and refreshes
+ * decide whether a given time_slot is full. It polls every 20s (paused while the tab is hidden) and refreshes
  * on realtime `appointments` changes for the given doctor+date.
  *
  * refresh() returns the fresh counts map so callers can check it directly
@@ -52,7 +52,11 @@ export const useSlotAvailability = (
   useEffect(() => {
     refresh();
     if (!doctorId || !date) return;
-    const interval = setInterval(refresh, 8000);
+    // Realtime covers changes; the poll is only a safety net, so it sleeps while the tab is hidden
+    // and refreshes immediately when the tab comes back.
+    const interval = setInterval(() => { if (!document.hidden) refresh(); }, 20000);
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
     const channel = supabase
       .channel(`slots-${doctorId}-${date}`)
       .on(
@@ -63,6 +67,7 @@ export const useSlotAvailability = (
       .subscribe();
     return () => {
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
       supabase.removeChannel(channel);
     };
   }, [doctorId, date, refresh]);

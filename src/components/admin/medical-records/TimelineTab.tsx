@@ -2,60 +2,61 @@
 // synced table — a chronological view built by merging visits, conditions,
 // medications, allergies, surgeries, documents and prescriptions by date
 // avoids a duplicate table that could drift out of sync with its sources.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { History, CalendarClock, Stethoscope, Pill, AlertTriangle, Scissors, FileText, ClipboardList } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
+import { useAdminQuery, medicalRecordKey } from "@/lib/adminQuery";
 
 type Event = { date: string; label: string; detail?: string; icon: LucideIcon; colorClass: string };
 
+// Each source is capped at the newest rows: a long-standing patient can have thousands of rows.
+const PER_SOURCE_LIMIT = 200;
+
+const fetchTimeline = async (patientId: string): Promise<Event[]> => {
+  const [visits, conditions, medications, allergies, surgeries, documents, prescriptions] = await Promise.all([
+    supabase.from("patient_visits").select("visit_date, consultation_type, diagnosis").eq("patient_id", patientId).is("deleted_at", null).order("visit_date", { ascending: false }).limit(PER_SOURCE_LIMIT),
+    supabase.from("patient_conditions").select("diagnosis_date, condition_name").eq("patient_id", patientId).is("deleted_at", null).order("diagnosis_date", { ascending: false, nullsFirst: false }).limit(PER_SOURCE_LIMIT),
+    supabase.from("patient_medications").select("start_date, medicine_name").eq("patient_id", patientId).is("deleted_at", null).order("start_date", { ascending: false, nullsFirst: false }).limit(PER_SOURCE_LIMIT),
+    supabase.from("patient_allergies").select("created_at, allergy_name").eq("patient_id", patientId).is("deleted_at", null).order("created_at", { ascending: false }).limit(PER_SOURCE_LIMIT),
+    supabase.from("patient_surgeries").select("event_date, title").eq("patient_id", patientId).is("deleted_at", null).order("event_date", { ascending: false, nullsFirst: false }).limit(PER_SOURCE_LIMIT),
+    supabase.from("patient_documents").select("document_date, document_name").eq("patient_id", patientId).is("deleted_at", null).order("document_date", { ascending: false }).limit(PER_SOURCE_LIMIT),
+    supabase.from("prescriptions").select("date, diagnosis").eq("patient_id", patientId).order("date", { ascending: false }).limit(PER_SOURCE_LIMIT),
+  ]);
+
+  const list: Event[] = [];
+  for (const v of visits.data || []) {
+    list.push({ date: v.visit_date, label: "Clinic Visit", detail: v.consultation_type || v.diagnosis || undefined, icon: CalendarClock, colorClass: "bg-warning/10 text-warning" });
+  }
+  for (const c of conditions.data || []) {
+    if (c.diagnosis_date) list.push({ date: c.diagnosis_date, label: "Condition Diagnosed", detail: c.condition_name, icon: Stethoscope, colorClass: "bg-royal/10 text-royal" });
+  }
+  for (const m of medications.data || []) {
+    if (m.start_date) list.push({ date: m.start_date, label: "Medication Started", detail: m.medicine_name, icon: Pill, colorClass: "bg-teal/10 text-teal" });
+  }
+  for (const a of allergies.data || []) {
+    list.push({ date: a.created_at.slice(0, 10), label: "Allergy Recorded", detail: a.allergy_name, icon: AlertTriangle, colorClass: "bg-destructive/10 text-destructive" });
+  }
+  for (const s of surgeries.data || []) {
+    if (s.event_date) list.push({ date: s.event_date, label: "Surgery / Hospitalization", detail: s.title, icon: Scissors, colorClass: "bg-ai-purple/10 text-ai-purple" });
+  }
+  for (const d of documents.data || []) {
+    list.push({ date: d.document_date, label: "Report Uploaded", detail: d.document_name, icon: FileText, colorClass: "bg-ai-purple/10 text-ai-purple" });
+  }
+  for (const p of prescriptions.data || []) {
+    list.push({ date: p.date, label: "Prescription Created", detail: p.diagnosis || undefined, icon: ClipboardList, colorClass: "bg-success/10 text-success" });
+  }
+
+  list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  return list;
+};
+
+const EMPTY_EVENTS: Event[] = [];
+
 const TimelineTab = ({ patientId }: { patientId: string }) => {
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      const [visits, conditions, medications, allergies, surgeries, documents, prescriptions] = await Promise.all([
-        supabase.from("patient_visits").select("visit_date, consultation_type, diagnosis").eq("patient_id", patientId).is("deleted_at", null),
-        supabase.from("patient_conditions").select("diagnosis_date, condition_name").eq("patient_id", patientId).is("deleted_at", null),
-        supabase.from("patient_medications").select("start_date, medicine_name").eq("patient_id", patientId).is("deleted_at", null),
-        supabase.from("patient_allergies").select("created_at, allergy_name").eq("patient_id", patientId).is("deleted_at", null),
-        supabase.from("patient_surgeries").select("event_date, title").eq("patient_id", patientId).is("deleted_at", null),
-        supabase.from("patient_documents").select("document_date, document_name").eq("patient_id", patientId).is("deleted_at", null),
-        supabase.from("prescriptions").select("date, diagnosis").eq("patient_id", patientId),
-      ]);
-
-      const list: Event[] = [];
-      for (const v of visits.data || []) {
-        list.push({ date: v.visit_date, label: "Clinic Visit", detail: v.consultation_type || v.diagnosis || undefined, icon: CalendarClock, colorClass: "bg-warning/10 text-warning" });
-      }
-      for (const c of conditions.data || []) {
-        if (c.diagnosis_date) list.push({ date: c.diagnosis_date, label: "Condition Diagnosed", detail: c.condition_name, icon: Stethoscope, colorClass: "bg-royal/10 text-royal" });
-      }
-      for (const m of medications.data || []) {
-        if (m.start_date) list.push({ date: m.start_date, label: "Medication Started", detail: m.medicine_name, icon: Pill, colorClass: "bg-teal/10 text-teal" });
-      }
-      for (const a of allergies.data || []) {
-        list.push({ date: a.created_at.slice(0, 10), label: "Allergy Recorded", detail: a.allergy_name, icon: AlertTriangle, colorClass: "bg-destructive/10 text-destructive" });
-      }
-      for (const s of surgeries.data || []) {
-        if (s.event_date) list.push({ date: s.event_date, label: "Surgery / Hospitalization", detail: s.title, icon: Scissors, colorClass: "bg-ai-purple/10 text-ai-purple" });
-      }
-      for (const d of documents.data || []) {
-        list.push({ date: d.document_date, label: "Report Uploaded", detail: d.document_name, icon: FileText, colorClass: "bg-ai-purple/10 text-ai-purple" });
-      }
-      for (const p of prescriptions.data || []) {
-        list.push({ date: p.date, label: "Prescription Created", detail: p.diagnosis || undefined, icon: ClipboardList, colorClass: "bg-success/10 text-success" });
-      }
-
-      list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-      setEvents(list);
-      setLoading(false);
-    };
-    load();
-  }, [patientId]);
+  const { data, loading } = useAdminQuery(medicalRecordKey(patientId, "timeline"), () => fetchTimeline(patientId));
+  const events = data ?? EMPTY_EVENTS;
 
   const grouped = useMemo(() => {
     const map = new Map<string, Event[]>();

@@ -52,6 +52,8 @@ const ToolbarBtn = ({
     onClick={onClick}
     disabled={disabled}
     title={title}
+    aria-label={title}
+    aria-pressed={active === undefined ? undefined : !!active}
     className={cn(
       "h-8 w-8 flex items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition",
       active && "bg-royal/10 text-royal",
@@ -146,7 +148,7 @@ const RichTextEditor = ({ value, onChange, placeholder, hideStats }: Props) => {
   return (
     <div className={cn("border border-border rounded-xl bg-card overflow-hidden", fullscreen && "fixed inset-4 z-50 shadow-2xl flex flex-col")}>
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-0.5 p-2 border-b border-border bg-secondary/40">
+      <div role="toolbar" aria-label="Text formatting" className="flex flex-wrap items-center gap-0.5 p-2 border-b border-border bg-secondary/40">
         <ToolbarBtn title="Undo" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()}><Undo className="h-4 w-4" /></ToolbarBtn>
         <ToolbarBtn title="Redo" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()}><Redo className="h-4 w-4" /></ToolbarBtn>
         <Divider />
@@ -199,7 +201,7 @@ const RichTextEditor = ({ value, onChange, placeholder, hideStats }: Props) => {
           <ToolbarBtn title="Text color" onClick={() => {}}><Palette className="h-4 w-4" /></ToolbarBtn>
           <div className="absolute top-full left-0 mt-1 hidden group-hover:flex flex-wrap gap-1 p-2 bg-card border border-border rounded-lg shadow-lg z-20 w-[140px]">
             {COLORS.map((c) => (
-              <button key={c} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().setColor(c).run()}
+              <button key={c} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().setColor(c).run()} aria-label={`Text color ${c}`}
                 className="w-6 h-6 rounded border border-border" style={{ background: c }} />
             ))}
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().unsetColor().run()}
@@ -212,7 +214,7 @@ const RichTextEditor = ({ value, onChange, placeholder, hideStats }: Props) => {
           <ToolbarBtn title="Highlight" active={editor.isActive("highlight")} onClick={() => {}}><Highlighter className="h-4 w-4" /></ToolbarBtn>
           <div className="absolute top-full left-0 mt-1 hidden group-hover:flex flex-wrap gap-1 p-2 bg-card border border-border rounded-lg shadow-lg z-20 w-[140px]">
             {["#fef3c7", "#fde68a", "#bbf7d0", "#bfdbfe", "#fbcfe8", "#e9d5ff"].map((c) => (
-              <button key={c} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHighlight({ color: c }).run()}
+              <button key={c} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().toggleHighlight({ color: c }).run()} aria-label={`Highlight ${c}`}
                 className="w-6 h-6 rounded border border-border" style={{ background: c }} />
             ))}
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.chain().focus().unsetHighlight().run()}

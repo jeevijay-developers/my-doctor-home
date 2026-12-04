@@ -5,19 +5,14 @@
 // which still applies even if this component were somehow bypassed.
 import { useProfile } from "@/hooks/useProfile";
 import type { PermissionKey } from "@/lib/staffPermissions";
-import { ShieldAlert, Loader2 } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 
 // An array means "any of these": the page serves several permissions (e.g. My Website tabs).
 const PermissionGate = ({ permission, children }: { permission: PermissionKey | PermissionKey[] | null; children: React.ReactNode }) => {
   const { isStaff, can, loading } = useProfile();
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <Loader2 className="h-7 w-7 animate-spin text-royal" />
-      </div>
-    );
-  }
+  // The layout is already visible; render nothing (never real content) until permissions resolve.
+  if (loading) return null;
 
   if (!isStaff) return <>{children}</>;
 

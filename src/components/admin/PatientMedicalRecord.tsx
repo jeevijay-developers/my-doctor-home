@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
@@ -8,18 +8,20 @@ import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
 import { ArrowLeft, Mail, Phone, Cake, VenetianMask, CalendarClock, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Loader2 } from "lucide-react";
 import LockedFeatureCard from "./LockedFeatureCard";
+import { invalidatePatientRecord } from "@/lib/adminQuery";
 
 import OverviewTab from "./medical-records/OverviewTab";
-import MedicalHistoryTab from "./medical-records/MedicalHistoryTab";
-import MedicationsTab from "./medical-records/MedicationsTab";
-import AllergiesTab from "./medical-records/AllergiesTab";
-import VisitsTab from "./medical-records/VisitsTab";
-import DocumentsTab from "./medical-records/DocumentsTab";
-import TimelineTab from "./medical-records/TimelineTab";
-import CheckupReminderTab from "./medical-records/CheckupReminderTab";
+const MedicalHistoryTab = lazy(() => import("./medical-records/MedicalHistoryTab"));
+const MedicationsTab = lazy(() => import("./medical-records/MedicationsTab"));
+const AllergiesTab = lazy(() => import("./medical-records/AllergiesTab"));
+const VisitsTab = lazy(() => import("./medical-records/VisitsTab"));
+const DocumentsTab = lazy(() => import("./medical-records/DocumentsTab"));
+const TimelineTab = lazy(() => import("./medical-records/TimelineTab"));
+const CheckupReminderTab = lazy(() => import("./medical-records/CheckupReminderTab"));
 
 type Patient = {
   id: string; name: string; phone: string; email: string | null;
@@ -36,6 +38,8 @@ const BackToOverview = ({ onClick }: { onClick: () => void }) => (
   </Button>
 );
 
+const tabFallback = <Skeleton className="h-48 w-full" />;
+
 const PatientMedicalRecord = () => {
   const { patientId } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
@@ -50,7 +54,14 @@ const PatientMedicalRecord = () => {
   const [seenLast, setSeenLast] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
   const [refreshKey, setRefreshKey] = useState(0);
-  const bump = useCallback(() => setRefreshKey((k) => k + 1), []);
+  // Any change on a tab can show on others (Overview, Timeline): drop this patient's cached tabs.
+  const bump = useCallback(() => {
+    if (patientId) invalidatePatientRecord(patientId);
+    setRefreshKey((k) => k + 1);
+  }, [patientId]);
+  // Opening a record always starts from fresh data (a prescription or appointment may have been
+  // added elsewhere since); the cache then only saves refetches while moving between its tabs.
+  useEffect(() => { if (patientId) invalidatePatientRecord(patientId); }, [patientId]);
 
   useEffect(() => {
     const load = async () => {
@@ -174,31 +185,31 @@ const PatientMedicalRecord = () => {
         <TabsContent value="overview"><OverviewTab patientId={patient.id} refreshKey={refreshKey} onNavigate={setActiveTab} /></TabsContent>
         <TabsContent value="history">
           <BackToOverview onClick={() => setActiveTab("overview")} />
-          <MedicalHistoryTab patientId={patient.id} doctorId={profile.id} onChange={bump} />
+          <Suspense fallback={tabFallback}><MedicalHistoryTab patientId={patient.id} doctorId={profile.id} onChange={bump} /></Suspense>
         </TabsContent>
         <TabsContent value="medications">
           <BackToOverview onClick={() => setActiveTab("overview")} />
-          <MedicationsTab patientId={patient.id} doctorId={profile.id} onChange={bump} />
+          <Suspense fallback={tabFallback}><MedicationsTab patientId={patient.id} doctorId={profile.id} onChange={bump} /></Suspense>
         </TabsContent>
         <TabsContent value="allergies">
           <BackToOverview onClick={() => setActiveTab("overview")} />
-          <AllergiesTab patientId={patient.id} doctorId={profile.id} onChange={bump} />
+          <Suspense fallback={tabFallback}><AllergiesTab patientId={patient.id} doctorId={profile.id} onChange={bump} /></Suspense>
         </TabsContent>
         <TabsContent value="visits">
           <BackToOverview onClick={() => setActiveTab("overview")} />
-          <VisitsTab patientId={patient.id} doctorId={profile.id} patientPhone={patient.phone} onChange={bump} />
+          <Suspense fallback={tabFallback}><VisitsTab patientId={patient.id} doctorId={profile.id} patientPhone={patient.phone} onChange={bump} /></Suspense>
         </TabsContent>
         <TabsContent value="documents">
           <BackToOverview onClick={() => setActiveTab("overview")} />
-          <DocumentsTab patientId={patient.id} doctorId={profile.id} onChange={bump} />
+          <Suspense fallback={tabFallback}><DocumentsTab patientId={patient.id} doctorId={profile.id} onChange={bump} /></Suspense>
         </TabsContent>
         <TabsContent value="timeline">
           <BackToOverview onClick={() => setActiveTab("overview")} />
-          <TimelineTab patientId={patient.id} />
+          <Suspense fallback={tabFallback}><TimelineTab patientId={patient.id} /></Suspense>
         </TabsContent>
         <TabsContent value="checkup-reminder">
           <BackToOverview onClick={() => setActiveTab("overview")} />
-          <CheckupReminderTab patientId={patient.id} doctorId={profile.id} onChange={bump} />
+          <Suspense fallback={tabFallback}><CheckupReminderTab patientId={patient.id} doctorId={profile.id} onChange={bump} /></Suspense>
         </TabsContent>
       </Tabs>
     </div>

@@ -27,6 +27,7 @@ import MyEarningsCard from "./MyEarningsCard";
 import GettingStartedCard from "./GettingStartedCard";
 import DoctorProfilesNudge from "./DoctorProfilesNudge";
 import { clinicToday } from "@/lib/queue";
+import { fetchDashboardStats } from "@/lib/adminPerf/api";
 import { summarizePlan } from "@/lib/planSummary";
 import { permissionForPath, type PermissionKey } from "@/lib/staffPermissions";
 
@@ -71,6 +72,7 @@ const DashboardHome = () => {
   const [data, setData] = useState<DashboardData | undefined>(cached);
   const [loadedKey, setLoadedKey] = useState<string | null>(cached ? cacheKey : null);
   const [tipIndex, setTipIndex] = useState(0);
+  const [tipPaused, setTipPaused] = useState(false);
   const [urgentBannerDismissed, setUrgentBannerDismissed] = useState(false);
   const loaded = !!data && loadedKey === cacheKey;
   const stats = data?.stats ?? EMPTY_STATS;
@@ -91,61 +93,80 @@ const DashboardHome = () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const mine = (q: any) => (ownOnly && myPractitionerId ? q.eq("practitioner_id", myPractitionerId) : q);
 
+    const scopedPractitioner = ownOnly && myPractitionerId ? myPractitionerId : null;
+    // Server-side totals (one call, no row limit); null (function not deployed yet, or an odd answer)
+    // means the original queries below run exactly as before.
     Promise.all([
-      mine(supabase.from("appointments").select("id", { count: "exact", head: true }).eq("doctor_id", id)),
-      // Booked-but-never-seen people (auto-created, zero visits) are not patients yet. A doctor login
-      // (own-numbers mode) counts the patients their doctor has seen, via the doctors-per-patient view.
-      (ownOnly && myPractitionerId
-        ? supabase.from("patients_with_doctors").select("id", { count: "exact", head: true }).eq("doctor_id", id)
-            .or("auto_created.eq.false,total_visits.gt.0").contains("practitioner_ids", [myPractitionerId])
-        : supabase.from("patients").select("id", { count: "exact", head: true }).eq("doctor_id", id)
-            .or("auto_created.eq.false,total_visits.gt.0")),
-      // Revenue is sourced from the persisted invoices table so it survives appointment / patient
-      // deletions. One query serves both the all-time total and the 30-day chart.
-      canSeeRevenue ? (supabase.from("invoices" as any) as any).select("amount, created_at").eq("doctor_id", id) : Promise.resolve({ data: [] }),
+      fetchDashboardStats(scopedPractitioner, canSeeRevenue),
       // Only the columns the schedule shows.
       mine(supabase.from("appointments").select("id, patient_name, service_name, appointment_type, time_slot, status").eq("doctor_id", id).eq("date", today)).order("time_slot"),
-      // Overall review stats — every review regardless of visibility, same
-      // as ReviewsManagePage's own average, so the two numbers always match.
-      // A doctor login sees the reviews written for them (reviews for the clinic as a whole stay with the owner).
-      mine(supabase.from("reviews").select("rating").eq("doctor_id", id)),
-    ]).then(([apptRes, patRes, revRes, todayRes, reviewsRes]) => {
-      const invoiceRows: any[] = revRes.data || [];
-      const revenue = invoiceRows.reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
+    ]).then(async ([rpcStats, todayRes]) => {
       const todayData = todayRes.data || [];
       // Today's Schedule only shows what's still outstanding — not yet
       // completed, cancelled, or a no-show — so a doctor scanning it sees
       // what actually needs their attention today.
       const pendingToday = todayData.filter((a: any) => a.status === "pending" || a.status === "confirmed");
-      const reviewRows = reviewsRes.data || [];
-      const avgRating = reviewRows.length > 0 ? reviewRows.reduce((s: number, r: any) => s + Number(r.rating || 0), 0) / reviewRows.length : 0;
 
-      // Build a 30-day daily revenue series for the Monthly Revenue chart
-      const buckets = new Map<string, number>();
-      for (let i = 29; i >= 0; i--) {
-        buckets.set(format(subDays(new Date(), i), "yyyy-MM-dd"), 0);
+      let appointments: number; let patients: number; let revenue: number; let reviewCount: number; let avgRating: number;
+      let monthTotal: number; let series: { day: string; value: number }[];
+      if (rpcStats) {
+        ({ appointments, patients, revenue, reviewCount, avgRating } = rpcStats);
+        monthTotal = rpcStats.monthlyRevenue;
+        series = rpcStats.series.map((s) => ({ day: format(new Date(`${s.day}T00:00:00`), "MMM d"), value: s.value }));
+      } else {
+        const [apptRes, patRes, revRes, reviewsRes] = await Promise.all([
+          mine(supabase.from("appointments").select("id", { count: "exact", head: true }).eq("doctor_id", id)),
+          // Booked-but-never-seen people (auto-created, zero visits) are not patients yet. A doctor login
+          // (own-numbers mode) counts the patients their doctor has seen, via the doctors-per-patient view.
+          (ownOnly && myPractitionerId
+            ? supabase.from("patients_with_doctors").select("id", { count: "exact", head: true }).eq("doctor_id", id)
+                .or("auto_created.eq.false,total_visits.gt.0").contains("practitioner_ids", [myPractitionerId])
+            : supabase.from("patients").select("id", { count: "exact", head: true }).eq("doctor_id", id)
+                .or("auto_created.eq.false,total_visits.gt.0")),
+          // Revenue is sourced from the persisted invoices table so it survives appointment / patient
+          // deletions. One query serves both the all-time total and the 30-day chart.
+          canSeeRevenue ? (supabase.from("invoices" as any) as any).select("amount, created_at").eq("doctor_id", id) : Promise.resolve({ data: [] }),
+          // Overall review stats — every review regardless of visibility, same
+          // as ReviewsManagePage's own average, so the two numbers always match.
+          // A doctor login sees the reviews written for them (reviews for the clinic as a whole stay with the owner).
+          mine(supabase.from("reviews").select("rating").eq("doctor_id", id)),
+        ]);
+        const invoiceRows: any[] = revRes.data || [];
+        revenue = invoiceRows.reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
+        const reviewRows = reviewsRes.data || [];
+        reviewCount = reviewRows.length;
+        avgRating = reviewRows.length > 0 ? reviewRows.reduce((s: number, r: any) => s + Number(r.rating || 0), 0) / reviewRows.length : 0;
+        appointments = apptRes.count || 0;
+        patients = patRes.count || 0;
+
+        // Build a 30-day daily revenue series for the Monthly Revenue chart
+        const buckets = new Map<string, number>();
+        for (let i = 29; i >= 0; i--) {
+          buckets.set(format(subDays(new Date(), i), "yyyy-MM-dd"), 0);
+        }
+        monthTotal = 0;
+        invoiceRows.forEach((r: any) => {
+          if (!(new Date(r.created_at).getTime() >= monthStartMs)) return;
+          const k = format(new Date(r.created_at), "yyyy-MM-dd");
+          const amt = Number(r.amount) || 0;
+          if (buckets.has(k)) buckets.set(k, (buckets.get(k) || 0) + amt);
+          monthTotal += amt;
+        });
+        series = Array.from(buckets.entries()).map(([day, value]) => ({ day: format(new Date(day), "MMM d"), value }));
       }
-      let monthTotal = 0;
-      invoiceRows.forEach((r: any) => {
-        if (!(new Date(r.created_at).getTime() >= monthStartMs)) return;
-        const k = format(new Date(r.created_at), "yyyy-MM-dd");
-        const amt = Number(r.amount) || 0;
-        if (buckets.has(k)) buckets.set(k, (buckets.get(k) || 0) + amt);
-        monthTotal += amt;
-      });
       const next: DashboardData = {
         stats: {
-          appointments: apptRes.count || 0,
-          patients: patRes.count || 0,
+          appointments,
+          patients,
           revenue,
           todayCount: todayData.length,
           pendingTodayCount: pendingToday.length,
-          reviewCount: reviewRows.length,
+          reviewCount,
           avgRating,
         },
         today: pendingToday.slice(0, 6),
         monthlyRevenue: monthTotal,
-        series: Array.from(buckets.entries()).map(([day, value]) => ({ day: format(new Date(day), "MMM d"), value })),
+        series,
       };
       dashboardCache.set(key, next);
       // Only paint the answer if it is still for the scope on screen.
@@ -194,10 +215,11 @@ const DashboardHome = () => {
 
   // Rotate tips
   useEffect(() => {
-    if (visibleTips.length < 2) return;
+    if (visibleTips.length < 2 || tipPaused) return;
+    if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const timer = setInterval(() => setTipIndex((i) => (i + 1) % visibleTips.length), 8000);
     return () => clearInterval(timer);
-  }, [visibleTips.length]);
+  }, [visibleTips.length, tipPaused]);
 
 
 
@@ -255,7 +277,7 @@ const DashboardHome = () => {
   return (
     <div className="max-w-7xl mx-auto w-full flex flex-col gap-2 lg:gap-2.5 xl:gap-3 lg:h-full lg:min-h-[600px]">
       {/* Welcome Banner */}  
-      <div className="relative overflow-hidden rounded-2xl p-4 md:p-5 shrink-0" style={{ backgroundColor: "#1E40AF" }}>
+      <div className="relative overflow-hidden rounded-2xl p-4 md:p-5 shrink-0 bg-banner">
         <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -330,7 +352,7 @@ const DashboardHome = () => {
 
       {/* Growth Tip Banner */}
       {/* Lime is a fill/accent; `text-spark` resolves to its readable ink tone (raw lime on white is ~1.5:1) */}
-      {currentTip && <Card className="border-spark/40 bg-spark/10 shadow-none shrink-0">
+      {currentTip && <Card className="border-spark/40 bg-spark/10 shadow-none shrink-0" onMouseEnter={() => setTipPaused(true)} onMouseLeave={() => setTipPaused(false)} onFocus={() => setTipPaused(true)} onBlur={() => setTipPaused(false)}>
         <CardContent className="p-3 pt-3 flex flex-row items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-spark/30 flex items-center justify-center flex-shrink-0">
             <Lightbulb className="h-[18px] w-[18px] text-spark" aria-hidden="true" />
@@ -352,7 +374,7 @@ const DashboardHome = () => {
       {/* Main two-column layout:
           LEFT  = Today's Schedule (spans full height of right column)
           RIGHT = Monthly Revenue (top) + Share Your Website (bottom), equally split */}
-      <div className="grid gap-3 lg:grid-cols-2 lg:flex-1 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)]">
+      <div className="grid gap-3 lg:grid-cols-2 lg:flex-1 lg:min-h-[420px] lg:grid-rows-[minmax(0,1fr)]">
         {/* LEFT — Today's Schedule */}
         <Card className="rounded-2xl flex flex-col lg:min-h-0">
           <CardHeader className="pb-3 shrink-0">
@@ -368,7 +390,7 @@ const DashboardHome = () => {
               </Link>
             </div>
           </CardHeader>
-          <CardContent className="flex-1 lg:min-h-0 lg:overflow-y-auto">
+          <CardContent className="flex-1 min-h-[240px] lg:min-h-0 lg:overflow-y-auto">
             {!loaded ? (
               <div className="space-y-4" aria-busy="true" aria-label="Loading today's schedule">
                 {[0, 1, 2].map((i) => (
@@ -418,6 +440,11 @@ const DashboardHome = () => {
                     </div>
                   </div>
                 ))}
+                {stats.pendingTodayCount > todayAppointments.length && (
+                  <Link to="/admin/appointments" className="block pt-1 text-center text-sm font-medium text-primary hover:underline">
+                    +{stats.pendingTodayCount - todayAppointments.length} more
+                  </Link>
+                )}
               </div>
             )}
           </CardContent>
@@ -448,6 +475,17 @@ const DashboardHome = () => {
                   </Suspense>
                 ) : <Skeleton className="h-full w-full rounded-lg" />}
               </div>
+              {loaded && revenueSeries.length > 0 && (
+                <table className="sr-only">
+                  <caption>Daily revenue for the last 30 days, total ₹{monthlyRevenue.toLocaleString("en-IN")}</caption>
+                  <thead><tr><th scope="col">Day</th><th scope="col">Revenue (₹)</th></tr></thead>
+                  <tbody>
+                    {revenueSeries.map((p) => (
+                      <tr key={p.day}><th scope="row">{p.day}</th><td>{p.value.toLocaleString("en-IN")}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </CardContent>
           </Card>
           )}

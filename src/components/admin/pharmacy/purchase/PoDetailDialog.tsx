@@ -15,7 +15,6 @@ import {
   type PoDetail,
 } from "@/lib/pharmacy/procurement";
 import { buildPoHtml, poTotal, poWhatsAppHref, printPoHtml } from "@/lib/pharmacy/poDocument";
-import { downloadPoPdf } from "@/lib/pharmacy/poPdf";
 import { usePharmacyLicence } from "@/hooks/usePharmacyLicence";
 import type { ReceiveTarget } from "./ReceiveStockDialog";
 import { dmy, inr, qty, STATUS_TONE } from "./poFormat";
@@ -225,7 +224,7 @@ export default function PoDetailDialog({
                 </Button>
               )}
               <Button size="sm" variant="outline" onClick={() => { if (!printPoHtml(doc())) toast({ title: "Allow pop-ups to print, or use Download PDF", variant: "destructive" }); }}>Print</Button>
-              <Button size="sm" variant="outline" onClick={() => downloadPoPdf(po, clinic)}>Download PDF</Button>
+              <Button size="sm" variant="outline" onClick={async () => { const { downloadPoPdf } = await import("@/lib/pharmacy/poPdf"); downloadPoPdf(po, clinic); }}>Download PDF</Button>
             </div>
           </div>
         )}

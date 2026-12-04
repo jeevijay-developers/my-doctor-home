@@ -1,11 +1,14 @@
 import { patientsToCsv, patientSinceDate } from "@/lib/patientCsv";
+import { TableRowsSkeleton } from "./skeletons/ListSkeletons";
 import PatientImportDialog from "./PatientImportDialog";
 import { clinicToday } from "@/lib/queue";
+import { fetchPatientCreatedDates, monthWindow } from "@/lib/adminPerf/api";
 import { useEffect, useRef, useState } from "react";
+import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
-import { ChevronDown, Users, Plus, Search, Mail, Calendar as CalendarIcon, Activity, Download, Upload, Trash2, FileHeart, Loader2 } from "lucide-react";
+import { ChevronDown, Users, Plus, Search, Mail, Calendar as CalendarIcon, Activity, Download, Upload, Trash2, FileHeart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -34,6 +37,10 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+// Exactly what the list, the detail sheet and the CSV export read (no select("*")). The view adds who has seen each patient.
+const PATIENT_COLUMNS = "id, name, phone, email, age, gender, weight, first_visit, last_visit, total_visits, notes, patient_since, created_at";
+const PATIENT_COLUMNS_MULTI = `${PATIENT_COLUMNS}, practitioner_ids, last_practitioner_id`;
 
 const sanitizeSearchTerm = (term: string) => term.replace(/[,()%_]/g, " ").trim();
 
@@ -128,7 +135,7 @@ const PatientsPage = () => {
     const from = (page - 1) * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
     // The view adds practitioner_ids; security_invoker keeps the patients and clinical-visibility RLS in force.
-    let q = (isMulti ? supabase.from("patients_with_doctors") : supabase.from("patients")).select("*", { count: "exact" }).eq("doctor_id", profile.id);
+    let q = (isMulti ? supabase.from("patients_with_doctors") : supabase.from("patients")).select(isMulti ? PATIENT_COLUMNS_MULTI : PATIENT_COLUMNS, { count: "exact" }).eq("doctor_id", profile.id);
     if (dateFilterActive) {
       // The clinic day runs on IST whatever the browser's time zone is.
       const dayKey = format(selectedDate, "yyyy-MM-dd");
@@ -155,8 +162,22 @@ const PatientsPage = () => {
   // Distinct visit dates for the calendar dot indicators — a separate,
   // unpaginated query since the loaded `patients` page no longer holds the
   // full set of records.
+  const [visibleMonth, setVisibleMonth] = useState<Date>(selectedDate);
+  // The calendar reopens on the selected day's month, so the dots must follow.
+  useEffect(() => { setVisibleMonth(selectedDate); }, [selectedDate, calendarOpen]);
+  const visibleMonthRef = useRef(visibleMonth);
+  visibleMonthRef.current = visibleMonth;
+  const datesSeq = useRef(0);
+  // The RPC returns only the visible month's dates; without it (or on an odd answer) the original full scan runs.
   const loadDatesWithVisits = async () => {
     if (!profile) return;
+    const seq = ++datesSeq.current;
+    const { from, to } = monthWindow(visibleMonthRef.current);
+    const rpcDates = await fetchPatientCreatedDates(from, to, null);
+    if (rpcDates) {
+      if (seq === datesSeq.current) setDatesWithVisits(rpcDates);
+      return;
+    }
     const dates = new Set<string>();
     for (let start = 0; ; start += 1000) {
       const { data, error } = await supabase
@@ -165,7 +186,7 @@ const PatientsPage = () => {
       data.forEach((r: any) => dates.add(format(new Date(r.created_at), "yyyy-MM-dd")));
       if (data.length < 1000) break;
     }
-    setDatesWithVisits(dates);
+    if (seq === datesSeq.current) setDatesWithVisits(dates);
   };
   const loadDatesRef = useRef<() => Promise<void>>(async () => {});
   loadDatesRef.current = loadDatesWithVisits;
@@ -175,19 +196,20 @@ const PatientsPage = () => {
 
   useEffect(() => { load(); }, [profile, selectedDate, dateFilterActive, debouncedSearch, page, isMulti, practitionerFilter]);
   useEffect(() => { clearSelection(); }, [debouncedSearch, dateFilterActive, selectedDate, page, practitionerFilter]);
-  useEffect(() => { loadDatesWithVisits(); }, [profile]);
+  useEffect(() => { loadDatesWithVisits(); }, [profile, visibleMonth]);
 
   useEffect(() => {
     const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
     if (page > totalPages) setPage(totalPages);
   }, [totalCount, page]);
 
+  const reloadPatients = useDebouncedCallback(() => { loadRef.current(); loadDatesRef.current(); }, 1500);
   useEffect(() => {
     if (!profile) return;
     const channel = supabase.channel(`patients-${profile.id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "patients", filter: `doctor_id=eq.${profile.id}` }, () => { loadRef.current(); loadDatesRef.current(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "patients", filter: `doctor_id=eq.${profile.id}` }, reloadPatients)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => { reloadPatients.cancel(); supabase.removeChannel(channel); };
   }, [profile]);
 
   // Multi-doctor: the doctor chips come from appointments, visits and prescriptions, so a change there
@@ -293,7 +315,7 @@ const PatientsPage = () => {
     for (let start = 0; ; start += 1000) {
       // Multi-doctor: the view adds who has seen each patient, for the "Seen by" column.
       const { data, error } = await (isMulti ? supabase.from("patients_with_doctors") : supabase.from("patients"))
-        .select("*").eq("doctor_id", profile.id)
+        .select(isMulti ? PATIENT_COLUMNS_MULTI : PATIENT_COLUMNS).eq("doctor_id", profile.id)
         .order("last_visit", { ascending: false, nullsFirst: false }).order("id").range(start, start + 999);
       if (error) { toast.error("Could not export patients"); return; }
       rows.push(...((data || []) as unknown as Patient[]));
@@ -374,18 +396,18 @@ const PatientsPage = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="new-patient-name">Name *</Label>
-                  <Input id="new-patient-name" maxLength={100} value={newPatient.name} onChange={(e) => setNewPatient({ ...newPatient, name: e.target.value })} aria-invalid={submitAttempted && !!nameError(newPatient.name)} className="h-10" />
+                  <Input id="new-patient-name" aria-describedby="new-patient-name-error" maxLength={100} value={newPatient.name} onChange={(e) => setNewPatient({ ...newPatient, name: e.target.value })} aria-invalid={submitAttempted && !!nameError(newPatient.name)} className="h-10" />
                   {submitAttempted && nameError(newPatient.name) && (
-                    <p className="text-[11px] text-destructive">{nameError(newPatient.name)}</p>
+                    <p id="new-patient-name-error" role="alert" className="text-[11px] text-destructive">{nameError(newPatient.name)}</p>
                   )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="new-patient-phone">Phone *</Label>
-                  <PhoneInput id="new-patient-phone" value={newPatient.phone} onChange={(e) => setNewPatient({ ...newPatient, phone: e.target.value })} placeholder="10-digit mobile" className="h-10" />
+                  <PhoneInput id="new-patient-phone" aria-describedby="new-patient-phone-error" value={newPatient.phone} onChange={(e) => setNewPatient({ ...newPatient, phone: e.target.value })} placeholder="10-digit mobile" className="h-10" />
                   {newPatient.phone && !isValidIndianPhone(newPatient.phone) ? (
-                    <p className="text-[11px] text-destructive">{phoneErrorMessage}</p>
+                    <p id="new-patient-phone-error" role="alert" className="text-[11px] text-destructive">{phoneErrorMessage}</p>
                   ) : submitAttempted && !newPatient.phone.trim() ? (
-                    <p className="text-[11px] text-destructive">Phone number is required</p>
+                    <p id="new-patient-phone-error" role="alert" className="text-[11px] text-destructive">Phone number is required</p>
                   ) : null}
                 </div>
               </div>
@@ -399,9 +421,9 @@ const PatientsPage = () => {
               />
               <div className="space-y-1.5">
                 <Label htmlFor="new-patient-email">Email <span className="text-muted-foreground text-xs font-normal">(optional)</span></Label>
-                <Input id="new-patient-email" type="email" value={newPatient.email} onChange={(e) => setNewPatient({ ...newPatient, email: e.target.value })} aria-invalid={submitAttempted && !!emailError(newPatient.email)} className="h-10" />
+                <Input id="new-patient-email" aria-describedby="new-patient-email-error" type="email" value={newPatient.email} onChange={(e) => setNewPatient({ ...newPatient, email: e.target.value })} aria-invalid={submitAttempted && !!emailError(newPatient.email)} className="h-10" />
                 {submitAttempted && emailError(newPatient.email) && (
-                  <p className="text-[11px] text-destructive">{emailError(newPatient.email)}</p>
+                  <p id="new-patient-email-error" role="alert" className="text-[11px] text-destructive">{emailError(newPatient.email)}</p>
                 )}
               </div>
               <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
@@ -463,6 +485,7 @@ const PatientsPage = () => {
         onDateChange={(date) => { setSelectedDate(date); setDateFilterActive(true); setCalendarOpen(false); }}
         onClear={() => setDateFilterActive(false)}
         datesWithRecords={datesWithVisits}
+        onMonthChange={setVisibleMonth}
         markerClassName="after:bg-teal"
         activeLabel="Showing patients registered"
         inactiveLabel="Showing all patients"
@@ -493,10 +516,8 @@ const PatientsPage = () => {
 
       {/* Patient Table */}
       {loading ? (
-        <Card className="border-border/60 shadow-none">
-          <CardContent className="py-16 text-center">
-            <Loader2 className="h-7 w-7 animate-spin text-teal mx-auto" />
-          </CardContent>
+        <Card className="border-border/60 shadow-none" aria-busy="true" aria-label="Loading patients">
+          <CardContent className="p-4"><TableRowsSkeleton rows={8} /></CardContent>
         </Card>
       ) : filtered.length === 0 ? (
         <Card className="border-border/60 shadow-none">
@@ -760,10 +781,11 @@ const PatientsPage = () => {
           </AlertDialogHeader>
           {selectedIds.size >= 10 && (
             <div className="space-y-1.5">
-              <Label className="text-xs">
+              <Label htmlFor="bulk-confirm-count" className="text-xs">
                 To confirm, type <span className="font-mono font-semibold">{selectedIds.size}</span> below:
               </Label>
               <Input
+                id="bulk-confirm-count"
                 value={bulkConfirmText}
                 onChange={(e) => setBulkConfirmText(e.target.value)}
                 placeholder={String(selectedIds.size)}

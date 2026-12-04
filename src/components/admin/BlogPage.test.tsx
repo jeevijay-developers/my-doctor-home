@@ -30,12 +30,12 @@ vi.mock("@/integrations/supabase/client", () => ({
     auth: {
       getSession: vi.fn().mockResolvedValue({ data: { session: { access_token: "real-doctor-jwt" } } }),
     },
-    from: vi.fn().mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          order: vi.fn().mockResolvedValue({ data: [] }),
-        }),
-      }),
+    // Every query-builder call returns the same thenable, so any chain resolves to an empty page.
+    from: vi.fn().mockImplementation(() => {
+      const chain: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "or", "order", "range", "maybeSingle"]) chain[m] = vi.fn().mockReturnValue(chain);
+      chain.then = (resolve: (v: unknown) => void) => resolve({ data: [], count: 0, error: null });
+      return chain;
     }),
     functions: {
       invoke: vi.fn().mockResolvedValue({ data: { mode: "mock" }, error: null }),
@@ -264,7 +264,7 @@ describe("BlogPage - AI banner image", () => {
     fireEvent.change(screen.getByPlaceholderText(/top 10 tips/i), { target: { value: "Gum disease" } });
     fireEvent.click(screen.getByRole("button", { name: /generate/i }));
 
-    const img = await screen.findByAltText("Featured");
+    const img = await screen.findByAltText(/^Featured image/);
     expect(img).toHaveAttribute("src", "https://cdn.example/banner.png");
     const calls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls;
     expect(String(calls[1][0])).toContain("/functions/v1/ai-blog-banner");
@@ -293,7 +293,7 @@ describe("BlogPage - AI banner image", () => {
     fireEvent.change(screen.getByPlaceholderText(/your article title/i), { target: { value: "Healthy gums" } });
     expect(button).toBeEnabled();
     fireEvent.click(button);
-    expect(await screen.findByAltText("Featured")).toHaveAttribute("src", "https://cdn.example/banner.png");
+    expect(await screen.findByAltText(/^Featured image/)).toHaveAttribute("src", "https://cdn.example/banner.png");
     expect(screen.getByRole("button", { name: /new banner with ai/i })).toBeInTheDocument();
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { Mail, Phone, AtSign, CheckCheck } from "lucide-react";
@@ -24,28 +24,66 @@ const STATUS_STYLE: Record<PatientQuery["status"], string> = {
   responded: "bg-success/10 text-success",
 };
 
+const PAGE_SIZE = 30;
+const QUERY_COLUMNS = "id, name, phone, email, message, status, created_at";
+
 const InquiriesPage = () => {
   const { profile, can } = useProfile();
   const [queries, setQueries] = useState<PatientQuery[]>([]);
   const [selected, setSelected] = useState<PatientQuery | null>(null);
 
-  const load = async () => {
+  const [counts, setCounts] = useState({ total: 0, new: 0, responded: 0 });
+  const [loadingMore, setLoadingMore] = useState(false);
+  const queriesRef = useRef<PatientQuery[]>([]);
+  queriesRef.current = queries;
+  // A slower, older response must never overwrite a newer one.
+  const loadSeq = useRef(0);
+
+  const loadCounts = async () => {
     if (!profile) return;
-    const { data } = await supabase
-      .from("patient_queries")
-      .select("*")
-      .eq("doctor_id", profile.id)
-      .order("created_at", { ascending: false });
-    setQueries((data || []) as PatientQuery[]);
+    const count = (status?: PatientQuery["status"]) => {
+      let q = supabase.from("patient_queries").select("id", { count: "exact", head: true }).eq("doctor_id", profile.id);
+      if (status) q = q.eq("status", status);
+      return q;
+    };
+    const [total, fresh, responded] = await Promise.all([count(), count("new"), count("responded")]);
+    setCounts({ total: total.count ?? 0, new: fresh.count ?? 0, responded: responded.count ?? 0 });
   };
 
-  useEffect(() => { load(); }, [profile]);
+  // "refresh" reloads as many rows as are already shown; "more" appends the next page.
+  const load = async (mode: "refresh" | "more" = "refresh") => {
+    if (!profile) return;
+    const seq = ++loadSeq.current;
+    const loaded = queriesRef.current.length;
+    const from = mode === "more" ? loaded : 0;
+    const to = mode === "more" ? loaded + PAGE_SIZE - 1 : Math.max(PAGE_SIZE, loaded) - 1;
+    if (mode === "more") setLoadingMore(true);
+    const { data } = await supabase
+      .from("patient_queries")
+      .select(QUERY_COLUMNS)
+      .eq("doctor_id", profile.id)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to);
+    if (mode === "more") setLoadingMore(false);
+    if (seq !== loadSeq.current) return;
+    const rows = (data || []) as PatientQuery[];
+    setQueries((prev) => {
+      if (mode !== "more") return rows;
+      const seen = new Set(prev.map((q) => q.id));
+      return [...prev, ...rows.filter((r) => !seen.has(r.id))];
+    });
+    loadCounts();
+  };
+
+  useEffect(() => { load(); }, [profile?.id]);
 
   const setStatus = async (id: string, status: PatientQuery["status"]) => {
     const { error } = await supabase.from("patient_queries").update({ status }).eq("id", id);
     if (error) { toast.error("Couldn't update status."); return; }
     setQueries((prev) => prev.map((q) => (q.id === id ? { ...q, status } : q)));
     setSelected((prev) => (prev && prev.id === id ? { ...prev, status } : prev));
+    loadCounts();
     toast.success(status === "responded" ? "Marked as responded" : "Marked as read");
   };
 
@@ -54,7 +92,6 @@ const InquiriesPage = () => {
     if (q.status === "new" && can("inquiries.manage")) setStatus(q.id, "read");
   };
 
-  const newCount = queries.filter((q) => q.status === "new").length;
 
   return (
     <div className="max-w-6xl mx-auto space-y-5">
@@ -67,9 +104,9 @@ const InquiriesPage = () => {
 
       <div className="grid grid-cols-3 gap-3">
         {[
-          { label: "Total", value: String(queries.length), color: "text-foreground", bg: "bg-secondary" },
-          { label: "New", value: String(newCount), color: "text-royal", bg: "bg-royal/10" },
-          { label: "Responded", value: String(queries.filter((q) => q.status === "responded").length), color: "text-success", bg: "bg-success/10" },
+          { label: "Total", value: String(counts.total), color: "text-foreground", bg: "bg-secondary" },
+          { label: "New", value: String(counts.new), color: "text-royal", bg: "bg-royal/10" },
+          { label: "Responded", value: String(counts.responded), color: "text-success", bg: "bg-success/10" },
         ].map((s) => (
           <div key={s.label} className={`${s.bg} rounded-xl p-3 text-center`}>
             <div className={`font-heading font-bold text-xl ${s.color}`}>{s.value}</div>
@@ -187,6 +224,13 @@ const InquiriesPage = () => {
               </Card>
             ))}
           </div>
+          {queries.length < counts.total && (
+            <div className="flex justify-center">
+              <Button variant="outline" onClick={() => load("more")} disabled={loadingMore}>
+                Load more ({queries.length} of {counts.total})
+              </Button>
+            </div>
+          )}
         </>
       )}
 

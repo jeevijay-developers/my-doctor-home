@@ -71,6 +71,8 @@
     /* Doctylia Brand Colors (unchanged for status pills & badges) */
     --navy: 234 82% 24%;
     --royal: 222 82% 42%;
+    /* Welcome banner surface (#1E40AF); white text on it is ~8.7:1. */
+    --banner: 224 71% 40%;
     --teal: 187 85% 45%;
     --spark: 72 73% 55%;
     --success: 160 84% 39%;
@@ -142,6 +144,8 @@
     --ring: 217 91% 66%;
 
     --royal: 217 91% 66%;
+    /* Stays a dark fill (unlike royal, which lightens for text): white on it is ~10:1. */
+    --banner: 224 64% 33%;
     --cloud-blue: 222 24% 16%;
     --text-gray: 220 12% 72%;
     --near-black: 210 20% 96%;

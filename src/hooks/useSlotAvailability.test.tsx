@@ -73,7 +73,7 @@ describe("useSlotAvailability", () => {
     expect(fresh).toEqual({ "9:00 AM": 2 });
   });
 
-  it("polls every 8 seconds and cleans up on unmount", async () => {
+  it("polls every 20 seconds and cleans up on unmount", async () => {
     vi.useFakeTimers();
     m.rpc.mockResolvedValue({ data: [] });
     const { unmount } = renderHook(() => useSlotAvailability("doc-1", "2026-11-01"));
@@ -82,15 +82,32 @@ describe("useSlotAvailability", () => {
     });
     const initial = m.rpc.mock.calls.length;
     await act(async () => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(20000);
     });
     expect(m.rpc.mock.calls.length).toBe(initial + 1);
     unmount();
     await act(async () => {
-      vi.advanceTimersByTime(16000);
+      vi.advanceTimersByTime(40000);
     });
     expect(m.rpc.mock.calls.length).toBe(initial + 1);
     expect(m.removeChannel).toHaveBeenCalled();
+  });
+
+  it("pauses the poll while hidden and refreshes when visible again", async () => {
+    vi.useFakeTimers();
+    m.rpc.mockResolvedValue({ data: [] });
+    let hidden = true;
+    const spy = vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    const { unmount } = renderHook(() => useSlotAvailability("doc-1", "2026-11-01"));
+    await act(async () => { await Promise.resolve(); });
+    const initial = m.rpc.mock.calls.length;
+    await act(async () => { vi.advanceTimersByTime(60000); });
+    expect(m.rpc.mock.calls.length).toBe(initial);
+    hidden = false;
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(m.rpc.mock.calls.length).toBe(initial + 1);
+    unmount();
+    spy.mockRestore();
   });
 
   it("treats null data as empty", async () => {

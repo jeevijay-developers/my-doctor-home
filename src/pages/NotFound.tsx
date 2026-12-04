@@ -4,31 +4,29 @@ import { Home, ArrowLeft, Stethoscope, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import LandingNavbar from "@/components/landing/LandingNavbar";
 import LandingFooter from "@/components/landing/LandingFooter";
+import { useDocumentHead } from "@/hooks/useDocumentHead";
+import { NOINDEX } from "@/lib/seo/injectHead";
 
 const NotFound = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);
 
+  // The server answers 200 with the homepage shell for any unknown address, so the page itself must say
+  // "not a real page": noindex, and a canonical of its own (not the homepage's), or Google files it as a
+  // duplicate of "/" / a soft 404.
+  useDocumentHead({
+    title: "Page Not Found (404) | Doctylia",
+    description: "The page you are looking for could not be found on Doctylia. Return to the homepage or sign in to your clinic dashboard.",
+    canonical: `${window.location.origin}${location.pathname}`,
+    robots: NOINDEX,
+  });
+
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
-    const prevTitle = document.title;
-    document.title = "Page Not Found (404) | Doctylia";
-    const metaDesc = document.querySelector('meta[name="description"]');
-    const prevDesc = metaDesc?.getAttribute("content") ?? null;
-    if (metaDesc) {
-      metaDesc.setAttribute(
-        "content",
-        "The page you are looking for could not be found on Doctylia. Return to the homepage or sign in to your clinic dashboard."
-      );
-    }
     const onScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener("scroll", onScroll);
-    return () => {
-      document.title = prevTitle;
-      if (metaDesc && prevDesc !== null) metaDesc.setAttribute("content", prevDesc);
-      window.removeEventListener("scroll", onScroll);
-    };
+    return () => window.removeEventListener("scroll", onScroll);
   }, [location.pathname]);
 
   return (

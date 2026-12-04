@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
@@ -301,8 +302,14 @@ const PharmacyCatalogPage = () => {
       ) : (
         <>
           <p className="text-xs text-muted-foreground" aria-live="polite">
-            {loading && rows.length === 0 ? "Loading..." : total === 0 ? "No medicines match." : `Showing ${firstShown}-${lastShown} of ${total.toLocaleString("en-IN")}`}
+            {loading && rows.length === 0 ? "Loading medicines" : total === 0 ? "No medicines match." : `Showing ${firstShown}-${lastShown} of ${total.toLocaleString("en-IN")}`}
           </p>
+
+          {loading && rows.length === 0 && (
+            <div className="space-y-2" role="status" aria-busy="true" aria-label="Loading medicines">
+              {[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-12 w-full" />)}
+            </div>
+          )}
 
           {!loading && !error && rows.length === 0 && !isDefault && (
             <Card className="p-6 text-center space-y-2">

@@ -102,6 +102,7 @@ export default {
         },
         navy: "hsl(var(--navy))",
         royal: "hsl(var(--royal))",
+        banner: "hsl(var(--banner))",
         teal: "hsl(var(--teal))",
         spark: "hsl(var(--spark))",
         success: "hsl(var(--success))",

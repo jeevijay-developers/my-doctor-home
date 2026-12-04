@@ -60,6 +60,14 @@ export interface BatchRow {
   expiry_status: ExpiryStatus;
 }
 
+const STOCK_COLUMNS =
+  "doctor_id, item_id, name, strength, form, is_active, reorder_level, reorder_qty, max_stock_level, barcode, " +
+  "suggested_order_qty, sellable_qty, expired_qty, batch_count, has_batches, nearest_expiry, expiring_30_qty, " +
+  "expiring_90_qty, value_mrp, value_cost, expired_value_cost, is_low_stock, is_out_of_stock";
+const BATCH_COLUMNS =
+  "id, doctor_id, item_id, item_name, strength, form, item_is_active, batch_number, expiry_date, mrp, stock_qty, " +
+  "shelf_location, created_at, days_to_expiry, expiry_status";
+
 export type StockFilter = "onhand" | "all" | "low" | "out" | "expiring" | "expired";
 export type StockSort = "name" | "stock_asc" | "expiry";
 
@@ -157,7 +165,7 @@ export async function fetchStockPage(
   pageSize: number = INVENTORY_PAGE_SIZE,
 ): Promise<{ rows: StockRow[]; total: number }> {
   const from = Math.max(0, page) * pageSize;
-  const base = supabase.from("pharmacy_stock_v").select("*", { count: "exact" }).eq("doctor_id", doctorId);
+  const base = supabase.from("pharmacy_stock_v").select(STOCK_COLUMNS, { count: "exact" }).eq("doctor_id", doctorId);
   const { data, error, count } = await orderStock(applyStockFilters(base, filters), filters.sort).range(from, from + pageSize - 1);
   if (error) throw new Error(error.message);
   return { rows: ((data ?? []) as unknown as Record<string, unknown>[]).map(toStockRow), total: count ?? 0 };
@@ -168,7 +176,7 @@ export const REORDER_PREFILL_CAP = 500;
 
 /** Every low-stock item (not just a page), lowest stock first, for the Reorder tab's purchase-order button. */
 export async function fetchLowStockForReorder(doctorId: string, cap: number = REORDER_PREFILL_CAP): Promise<StockRow[]> {
-  const base = supabase.from("pharmacy_stock_v").select("*").eq("doctor_id", doctorId);
+  const base = supabase.from("pharmacy_stock_v").select(STOCK_COLUMNS).eq("doctor_id", doctorId);
   const { data, error } = await orderStock(applyStockFilters(base, { search: "", filter: "low", sort: "stock_asc" }), "stock_asc").limit(cap);
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as Record<string, unknown>[]).map(toStockRow);
@@ -189,7 +197,7 @@ export function reorderPrefill(rows: Pick<StockRow, "item_id" | "suggested_order
 }
 
 export async function fetchStockForExport(doctorId: string, filters: StockFilters): Promise<StockRow[]> {
-  const base = supabase.from("pharmacy_stock_v").select("*").eq("doctor_id", doctorId);
+  const base = supabase.from("pharmacy_stock_v").select(STOCK_COLUMNS).eq("doctor_id", doctorId);
   const { data, error } = await orderStock(applyStockFilters(base, filters), filters.sort).limit(EXPORT_CAP);
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as Record<string, unknown>[]).map(toStockRow);
@@ -228,14 +236,14 @@ export async function fetchBatchPage(
   pageSize: number = INVENTORY_PAGE_SIZE,
 ): Promise<{ rows: BatchRow[]; total: number }> {
   const from = Math.max(0, page) * pageSize;
-  const base = supabase.from("pharmacy_batches_v").select("*", { count: "exact" }).eq("doctor_id", doctorId);
+  const base = supabase.from("pharmacy_batches_v").select(BATCH_COLUMNS, { count: "exact" }).eq("doctor_id", doctorId);
   const { data, error, count } = await orderBatches(applyBatchFilters(base, filters)).range(from, from + pageSize - 1);
   if (error) throw new Error(error.message);
   return { rows: ((data ?? []) as unknown as Record<string, unknown>[]).map(toBatchRow), total: count ?? 0 };
 }
 
 export async function fetchBatchesForExport(doctorId: string, filters: BatchFilters): Promise<BatchRow[]> {
-  const base = supabase.from("pharmacy_batches_v").select("*").eq("doctor_id", doctorId);
+  const base = supabase.from("pharmacy_batches_v").select(BATCH_COLUMNS).eq("doctor_id", doctorId);
   const { data, error } = await orderBatches(applyBatchFilters(base, filters)).limit(EXPORT_CAP);
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as Record<string, unknown>[]).map(toBatchRow);

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { clearAdminCaches } from "@/lib/adminQuery";
+import { parkGuardProfileRow } from "@/lib/guardProfileRow";
 import PlanEndedWall from "@/components/admin/PlanEndedWall";
 import { TrialStatusProvider, computeTrialAccess, graceEndsAtFrom, type TrialAccessLevel } from "@/contexts/TrialStatusContext";
 
@@ -23,17 +25,18 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
     // Synchronous listener only — never await supabase calls inside this callback
     // (doing so deadlocks the auth client on refresh / token refresh events).
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, s) => {
+      if (_e === "SIGNED_OUT") clearAdminCaches();
       if (!mounted) return;
       setSession(s);
       setLoading(false);
       if (s?.user?.id) {
         // Defer the profile lookup so the auth callback returns immediately.
         setTimeout(async () => {
-          const { data: prof } = await supabase
-            .from("profiles")
-            .select("plan_status, trial_end, plan_end")
-            .eq("id", s.user.id)
-            .maybeSingle();
+          // select("*") (same as ProfileProvider's first load) so that load can reuse this answer.
+          // Promise.resolve: the builder would send the request again for every .then().
+          const profQuery = Promise.resolve(supabase.from("profiles").select("*").eq("id", s.user.id).maybeSingle());
+          parkGuardProfileRow(s.user.id, profQuery);
+          const { data: prof } = await profQuery;
           if (prof) {
             if (!mounted) return;
             setIsStaff(false);
@@ -97,8 +100,16 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-royal" />
+      <div className="min-h-screen flex" aria-busy="true">
+        <Skeleton className="hidden lg:block w-64 h-screen rounded-none" />
+        <div className="flex-1 p-6 space-y-6">
+          <Skeleton className="h-8 w-56" />
+          <div className="grid gap-4 md:grid-cols-3">
+            <Skeleton className="h-32 rounded-xl" />
+            <Skeleton className="h-32 rounded-xl" />
+            <Skeleton className="h-32 rounded-xl" />
+          </div>
+        </div>
       </div>
     );
   }

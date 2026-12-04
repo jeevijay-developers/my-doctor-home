@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
@@ -6,12 +6,13 @@ import { FileText, Plus, Search, Pencil, Trash2, Eye, EyeOff, Sparkles, Loader2,
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
-import RichTextEditor from "./RichTextEditor";
+const RichTextEditor = lazy(() => import("./RichTextEditor"));
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
 import { markdownToHtml } from "@/lib/markdown";
@@ -20,12 +21,15 @@ import { blogStats, blogGuidanceText } from "@/lib/blogStats";
 import { requestBlogBanner, type BannerResult } from "@/lib/blogBanner";
 import LockedFeatureCard from "./LockedFeatureCard";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { compressImage } from "@/lib/imageCompress";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 
 type BlogPost = {
   id: string;
   title: string;
   excerpt: string | null;
-  content: string | null;
+  // Not part of the list query (can be large HTML); loaded when a post is opened for editing.
+  content?: string | null;
   category: string | null;
   featured_image_url: string | null;
   is_published: boolean;
@@ -33,7 +37,14 @@ type BlogPost = {
   created_at: string;
   updated_at: string;
   practitioner_id?: string | null;
+  ai_assisted?: boolean;
 };
+
+const PAGE_SIZE = 24;
+// Everything the cards need, deliberately without `content`.
+const POST_LIST_COLUMNS =
+  "id, title, excerpt, category, featured_image_url, is_published, published_at, created_at, updated_at, practitioner_id, ai_assisted";
+const sanitizeSearchTerm = (term: string) => term.replace(/[,()%_*\\]/g, " ").trim();
 
 const categories = [
   "General Health", "Heart Health", "Diabetes", "Skin Care", "Mental Health",
@@ -49,6 +60,12 @@ const BlogPage = () => {
   const { hasFeature, sourceOf, loading: featuresLoading } = useFeatureAccess();
   const isPremium = hasFeature(FEATURE_KEYS.AI_BLOG_WRITER);
   const [posts, setPosts] = useState<BlogPost[]>([]);
+  const postsRef = useRef<BlogPost[]>([]);
+  postsRef.current = posts;
+  const [matchCount, setMatchCount] = useState(0);
+  const [counts, setCounts] = useState({ total: 0, published: 0 });
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
   const [editing, setEditing] = useState<BlogPost | null>(null);
@@ -66,36 +83,84 @@ const BlogPage = () => {
     practitioner_id: "",
   });
 
-  const load = async () => {
+  // Form as it was when the editor opened; the editor is dirty only while open and different from it.
+  const [formBaseline, setFormBaseline] = useState<string | null>(null);
+  const editorDirty = showEditor && formBaseline !== null && JSON.stringify(form) !== formBaseline;
+  const { guard, pendingLeave, confirmLeave, cancelLeave } = useUnsavedChangesGuard(editorDirty);
+  const closeEditor = () => guard(() => setShowEditor(false));
+
+  // A slower, older response must never overwrite a newer one.
+  const loadSeq = useRef(0);
+  // "reset": first page (search changed); "refresh": reload what is already shown (after a
+  // save/delete); "more": append the next page.
+  const load = async (mode: "reset" | "refresh" | "more" = "refresh") => {
     if (!profile) return;
-    const { data } = await supabase
+    const seq = ++loadSeq.current;
+    const loaded = postsRef.current.length;
+    const from = mode === "more" ? loaded : 0;
+    const to = mode === "more" ? loaded + PAGE_SIZE - 1 : Math.max(PAGE_SIZE, mode === "refresh" ? loaded : 0) - 1;
+    let q = supabase
       .from("blog_posts")
-      .select("*")
-      .eq("doctor_id", profile.id)
-      .order("created_at", { ascending: false });
-    setPosts((data || []) as BlogPost[]);
+      .select(POST_LIST_COLUMNS, { count: "exact" })
+      .eq("doctor_id", profile.id);
+    const term = sanitizeSearchTerm(debouncedSearch);
+    if (term) q = q.or(`title.ilike.%${term}%,category.ilike.%${term}%`);
+    q = q.order("created_at", { ascending: false }).order("id").range(from, to);
+    if (mode === "more") setLoadingMore(true);
+    const [{ data, count, error }, totalRes, publishedRes] = await Promise.all([
+      q,
+      mode === "more" ? null : supabase.from("blog_posts").select("id", { count: "exact", head: true }).eq("doctor_id", profile.id),
+      mode === "more" ? null : supabase.from("blog_posts").select("id", { count: "exact", head: true }).eq("doctor_id", profile.id).eq("is_published", true),
+    ]);
+    if (mode === "more") setLoadingMore(false);
+    if (seq !== loadSeq.current) return;
+    if (error) {
+      toast({ title: "Could not load posts", description: error.message, variant: "destructive" });
+      return;
+    }
+    const rows = (data || []) as BlogPost[];
+    setPosts((prev) => {
+      if (mode !== "more") return rows;
+      const seen = new Set(prev.map((p) => p.id));
+      return [...prev, ...rows.filter((r) => !seen.has(r.id))];
+    });
+    setMatchCount(count ?? rows.length);
+    if (totalRes && publishedRes) setCounts({ total: totalRes.count ?? 0, published: publishedRes.count ?? 0 });
   };
 
-  useEffect(() => { load(); }, [profile]);
+  useEffect(() => { load("reset"); }, [profile?.id, debouncedSearch]);
 
   const openNew = () => {
     setEditing(null);
     const mine = myPractitionerId && activeDoctors.some((d) => d.id === myPractitionerId) ? myPractitionerId : "";
-    setForm({ title: "", excerpt: "", content: "", category: "", featured_image_url: "", ai_assisted: false, practitioner_id: isMulti ? mine : "" });
+    const fresh = { title: "", excerpt: "", content: "", category: "", featured_image_url: "", ai_assisted: false, practitioner_id: isMulti ? mine : "" };
+    setForm(fresh);
+    setFormBaseline(JSON.stringify(fresh));
     setShowEditor(true);
   };
 
-  const openEdit = (post: BlogPost) => {
-    setEditing(post);
-    setForm({
+  const openEdit = async (post: BlogPost) => {
+    if (openingId) return;
+    // The list carries no article body: fetch it now.
+    setOpeningId(post.id);
+    const { data, error } = await supabase.from("blog_posts").select("content").eq("id", post.id).maybeSingle();
+    setOpeningId(null);
+    if (error || !data) {
+      toast({ title: "Could not open post", description: error?.message ?? "Post not found", variant: "destructive" });
+      return;
+    }
+    setEditing({ ...post, content: data.content });
+    const loaded = {
       title: post.title,
       excerpt: post.excerpt || "",
-      content: post.content || "",
+      content: data.content || "",
       category: post.category || "",
       featured_image_url: post.featured_image_url || "",
-      ai_assisted: Boolean((post as { ai_assisted?: boolean }).ai_assisted),
+      ai_assisted: Boolean(post.ai_assisted),
       practitioner_id: post.practitioner_id ?? "",
-    });
+    };
+    setForm(loaded);
+    setFormBaseline(JSON.stringify(loaded));
     setShowEditor(true);
   };
 
@@ -114,9 +179,10 @@ const BlogPage = () => {
     }
 
     setImageUploading(true);
-    const ext = file.name.split(".").pop();
+    const toUpload = await compressImage(file, { maxEdge: 1600, quality: 0.82 });
+    const ext = toUpload.name.split(".").pop();
     const path = `${profile.id}/blog/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("doctor-uploads").upload(path, file);
+    const { error } = await supabase.storage.from("doctor-uploads").upload(path, toUpload);
     setImageUploading(false);
     if (error) {
       toast({ title: "Upload failed", description: error.message, variant: "destructive" });
@@ -185,16 +251,21 @@ const BlogPage = () => {
     load();
   };
 
-  const deletePost = async (id: string) => {
-    await supabase.from("blog_posts").delete().eq("id", id);
+  const deletePost = async (id: string): Promise<boolean> => {
+    const { error } = await supabase.from("blog_posts").delete().eq("id", id);
+    if (error) {
+      toast({ title: "Could not delete post", description: error.message, variant: "destructive" });
+      return false;
+    }
     toast({ title: "Post deleted" });
     load();
+    return true;
   };
 
   const confirmDelete = async () => {
     if (!deleting) return;
-    await deletePost(deleting.id);
-    setDeleting(null);
+    const ok = await deletePost(deleting.id);
+    if (ok) setDeleting(null);
   };
 
   const togglePublish = async (post: BlogPost) => {
@@ -291,13 +362,11 @@ const BlogPage = () => {
 
   const stats = blogStats(form.content);
 
-  const filtered = posts.filter((p) =>
-    p.title.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-    (p.category || "").toLowerCase().includes(debouncedSearch.toLowerCase())
-  );
+  // Search runs in the database, so the loaded rows are already the matching ones.
+  const filtered = posts;
 
-  const publishedCount = posts.filter((p) => p.is_published).length;
-  const draftCount = posts.filter((p) => !p.is_published).length;
+  const publishedCount = counts.published;
+  const draftCount = Math.max(0, counts.total - counts.published);
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -368,7 +437,7 @@ const BlogPage = () => {
               </p>
               <div className="flex gap-1 pt-2 border-t border-border">
                 {can("blog.edit") && (
-                  <Button size="sm" variant="ghost" className="text-xs h-8" onClick={() => openEdit(post)}>
+                  <Button size="sm" variant="ghost" className="text-xs h-8" disabled={openingId === post.id} onClick={() => openEdit(post)}>
                     <Pencil className="h-3 w-3 mr-1" /> Edit
                   </Button>
                 )}
@@ -388,8 +457,17 @@ const BlogPage = () => {
         ))}
       </div>
 
+      {posts.length < matchCount && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => load("more")} disabled={loadingMore}>
+            {loadingMore ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : null}
+            Load more ({posts.length} of {matchCount})
+          </Button>
+        </div>
+      )}
+
       {/* Editor Dialog */}
-      <Dialog open={showEditor} onOpenChange={setShowEditor}>
+      <Dialog open={showEditor} onOpenChange={(o) => { if (o) setShowEditor(true); else closeEditor(); }}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Post" : "New Blog Post"}</DialogTitle>
@@ -452,7 +530,7 @@ const BlogPage = () => {
               <Label>Featured Image</Label>
               {form.featured_image_url ? (
                 <div className="relative w-full max-w-xs rounded-xl overflow-hidden border border-border group">
-                  <img src={form.featured_image_url} alt="Featured" className="w-full aspect-video object-cover" />
+                  <img src={form.featured_image_url} alt={form.title ? `Featured image for ${form.title}` : "Featured image for this article"} className="w-full aspect-video object-cover" />
                   {bannerGenerating && (
                     <div role="status" className="absolute inset-0 bg-background/70 flex flex-col items-center justify-center gap-2 text-xs font-medium text-foreground">
                       <Loader2 className="h-5 w-5 animate-spin" /> Creating a new banner…
@@ -513,12 +591,14 @@ const BlogPage = () => {
             </div>
             <div className="space-y-1.5">
               <Label>Content</Label>
-              <RichTextEditor
-                value={form.content}
-                onChange={(html) => setForm({ ...form, content: html })}
-                placeholder="Write your article content here..."
-                hideStats
-              />
+              <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+                <RichTextEditor
+                  value={form.content}
+                  onChange={(html) => setForm({ ...form, content: html })}
+                  placeholder="Write your article content here..."
+                  hideStats
+                />
+              </Suspense>
               <p data-testid="blog-stats" aria-live="polite" className="text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">{stats.words} words</span> · {stats.characters} characters
                 {stats.words > 0 && ` · ${stats.readingMinutes} min read`} · {blogGuidanceText(stats.guidance)}
@@ -528,8 +608,9 @@ const BlogPage = () => {
               <p className="text-xs text-muted-foreground">
                 {editing?.is_published ? "This post is live." : "Nothing goes live until you press Publish."}
               </p>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setShowEditor(false)}>Cancel</Button>
+              <div className="flex items-center gap-2">
+                {editorDirty && <span role="status" className="rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">Unsaved changes</span>}
+                <Button variant="outline" onClick={closeEditor}>Cancel</Button>
                 {editing?.is_published ? (
                   <>
                     <Button variant="outline" onClick={() => save(false)}>Move to drafts</Button>
@@ -546,6 +627,19 @@ const BlogPage = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={pendingLeave} onOpenChange={(o) => !o && cancelLeave()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard your changes?</AlertDialogTitle>
+            <AlertDialogDescription>This post has unsaved changes. If you close the editor now they will be lost.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmLeave}>Discard</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>

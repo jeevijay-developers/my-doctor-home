@@ -30,7 +30,7 @@ const setup = (props: Partial<React.ComponentProps<typeof PatientCombobox>> = {}
   return onSelect;
 };
 const open = async () => {
-  fireEvent.click(screen.getByRole("combobox", { name: "Patient" }));
+  fireEvent.click(screen.getByRole("combobox", { name: /^Patient/ }));
   return screen.findByPlaceholderText("Name or phone number");
 };
 
@@ -57,13 +57,13 @@ describe("sanitizePatientQuery", () => {
 describe("PatientCombobox", () => {
   it("shows the placeholder when nothing is chosen", () => {
     setup();
-    expect(screen.getByRole("combobox", { name: "Patient" })).toHaveTextContent("Search patient by name or phone…");
+    expect(screen.getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Search patient by name or phone…");
   });
 
   it("shows the stored patient label even when that patient is in no result", () => {
     mock.current.tables.patients = { data: [], error: null };
     setup({ value: "gone", valueLabel: "Old Patient" });
-    expect(screen.getByRole("combobox", { name: "Patient" })).toHaveTextContent("Old Patient");
+    expect(screen.getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Old Patient");
   });
 
   it("sends a debounced, sanitised, limited server search", async () => {
