@@ -141,16 +141,16 @@ describe("team clinic JSON-LD", () => {
     expect(img({}, "https://x.test/g.jpg")).toBe("https://x.test/g.jpg");
     expect(img({})).toBe("https://cdn.example.com/owner.jpg");
   });
-  it("no hub crumbs while the directory is hidden; crumb uses the clinic name", () => {
-    const crumbs = ld()["@graph"][1].itemListElement.map((c: any) => [c.name, c.item]);
-    expect(crumbs).toEqual([["Doctylia", "https://doctylia.com/"], ["Sharma Clinic", "https://doctylia.com/dr/sharma-clinic"]]);
-  });
-  it("hub crumbs come back when the directory is switched on", async () => {
+  it("no hub crumbs while the directory is hidden; crumb uses the clinic name", async () => {
     vi.resetModules();
-    vi.doMock("../siteSwitches", () => ({ DIRECTORY_HIDDEN: false }));
+    vi.doMock("../siteSwitches", () => ({ DIRECTORY_HIDDEN: true }));
     const mod = await import("./doctorSeo");
     const out: any = mod.buildDoctorJsonLd({ origin, profile, practitioners: team } as never);
-    expect(out["@graph"][1].itemListElement.map((c: any) => c.name)).toEqual(["Doctylia", "Doctors", "Kota", "Sharma Clinic"]);
+    const crumbs = out["@graph"][1].itemListElement.map((c: any) => [c.name, c.item]);
+    expect(crumbs).toEqual([["Doctylia", "https://doctylia.com/"], ["Sharma Clinic", "https://doctylia.com/dr/sharma-clinic"]]);
+  });
+  it("hub crumbs are present by default (the directory is live)", () => {
+    expect(ld()["@graph"][1].itemListElement.map((c: any) => c.name)).toEqual(["Doctylia", "Doctors", "Kota", "Sharma Clinic"]);
   });
   it("special characters in names stay data: serialised JSON never contains a raw '<'", () => {
     const evil = { ...pB, display_name: "Ravi </script><img src=x> & Co", specialization: "ENT \"quoted\"" };
@@ -201,8 +201,15 @@ describe("buildClinicBody (crawler HTML)", () => {
     expect(html.match(/<strong>/g)).toHaveLength(12);
     expect(html).toContain("with 12 doctors");
   });
-  it("has no directory (hub) links while the directory is hidden", () => {
-    expect(body()).not.toContain("/doctors");
+  it("has no directory (hub) links while the directory is hidden", async () => {
+    vi.resetModules();
+    vi.doMock("../siteSwitches", () => ({ DIRECTORY_HIDDEN: true }));
+    const { buildClinicBody: hiddenBody } = await import("./clinicBody");
+    const html = hiddenBody({ profile, description: "Desc", practitioners: team, services: [{ name: "Braces", price: 4000 }], workingHours: [row("p1", 1, "09:00", "13:00")] } as never);
+    expect(html).not.toContain("/doctors");
+  });
+  it("links to the directory by default (the directory is live)", () => {
+    expect(body()).toContain('href="/doctors"');
   });
   it("escapes hostile names, bios and services", () => {
     const evil = { ...pA, display_name: "<img src=x onerror=alert(1)> Doc", bio: "<script>alert(2)</script> & more text that goes on", slug: "a\"b" };

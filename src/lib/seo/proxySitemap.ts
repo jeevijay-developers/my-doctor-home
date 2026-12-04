@@ -8,6 +8,7 @@
 // NOTE: relative imports only - Vercel's bundler does not resolve "@/".
 import { NOINDEX_STATIC_PATHS } from "./staticPages";
 import { DIRECTORY_HIDDEN } from "../siteSwitches";
+import { MARKETING_PAGES, MARKETING_UPDATED } from "./marketingPages";
 
 /** Removes the directory hubs (/doctors, /doctors/...) while the directory is switched off. */
 export function dropDirectoryHubs(xml: string): string {
@@ -37,6 +38,17 @@ export function dropPaths(xml: string, paths: readonly string[]): string {
   });
 }
 
+/** Adds the marketing pages (their data lives in this repo, not the database) to a <urlset>; skips any already listed. */
+export function addMarketingUrls(xml: string, origin = "https://doctylia.com"): string {
+  if (!xml.includes("</urlset>")) return xml; // a sitemap index: leave it alone
+  const missing = MARKETING_PAGES.filter((p) => !xml.includes(`<loc>${origin}${p.path}</loc>`));
+  if (missing.length === 0) return xml;
+  const entries = missing
+    .map((p) => `<url><loc>${origin}${p.path}</loc><lastmod>${MARKETING_UPDATED}</lastmod><changefreq>monthly</changefreq><priority>${p.group === "head" || p.group === "hub" ? "0.9" : "0.7"}</priority></url>`)
+    .join("\n");
+  return xml.replace("</urlset>", `${entries}\n</urlset>`);
+}
+
 export async function proxySitemap(
   req: Request,
   supabaseUrl: string | undefined,
@@ -55,7 +67,7 @@ export async function proxySitemap(
     if (!upstream.ok || !body.startsWith("<?xml")) {
       return new Response("sitemap unavailable", { status: 502, headers: { "Cache-Control": "no-store" } });
     }
-    const cleaned = dropPaths(body, NOINDEX_STATIC_PATHS);
+    const cleaned = addMarketingUrls(dropPaths(body, NOINDEX_STATIC_PATHS));
     return new Response(DIRECTORY_HIDDEN ? dropDirectoryHubs(cleaned) : cleaned, {
       status: 200,
       headers: {

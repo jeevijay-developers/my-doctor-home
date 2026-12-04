@@ -20,6 +20,7 @@ import { ARTICLES_BASE, ARTICLES_PAGE_SIZE, articlesPath, buildArticlesHead, isA
 import { escapeHtml, INDEXABLE, NOINDEX, renderPage } from "./injectHead";
 import { HERO_IMAGE_WIDTH, optimizedImageUrl } from "./imageUrl";
 import { buildStaticPageHead } from "./staticPages";
+import { buildMarketingHead } from "./marketingSeo";
 import { isOnlineConsultationOffered, servicesWithoutOnlineWhenOff } from "../doctorSite/onlineConsultation";
 
 export interface SeoEnv {
@@ -370,7 +371,14 @@ export async function handleSeoRequest(
   const template = await loadTemplate(origin, f);
   if (!template) return new Response("Service temporarily unavailable", { status: 503, headers: { "Cache-Control": "no-store" } });
 
-  // Static marketing pages need no upstream data, so they are served even when Supabase is unreachable.
+  // Marketing/landing pages are static data, so they are served even when Supabase is unreachable.
+  if (kind === "market") {
+    const path = url.searchParams.get("path") ?? "";
+    const head = buildMarketingHead(origin, path);
+    return head ? htmlResponse(renderPage(template, head), 200, SITE_CACHE) : notFound(template, origin, path || "/");
+  }
+
+  // Static marketing pages (about, pricing...) need no upstream data either.
   if (kind === "page") {
     const head = buildStaticPageHead(origin, url.searchParams.get("path") ?? "");
     return head ? htmlResponse(renderPage(template, head), 200, SITE_CACHE) : shell(template, kind);

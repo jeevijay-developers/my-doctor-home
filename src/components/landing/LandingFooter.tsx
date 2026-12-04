@@ -83,6 +83,9 @@ const LandingFooter = () => {
               <h4 className={col}>Product</h4>
               <ul className={list}>
                 <li><Link to="/features" className={lnk}>Features</Link></li>
+                <li><Link to="/clinic-management-software" className={lnk}>Clinic Software</Link></li>
+                <li><Link to="/doctor-website" className={lnk}>Doctor Website</Link></li>
+                <li><Link to="/solutions" className={lnk}>All Solutions</Link></li>
                 <li><Link to="/pricing" className={lnk}>Pricing</Link></li>
                 <li><Link to="/health-articles" className={lnk}>Blog</Link></li>
                 <li>{renderSectionLink("#faq", "FAQ")}</li>

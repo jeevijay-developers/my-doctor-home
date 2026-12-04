@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { dropDirectoryHubs, dropPaths, proxySitemap } from "./proxySitemap";
+import { dropDirectoryHubs, dropPaths, proxySitemap, addMarketingUrls } from "./proxySitemap";
 
 const XML = `<?xml version="1.0" encoding="UTF-8"?><urlset></urlset>`;
 const req = (qs = "") => new Request(`https://doctylia.com/api/sitemap${qs}`);
@@ -10,7 +10,9 @@ describe("proxySitemap", () => {
     const res = await proxySitemap(req(), "https://x.supabase.co/", f);
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("application/xml; charset=utf-8");
-    expect(await res.text()).toBe(XML);
+    const body = await res.text();
+    expect(body.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    expect(body).toContain("<loc>https://doctylia.com/clinic-management-software</loc>"); // marketing pages are appended
     expect((f as any).mock.calls[0][0]).toBe("https://x.supabase.co/functions/v1/sitemap");
   });
 
@@ -70,3 +72,21 @@ describe("dropPaths", () => {
     expect(body).toContain("https://doctylia.com/about");
   });
 });
+
+describe("addMarketingUrls", () => {
+  const set = `<?xml version="1.0"?><urlset>
+<url><loc>https://doctylia.com/</loc></url>
+</urlset>`;
+  it("adds each marketing page once and is idempotent", () => {
+    const once = addMarketingUrls(set);
+    expect(once).toContain("<loc>https://doctylia.com/clinic-management-software</loc>");
+    expect(once).toContain("<loc>https://doctylia.com/compare/eka-care</loc>");
+    expect(once.match(/<loc>https:\/\/doctylia\.com\/solutions<\/loc>/g)).toHaveLength(1);
+    expect(addMarketingUrls(once)).toBe(once);
+  });
+  it("leaves a sitemap index alone", () => {
+    const idx = `<sitemapindex><sitemap><loc>https://doctylia.com/sitemap.xml?part=1</loc></sitemap></sitemapindex>`;
+    expect(addMarketingUrls(idx)).toBe(idx);
+  });
+});
+

@@ -445,3 +445,25 @@ describe("handleSeoRequest - P3 doctor-aware content", () => {
     expect(solo).toContain(clinicAuthor);
   });
 });
+
+describe("handleSeoRequest - marketing pages", () => {
+  it("serves a marketing page without touching Supabase", async () => {
+    const handler = await fresh();
+    const f = fakeFetch({ "/profiles": () => new Response("boom", { status: 500 }) });
+    const res = await handler(req("kind=market&path=/clinic-management-software"), {}, f);
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain("<title>Clinic Management Software for Doctors in India</title>");
+    expect(html).toContain('<link rel="canonical" href="https://doctylia.com/clinic-management-software" />');
+    expect(html).toContain("<h1>Clinic management software for doctors in India</h1>");
+    expect(res.headers.get("Cache-Control")).toContain("s-maxage=3600");
+  });
+
+  it("404s an unknown marketing path", async () => {
+    const handler = await fresh();
+    const res = await handler(req("kind=market&path=/clinic-software-for/nobody"), env, fakeFetch({}));
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("noindex, nofollow");
+  });
+});
+

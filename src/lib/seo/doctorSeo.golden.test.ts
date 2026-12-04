@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildDoctorJsonLd, buildDoctorMeta } from "./doctorSeo";
+
+// These goldens pin the output while the directory kill switch is ON (hubs hidden). The shipped default is
+// now directory-visible; that variant is covered in clinicSeo.test.ts.
+vi.mock("../siteSwitches", () => ({ DIRECTORY_HIDDEN: true }));
 
 // Golden output captured from the single-doctor code path BEFORE multi-doctor changes.
 // Single-doctor SEO output was byte-identical until the discovery work; the only deliberate changes since:
