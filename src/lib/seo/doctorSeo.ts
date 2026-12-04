@@ -10,7 +10,7 @@ import {
   fitTitle, isAutoSeoDescription, isAutoSeoTitle, parseMapsLatLng, titleCandidates, trimDescription, TITLE_SUFFIX,
 } from "./seoText";
 
-export const DEFAULT_TITLE = "Doctylia - India's #1 Practice Management & Website Platform for Doctors";
+export const DEFAULT_TITLE = "Doctor Website & Clinic Management Software | Doctylia";
 export const DEFAULT_DESCRIPTION =
   "Doctylia gives doctors in India their own branded website, 24/7 online appointment booking, patient medical records, GST billing, AI blog writer, and WhatsApp reminders. Start your 7-day free trial.";
 

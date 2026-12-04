@@ -33,3 +33,18 @@ describe("staticPages", () => {
     expect(isStaticPagePath(null)).toBe(false);
   });
 });
+
+describe("homepage", () => {
+  const head = buildStaticPageHead(origin, "/")!;
+  it("is served to crawlers with real content, links and no unproven claims", () => {
+    expect(head.canonical).toBe("https://doctylia.com/");
+    expect(head.robots).toContain("index, follow");
+    expect(head.title).toBe("Doctor Website & Clinic Management Software | Doctylia");
+    expect(head.bodyHtml).toContain("<h1>Your own website. Your whole clinic. One login.</h1>");
+    expect(head.bodyHtml).toContain("<h2>");
+    for (const href of ["/features", "/pricing", "/doctors", "/health-articles", "/demo"]) {
+      expect(head.bodyHtml).toContain(`href="${href}"`);
+    }
+    expect(head.bodyHtml).not.toMatch(/#1|best|leading|most trusted|fastest/i);
+  });
+});

@@ -20,7 +20,7 @@ const AboutPage = () => {
     if (metaDesc) {
       metaDesc.setAttribute(
         "content",
-        "Learn about Doctylia by Jeevijay Technologies - India's #1 AI-powered website builder and clinic management platform for doctors."
+        "Learn about Doctylia by Jeevijay Technologies, India's AI-powered website builder and clinic management platform for doctors."
       );
     }
     return () => {
