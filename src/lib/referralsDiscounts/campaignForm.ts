@@ -155,7 +155,8 @@ export function previewFromForm(f: CampaignForm): string | null {
 
 // ---- programme settings (same limits as set_referral_discount_settings) ----
 export const SETTING_LIMITS: Record<Exclude<ReferralDiscountSettingKey, "referral_enabled">, { min: number; max: number; label: string }> = {
-  referral_reward_percent: { min: 1, max: 90, label: "Reward percent" },
+  referral_reward_percent: { min: 1, max: 90, label: "Referrer reward percent" },
+  referral_referee_percent: { min: 0, max: 50, label: "Invited doctor welcome percent" },
   referral_max_rewards_per_year: { min: 1, max: 100, label: "Max rewards per doctor per year" },
   referral_reward_expiry_days: { min: 7, max: 1095, label: "Reward expiry (days)" },
   referral_claim_window_days: { min: 1, max: 365, label: "Claim window (days)" },

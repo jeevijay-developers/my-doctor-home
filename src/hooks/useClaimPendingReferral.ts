@@ -20,7 +20,7 @@ export function useClaimPendingReferral(enabled: boolean) {
         const res = await claimReferral(code);
         if (res?.ok) {
           clearStoredReferral();
-          toast.success("Referral code applied.");
+          toast.success(res.welcome_percent ? `Referral code applied. You get ${res.welcome_percent}% off your first plan payment.` : "Referral code applied.");
         } else if (isTerminalClaimCode(res?.code)) {
           clearStoredReferral();
         }

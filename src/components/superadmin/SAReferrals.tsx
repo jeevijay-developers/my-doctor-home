@@ -27,12 +27,13 @@ import { rejectReasonText, SETTING_LIMITS, validateSettingInput } from "@/lib/re
 import { loadReferralDiscountSettings, SETTING_DEFAULTS, type ReferralDiscountSettings } from "@/lib/referralsDiscounts/settings";
 
 const NUM_KEYS = [
-  "referral_reward_percent", "referral_max_rewards_per_year", "referral_reward_expiry_days", "referral_claim_window_days",
+  "referral_reward_percent", "referral_referee_percent", "referral_max_rewards_per_year", "referral_reward_expiry_days", "referral_claim_window_days",
 ] as const;
 type NumKey = (typeof NUM_KEYS)[number];
 
 const HELP: Record<NumKey, string> = {
   referral_reward_percent: "Percent off the referrer's next plan payment.",
+  referral_referee_percent: "Percent off the invited doctor's first plan payment (0 = no welcome discount).",
   referral_max_rewards_per_year: "Rewards one doctor can earn in 365 days.",
   referral_reward_expiry_days: "How long an unused reward stays valid.",
   referral_claim_window_days: "How long after signing up a referral code can be added.",
@@ -54,6 +55,8 @@ const StatusBadge = ({ status }: { status: string }) => (
 
 const rewardLine = (r: SAReferralRow["reward"]) =>
   r ? `${r.percent}% · ${REWARD_LABEL[r.status] ?? r.status} · expires ${formatIstDate(r.expires_at)}` : "No reward";
+const welcomeLine = (r: SAReferralRow["welcome"]) =>
+  r ? `Welcome ${r.percent}% · ${REWARD_LABEL[r.status] ?? r.status}` : "No welcome discount";
 
 type Action = { kind: "void" | "settle"; row: SAReferralRow } | null;
 
@@ -106,7 +109,7 @@ const SettingsCard = () => {
           <div className="space-y-1">
             <label htmlFor="referral-enabled" className="text-sm font-medium">Programme on</label>
             <p className="text-xs text-muted-foreground">
-              When a referred doctor makes their first paid plan payment, the referrer earns a one-time discount.
+              The invited doctor gets a one-time welcome discount on their first plan payment, and when they pay, the referrer earns a one-time discount.
               Currently <strong>{saved.referral_enabled ? "on" : "off"}</strong>.
             </p>
           </div>
@@ -264,7 +267,7 @@ const SAReferrals = () => {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Referrer</TableHead><TableHead>Referred</TableHead><TableHead>Status</TableHead>
-                      <TableHead>Reward</TableHead><TableHead>Date</TableHead><TableHead className="text-right">Actions</TableHead>
+                      <TableHead>Referrer reward</TableHead><TableHead>Invited doctor</TableHead><TableHead>Date</TableHead><TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -279,6 +282,7 @@ const SAReferrals = () => {
                         <TableCell className="text-sm">
                           {r.reward?.status === "owed_back" ? <span className="font-semibold text-warning">{rewardLine(r.reward)}</span> : rewardLine(r.reward)}
                         </TableCell>
+                        <TableCell className="text-sm">{welcomeLine(r.welcome)}</TableCell>
                         <TableCell className="text-sm whitespace-nowrap">{formatIstDate(r.created_at)}</TableCell>
                         <TableCell>{actionsFor(r)}</TableCell>
                       </TableRow>
@@ -299,6 +303,7 @@ const SAReferrals = () => {
                       </div>
                       {reasonText(r) && <p className="text-xs text-muted-foreground">{reasonText(r)}</p>}
                       <p className={r.reward?.status === "owed_back" ? "font-semibold text-warning" : ""}>{rewardLine(r.reward)}</p>
+                      <p className="text-xs text-muted-foreground">{welcomeLine(r.welcome)}</p>
                       {actionsFor(r)}
                     </CardContent>
                   </Card>

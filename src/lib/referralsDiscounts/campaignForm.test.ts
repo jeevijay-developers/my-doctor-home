@@ -89,6 +89,9 @@ describe("settings + reasons", () => {
   it("validates ranges like the SQL", () => {
     expect(validateSettingInput("referral_reward_percent", "90")).toBeNull();
     expect(validateSettingInput("referral_reward_percent", "91")).not.toBeNull();
+    expect(validateSettingInput("referral_referee_percent", "0")).toBeNull();
+    expect(validateSettingInput("referral_referee_percent", "50")).toBeNull();
+    expect(validateSettingInput("referral_referee_percent", "51")).not.toBeNull();
     expect(validateSettingInput("referral_reward_expiry_days", "6")).not.toBeNull();
     expect(validateSettingInput("discount_min_charge", "1")).toBeNull();
     expect(validateSettingInput("discount_min_charge", "1.5")).not.toBeNull();

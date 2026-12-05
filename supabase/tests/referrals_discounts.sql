@@ -1,4 +1,4 @@
--- Referral + discount regression checks (run AFTER 20261205130000_referrals_and_discounts.sql is applied).
+-- Referral + discount regression checks (run AFTER 20261205130000_referrals_and_discounts.sql and 20261206150000_referral_welcome_discount.sql are applied).
 --   npx supabase db query --linked -f supabase/tests/referrals_discounts.sql
 -- One transaction, rolled back; any failed check raises. Needs >= 2 doctor profiles with different phones.
 BEGIN;
@@ -29,6 +29,8 @@ BEGIN
 
   UPDATE public.platform_settings SET value = to_jsonb(true) WHERE key = 'referral_enabled';
   UPDATE public.platform_settings SET value = to_jsonb(20)   WHERE key = 'referral_reward_percent';
+  -- this file tests the referrer side on its own; the invited doctor's welcome discount is covered by referrals_welcome.sql
+  INSERT INTO public.platform_settings (key, value) VALUES ('referral_referee_percent', to_jsonb(0)) ON CONFLICT (key) DO UPDATE SET value = to_jsonb(0);
   UPDATE public.platform_settings SET value = to_jsonb(10)   WHERE key = 'referral_max_rewards_per_year';
   UPDATE public.platform_settings SET value = to_jsonb(60)   WHERE key = 'discount_max_percent';
   UPDATE public.platform_settings SET value = to_jsonb(100)  WHERE key = 'discount_min_charge';

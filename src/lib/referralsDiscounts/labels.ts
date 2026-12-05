@@ -3,6 +3,7 @@ import type { DiscountQuote } from "./api";
 /** The line shown next to a discount: 'Winter Sale', 'Coupon X', 'Referral reward 20%'. */
 export function discountSourceLabel(q: Pick<DiscountQuote, "source" | "campaign_name" | "percent"> | null, code?: string | null): string {
   if (!q || !q.source) return "Discount";
+  if (q.source === "referral_welcome") return q.percent ? `Welcome discount ${q.percent}%` : "Welcome discount";
   if (q.source === "referral") return q.percent ? `Referral reward ${q.percent}%` : "Referral reward";
   if (q.source === "coupon") return code ? `Coupon ${code}` : q.campaign_name ? `Coupon ${q.campaign_name}` : "Coupon";
   return q.campaign_name || "Sale";
