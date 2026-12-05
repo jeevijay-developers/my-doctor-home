@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
-  WHATSAPP_TEMPLATES, amountParam, buildCheckupReminder, buildPharmacyBatchRecall, buildPrescriptionReady, buildTemplate, doctorParam,
+  WHATSAPP_TEMPLATES, amountParam, buildCheckupReminder, buildPharmacyBatchRecall, buildPharmacyBill, buildPharmacyPaymentDue,
+  buildPharmacyPaymentReceived, buildPharmacyReturn, clinicParam, paymentModeParam, buildPrescriptionReady, buildTemplate, doctorParam,
   formatDateLabel, formatTimeLabel, manageSuffix, safeParam, templateNeedsAppointment, whatsappRecipient,
 } from "./whatsappTemplates";
 
 describe("whatsappTemplates", () => {
-  it("defines all 14 approved templates plus the pharmacy recall", () => {
-    expect(Object.keys(WHATSAPP_TEMPLATES)).toHaveLength(15);
+  it("defines the 14 appointment templates plus the 5 pharmacy ones", () => {
+    expect(Object.keys(WHATSAPP_TEMPLATES)).toHaveLength(19);
   });
 
   it("formats dates and the mixed time_slot formats found in the data", () => {
@@ -117,5 +118,37 @@ describe("pharmacy_batch_recall template", () => {
     expect(templateNeedsAppointment("pharmacy_batch_recall")).toBe(false);
     expect(templateNeedsAppointment("appointment_confirmed")).toBe(true);
     expect(templateNeedsAppointment("prescription_ready")).toBe(true);
+  });
+
+  it("never routes pharmacy messages through the appointment lookup", () => {
+    for (const t of ["pharmacy_bill_generated", "pharmacy_payment_due", "pharmacy_payment_received", "pharmacy_return_processed"] as const) {
+      expect(templateNeedsAppointment(t)).toBe(false);
+    }
+  });
+
+  it("builds the pharmacy bill with the approved variable order", () => {
+    const b = buildPharmacyBill("Rahul Sharma", "Sunrise Clinic", "INV-2026-0142", 845.5, "2026-12-05T06:00:00Z", true);
+    expect(b.metaTemplateName).toBe("pharmacy_bill_generated");
+    expect(b.bodyParams).toEqual(["Rahul Sharma", "Sunrise Clinic", "INV-2026-0142", "845.50", "5 Dec 2026", "Paid"]);
+    expect(b.buttonUrlParam).toBeNull();
+    expect(b.preview).toContain("Bill no: INV-2026-0142\nAmount: ₹845.50");
+    expect(buildPharmacyBill(null, "X", null, 10, "2026-12-05", false).bodyParams).toEqual(["Patient", "X", "See your printed bill", "10", "5 Dec 2026", "Due"]);
+  });
+
+  it("builds payment due, payment received and return messages", () => {
+    expect(buildPharmacyPaymentDue("Asha", "Sunrise Clinic", 1240, 2, "2026-11-20T05:00:00Z").bodyParams)
+      .toEqual(["Asha", "Sunrise Clinic", "1,240", "2", "20 Nov 2026"]);
+    expect(buildPharmacyPaymentReceived("Asha", 1240, "Sunrise Clinic", "2026-12-05T05:00:00Z", "UPI", 2).bodyParams)
+      .toEqual(["Asha", "1,240", "Sunrise Clinic", "5 Dec 2026", "UPI", "2"]);
+    expect(buildPharmacyReturn("Asha", "INV-2026-0142", "Sunrise Clinic", "2026-12-05T05:00:00Z", 210).bodyParams)
+      .toEqual(["Asha", "INV-2026-0142", "Sunrise Clinic", "5 Dec 2026", "210"]);
+  });
+
+  it("prints the clinic name and payment modes cleanly", () => {
+    expect(clinicParam("  Sunrise Clinic ", "Dr. Rao")).toBe("Sunrise Clinic");
+    expect(clinicParam("", "Dr. Rao")).toBe("Dr. Rao");
+    expect(clinicParam(null, null)).toBe("our pharmacy");
+    expect(paymentModeParam(["upi", "cash", "upi"])).toBe("UPI, Cash");
+    expect(paymentModeParam([null])).toBe("Paid at the pharmacy");
   });
 });

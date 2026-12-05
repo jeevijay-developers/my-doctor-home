@@ -17,7 +17,8 @@ import {
 } from "../_shared/notificationProviders.ts";
 import { enforceRateLimit } from "../_shared/rateLimit.ts";
 import {
-  amountParam, buildPharmacyBatchRecall, buildTemplate, doctorParam, formatDateLabel, formatTimeLabel, isWhatsAppTemplateName,
+  amountParam, buildPharmacyBatchRecall, buildPharmacyBill, buildPharmacyPaymentDue, buildPharmacyPaymentReceived,
+  buildPharmacyReturn, buildTemplate, clinicParam, doctorParam, paymentModeParam, formatDateLabel, formatTimeLabel, isWhatsAppTemplateName,
   manageSuffix, safeParam, templateNeedsAppointment, whatsappRecipient, type BuiltTemplate, type WhatsAppTemplateName,
 } from "../_shared/whatsappTemplates.ts";
 
@@ -73,6 +74,8 @@ Deno.serve(async (req) => {
   const started = Date.now();
   const { data: enqueued, error: remErr } = await admin.rpc("enqueue_whatsapp_time_reminders");
   if (remErr) console.error("whatsapp-worker: reminder enqueue failed", { code: remErr.code, message: remErr.message });
+  const { error: dueErr } = await admin.rpc("enqueue_pharmacy_payment_due_reminders");
+  if (dueErr) console.error("whatsapp-worker: pharmacy due enqueue failed", { code: dueErr.code, message: dueErr.message });
 
   const { data: claimed, error: claimErr } = await admin.rpc("claim_whatsapp_outbox", { batch_limit: BATCH });
   if (claimErr) {
@@ -122,7 +125,7 @@ async function processRow(row: OutboxRow, clinics: Map<string, Clinic | null>, d
     return "skipped";
   }
   if (!templateNeedsAppointment(row.template_name)) {
-    return await processNonAppointmentRow(row);
+    return await processNonAppointmentRow(row, clinics);
   }
   if (!row.appointment_id) {
     await finish(row, "skipped", "No appointment");
@@ -206,20 +209,17 @@ async function processRow(row: OutboxRow, clinics: Map<string, Clinic | null>, d
 }
 
 /**
- * Messages that are not about an appointment (today only the pharmacy batch recall). Everything the
- * message needs is on the outbox payload; the free-text staff note in it is never sent to the patient.
+ * Pharmacy messages (not about an appointment). The recall carries what it needs on its payload
+ * (its free-text staff note is never sent); the others re-read the sale now, so the message
+ * shows current figures and is skipped when it no longer applies.
  */
-async function processNonAppointmentRow(row: OutboxRow): Promise<string> {
-  if (row.template_name !== "pharmacy_batch_recall") {
-    await finish(row, "skipped", `Unsupported non-appointment template ${row.template_name}`);
+async function processNonAppointmentRow(row: OutboxRow, clinics: Map<string, Clinic | null>): Promise<string> {
+  const prepared = await preparePharmacyMessage(row, clinics);
+  if ("skip" in prepared) {
+    await finish(row, "skipped", prepared.skip);
     return "skipped";
   }
-
-  const to = whatsappRecipient(String(row.payload.patient_phone ?? ""));
-  if (!to) {
-    await finish(row, "skipped", "No valid WhatsApp number");
-    return "skipped";
-  }
+  const { to, built } = prepared;
 
   const limited = await enforceRateLimit(admin, { key: `notify:whatsapp:auto:${row.doctor_id}`, ...RATE_LIMIT });
   if (limited) {
@@ -230,11 +230,6 @@ async function processNonAppointmentRow(row: OutboxRow): Promise<string> {
     }).eq("id", row.id);
     return "deferred";
   }
-
-  const built = buildPharmacyBatchRecall(
-    typeof row.payload.patient_name === "string" ? row.payload.patient_name : null,
-    typeof row.payload.clinic_name === "string" ? row.payload.clinic_name : null,
-  );
 
   // One log row per outbox row (same dedupe key). A retry reuses it; one already sent is never resent.
   const { data: existing } = await admin.from("notification_logs").select("id, status").eq("dedupe_key", row.dedupe_key).maybeSingle();
@@ -270,6 +265,94 @@ async function processNonAppointmentRow(row: OutboxRow): Promise<string> {
   }
   await finish(row, "sent", null);
   return sent.status;
+}
+
+type Prepared = { to: string; built: BuiltTemplate } | { skip: string };
+
+type PharmacySale = {
+  id: string; doctor_id: string; patient_id: string | null; invoice_id: string | null; label_number: number | null;
+  total_amount: number; payment_status: string; payment_method: string | null; created_at: string;
+};
+const SALE_COLUMNS = "id, doctor_id, patient_id, invoice_id, label_number, total_amount, payment_status, payment_method, created_at";
+
+const payloadText = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
+
+/** Recipient + built template for a pharmacy outbox row, or why it no longer applies. */
+async function preparePharmacyMessage(row: OutboxRow, clinics: Map<string, Clinic | null>): Promise<Prepared> {
+  const t = row.template_name as WhatsAppTemplateName;
+
+  if (t === "pharmacy_batch_recall") {
+    const to = whatsappRecipient(String(row.payload.patient_phone ?? ""));
+    if (!to) return { skip: "No valid WhatsApp number" };
+    return { to, built: buildPharmacyBatchRecall(payloadText(row.payload.patient_name), payloadText(row.payload.clinic_name)) };
+  }
+
+  const patientId = payloadText(row.payload.patient_id);
+  if (!patientId) return { skip: "No patient" };
+  const { data: patient, error: pErr } = await admin.from("patients").select("name, phone, doctor_id").eq("id", patientId).maybeSingle();
+  if (pErr) throw new Error(`patient load failed: ${pErr.message}`);
+  if (!patient || patient.doctor_id !== row.doctor_id) return { skip: "Patient no longer exists" };
+  const to = whatsappRecipient(patient.phone as string | null);
+  if (!to) return { skip: "No valid WhatsApp number" };
+  const name = (patient.name as string | null) ?? null;
+  const c = await loadClinic(row.doctor_id, clinics);
+  const clinic = clinicParam(c?.clinic_name, c?.full_name);
+  const now = new Date().toISOString();
+
+  switch (t) {
+    case "pharmacy_bill_generated": {
+      const sale = await loadSale(payloadText(row.payload.sale_id), row.doctor_id);
+      if (!sale) return { skip: "Sale no longer exists" };
+      if (sale.payment_status === "refunded" || Number(sale.total_amount) <= 0) return { skip: "Bill fully returned" };
+      return { to, built: buildPharmacyBill(name, clinic, await billNumber(sale), Number(sale.total_amount), sale.created_at, sale.payment_status === "paid") };
+    }
+    case "pharmacy_payment_received": {
+      const ids = Array.isArray(row.payload.sale_ids) ? (row.payload.sale_ids as unknown[]).map(String) : [];
+      if (!ids.length) return { skip: "No bills" };
+      const { data, error } = await admin.from("pharmacy_sales").select(SALE_COLUMNS)
+        .in("id", ids.slice(0, 200)).eq("doctor_id", row.doctor_id).eq("payment_status", "paid");
+      if (error) throw new Error(`sales load failed: ${error.message}`);
+      const sales = (data ?? []) as unknown as PharmacySale[];
+      const total = sales.reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
+      if (!sales.length || total <= 0) return { skip: "Nothing collected" };
+      return { to, built: buildPharmacyPaymentReceived(name, total, clinic, now, paymentModeParam(sales.map((s) => s.payment_method)), sales.length) };
+    }
+    case "pharmacy_return_processed": {
+      const sale = await loadSale(payloadText(row.payload.sale_id), row.doctor_id);
+      if (!sale) return { skip: "Sale no longer exists" };
+      const refund = Number(row.payload.refund_amount);
+      if (!Number.isFinite(refund) || refund <= 0) return { skip: "No refund amount" };
+      return { to, built: buildPharmacyReturn(name, await billNumber(sale), clinic, now, refund) };
+    }
+    case "pharmacy_payment_due": {
+      const { data, error } = await admin.from("pharmacy_sales").select("total_amount, created_at")
+        .eq("doctor_id", row.doctor_id).eq("patient_id", patientId).eq("payment_status", "unpaid").gt("total_amount", 0)
+        .order("created_at", { ascending: true }).limit(500);
+      if (error) throw new Error(`outstanding load failed: ${error.message}`);
+      const bills = data ?? [];
+      const total = bills.reduce((sum, b) => sum + Number(b.total_amount || 0), 0);
+      if (!bills.length || total <= 0) return { skip: "Balance already cleared" };
+      return { to, built: buildPharmacyPaymentDue(name, clinic, total, bills.length, bills[0].created_at as string) };
+    }
+    default:
+      return { skip: `Unsupported template ${t}` };
+  }
+}
+
+async function loadSale(id: string | null, doctorId: string): Promise<PharmacySale | null> {
+  if (!id) return null;
+  const { data, error } = await admin.from("pharmacy_sales").select(SALE_COLUMNS).eq("id", id).eq("doctor_id", doctorId).maybeSingle();
+  if (error) throw new Error(`sale load failed: ${error.message}`);
+  return (data as unknown as PharmacySale | null) ?? null;
+}
+
+/** The invoice number printed on the bill (INV-2026-0012), else the sale label number. */
+async function billNumber(sale: PharmacySale): Promise<string | null> {
+  if (sale.invoice_id) {
+    const { data } = await admin.from("invoices").select("invoice_number").eq("id", sale.invoice_id).maybeSingle();
+    if (data?.invoice_number) return String(data.invoice_number);
+  }
+  return sale.label_number != null ? String(sale.label_number) : null;
 }
 
 /** Why a queued message no longer applies, or null when it should still go out. */
