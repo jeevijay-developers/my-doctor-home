@@ -1,4 +1,4 @@
-// The 14 appointment WhatsApp message templates approved in Meta WhatsApp Manager, with the exact order
+// The appointment and pharmacy WhatsApp message templates approved in Meta WhatsApp Manager, with the exact order
 // of their body variables ({{1}}, {{2}}, ...) and the suffix of their dynamic URL button.
 // The preview text mirrors the approved wording; it is what notification_logs.message stores.
 //
@@ -27,7 +27,11 @@ export type WhatsAppTemplateName =
   | "prescription_ready"
   | "checkup_reminder"
   | "review_request"
-  | "pharmacy_batch_recall";
+  | "pharmacy_batch_recall"
+  | "pharmacy_bill_generated"
+  | "pharmacy_payment_due"
+  | "pharmacy_payment_received"
+  | "pharmacy_return_processed";
 
 type TemplateDef = {
   params: number;
@@ -101,6 +105,27 @@ export const WHATSAPP_TEMPLATES: Record<WhatsAppTemplateName, TemplateDef> = {
     params: 2, hasButton: false,
     preview: (p) => `Hello ${p[0]}, this is ${p[1]}. We would like to speak with you about a recent purchase from our pharmacy. Please call the clinic at your earliest convenience. Thank you.`,
   },
+  // Pharmacy bills and payments: amounts and bill numbers only, never medicine names.
+  pharmacy_bill_generated: {
+    // [patient, clinic, bill no, amount, date, payment status]
+    params: 6, hasButton: false,
+    preview: (p) => `Hello ${p[0]}, thank you for your purchase at ${p[1]}.\n\nBill no: ${p[2]}\nAmount: ₹${p[3]}\nDate: ${p[4]}\nPayment status: ${p[5]}\n\nPlease keep this message for your records. For any questions about your bill, please contact the pharmacy.`,
+  },
+  pharmacy_payment_due: {
+    // [patient, clinic, pending amount, pending bills, oldest bill date]
+    params: 5, hasButton: false,
+    preview: (p) => `Hello ${p[0]}, this is a reminder from ${p[1]}.\n\nPending balance: ₹${p[2]}\nPending bills: ${p[3]}\nOldest bill date: ${p[4]}\n\nPlease clear the balance at your next visit or contact the pharmacy for payment options. Thank you.`,
+  },
+  pharmacy_payment_received: {
+    // [patient, amount, clinic, date, payment mode, bills cleared]
+    params: 6, hasButton: false,
+    preview: (p) => `Hello ${p[0]}, we have received your payment of ₹${p[1]} at ${p[2]} on ${p[3]}.\n\nPayment mode: ${p[4]}\nBills cleared: ${p[5]}\n\nThank you for your payment.`,
+  },
+  pharmacy_return_processed: {
+    // [patient, bill no, clinic, date, refund amount]
+    params: 5, hasButton: false,
+    preview: (p) => `Hello ${p[0]}, your return against bill ${p[1]} at ${p[2]} has been processed on ${p[3]}.\n\nRefund amount: ₹${p[4]}\n\nIf you have any questions, please contact the pharmacy. Thank you.`,
+  },
 };
 
 export function isWhatsAppTemplateName(v: unknown): v is WhatsAppTemplateName {
@@ -116,7 +141,21 @@ export function safeParam(value: unknown, fallback: string): string {
 
 /** False for templates that are not about an appointment (the worker then skips the appointment lookup). */
 export function templateNeedsAppointment(name: WhatsAppTemplateName): boolean {
-  return name !== "pharmacy_batch_recall";
+  return !name.startsWith("pharmacy_");
+}
+
+/** Clinic name as the pharmacy templates print it ("at {{n}}"): clinic name, else owner name. */
+export function clinicParam(clinicName: string | null | undefined, ownerName: string | null | undefined): string {
+  const clinic = (clinicName ?? "").trim();
+  return clinic ? safeParam(clinic, "our pharmacy") : safeParam(ownerName, "our pharmacy");
+}
+
+const PAYMENT_MODE: Record<string, string> = { cash: "Cash", upi: "UPI", card: "Card", online: "Online" };
+
+/** "upi" -> "UPI"; several modes -> "UPI, Cash"; none known -> "Paid at the pharmacy". */
+export function paymentModeParam(methods: Array<string | null | undefined>): string {
+  const labels = [...new Set(methods.map((m) => PAYMENT_MODE[(m ?? "").trim().toLowerCase()]).filter(Boolean))];
+  return labels.length ? labels.join(", ") : "Paid at the pharmacy";
 }
 
 /** Doctor name as the templates print it after "Dr.". */
@@ -246,6 +285,51 @@ export function buildPharmacyBatchRecall(patientName: string | null, clinicName:
   return buildTemplate(
     "pharmacy_batch_recall",
     [safeParam(patientName, "Patient"), safeParam(clinicName, "the clinic")],
+    null,
+  );
+}
+
+/** pharmacy_bill_generated: [patient, clinic, bill no, amount, date, "Paid" / "Due"]. */
+export function buildPharmacyBill(
+  patientName: string | null, clinic: string, billNo: string | null, amount: number, saleDate: string, paid: boolean,
+): BuiltTemplate {
+  return buildTemplate(
+    "pharmacy_bill_generated",
+    [safeParam(patientName, "Patient"), clinic, safeParam(billNo, "See your printed bill"), amountParam(amount),
+      formatDateLabel(saleDate) ?? "today", paid ? "Paid" : "Due"],
+    null,
+  );
+}
+
+/** pharmacy_payment_due: [patient, clinic, pending amount, pending bills, oldest bill date]. */
+export function buildPharmacyPaymentDue(
+  patientName: string | null, clinic: string, amount: number, bills: number, oldestDate: string,
+): BuiltTemplate {
+  return buildTemplate(
+    "pharmacy_payment_due",
+    [safeParam(patientName, "Patient"), clinic, amountParam(amount), String(bills), formatDateLabel(oldestDate) ?? "-"],
+    null,
+  );
+}
+
+/** pharmacy_payment_received: [patient, amount, clinic, date, payment mode, bills cleared]. */
+export function buildPharmacyPaymentReceived(
+  patientName: string | null, amount: number, clinic: string, paidAt: string, mode: string, bills: number,
+): BuiltTemplate {
+  return buildTemplate(
+    "pharmacy_payment_received",
+    [safeParam(patientName, "Patient"), amountParam(amount), clinic, formatDateLabel(paidAt) ?? "today", mode, String(bills)],
+    null,
+  );
+}
+
+/** pharmacy_return_processed: [patient, bill no, clinic, date, refund amount]. */
+export function buildPharmacyReturn(
+  patientName: string | null, billNo: string | null, clinic: string, processedAt: string, refund: number,
+): BuiltTemplate {
+  return buildTemplate(
+    "pharmacy_return_processed",
+    [safeParam(patientName, "Patient"), safeParam(billNo, "your recent bill"), clinic, formatDateLabel(processedAt) ?? "today", amountParam(refund)],
     null,
   );
 }
