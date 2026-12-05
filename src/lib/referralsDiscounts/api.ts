@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 export type PlanTier = "pro" | "premium";
 export type BillingPeriod = "monthly" | "annual";
 
-export type DiscountSource = "coupon" | "sale" | "referral";
+export type DiscountSource = "coupon" | "sale" | "referral" | "referral_welcome";
 
 /** Why a typed coupon was not applied. 'ok' / 'better_offer' mean the code itself was valid. */
 export type CouponStatus =
@@ -28,10 +28,12 @@ export interface DiscountQuote {
 export interface MyReferrals {
   enabled: boolean;
   reward_percent: number;
+  /** Welcome discount the invited doctor gets on their first plan payment (0 = off). */
+  referee_percent: number;
   max_per_year: number;
   expiry_days: number;
   referrals: { name: string; status: "pending" | "qualified" | "rejected" | "void"; created_at: string; qualified_at: string | null }[];
-  rewards: { id: string; percent: number; status: RewardStatus; expires_at: string; created_at: string }[];
+  rewards: { id: string; percent: number; status: RewardStatus; expires_at: string; created_at: string; kind: "referrer" | "referee" }[];
 }
 
 export type RewardStatus = "available" | "reserved" | "used" | "void" | "owed_back" | "settled";
@@ -82,6 +84,8 @@ export interface SAReferralRow {
   referred_id: string;
   referred_name: string | null;
   reward: { id: string; percent: number; status: RewardStatus; expires_at: string } | null;
+  /** The invited doctor's own welcome discount, if the programme gave one. */
+  welcome: { id: string; percent: number; status: RewardStatus; expires_at: string } | null;
 }
 
 export interface SARedemptions {
@@ -90,7 +94,7 @@ export interface SARedemptions {
 }
 
 export type ReferralDiscountSettingKey =
-  | "referral_enabled" | "referral_reward_percent" | "referral_max_rewards_per_year"
+  | "referral_enabled" | "referral_reward_percent" | "referral_referee_percent" | "referral_max_rewards_per_year"
   | "referral_reward_expiry_days" | "referral_claim_window_days"
   | "discount_max_percent" | "discount_min_charge";
 
@@ -107,7 +111,7 @@ async function call<T>(name: string, args?: Record<string, unknown>): Promise<T>
 export const getDiscountQuote = (p: { tier: PlanTier; period: BillingPeriod; list: number; code?: string | null }) =>
   call<DiscountQuote>("get_discount_quote", { _tier: p.tier, _period: p.period, _list: p.list, _code: p.code ?? null });
 export const getMyReferralCode = () => call<string>("get_my_referral_code");
-export const claimReferral = (code: string) => call<{ ok: boolean; code?: ClaimReferralCode }>("claim_referral", { _code: code });
+export const claimReferral = (code: string) => call<{ ok: boolean; code?: ClaimReferralCode; welcome_percent?: number | null }>("claim_referral", { _code: code });
 export const getMyReferrals = () => call<MyReferrals>("get_my_referrals");
 export const getActiveSale = () => call<ActiveSale | null>("get_active_sale");
 

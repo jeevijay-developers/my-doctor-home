@@ -152,7 +152,7 @@ const Onboarding = () => {
       if (res?.ok) {
         clearStoredReferral();
         setRefDone(true);
-        toast.success("Referral code applied.");
+        toast.success(res.welcome_percent ? `Referral code applied. You get ${res.welcome_percent}% off your first plan payment.` : "Referral code applied.");
       } else {
         if (isTerminalClaimCode(res?.code)) clearStoredReferral();
         toast.error(claimReferralMessage(res?.code));

@@ -27,7 +27,10 @@ const ReferralPage = ({ embedded = false }: { embedded?: boolean }) => {
   const data = info.data;
   const link = code.data ? referralLink(window.location.origin, code.data) : "";
   const referrals = data.referrals ?? [];
-  const rewards = data.rewards ?? [];
+  const allRewards = data.rewards ?? [];
+  const rewards = allRewards.filter((r) => r.kind !== "referee");
+  const welcome = allRewards.find((r) => r.kind === "referee") ?? null;
+  const welcomeLive = !!welcome && welcome.status === "available" && new Date(welcome.expires_at).getTime() > Date.now();
   const qualified = referrals.filter((r) => r.status === "qualified").length;
   const pending = referrals.filter((r) => r.status === "pending").length;
   const available = rewards.filter((r) => r.status === "available" && new Date(r.expires_at).getTime() > Date.now()).length;
@@ -49,12 +52,22 @@ const ReferralPage = ({ embedded = false }: { embedded?: boolean }) => {
         {embedded
           ? <h2 className="font-heading text-lg font-bold text-navy">Refer &amp; Earn</h2>
           : <h1 className="font-heading text-xl font-bold text-navy sm:text-2xl">Refer &amp; Earn</h1>}
-        <p className="text-sm text-muted-foreground">Invite other doctors to Doctylia and get {pct(data.reward_percent)} off your next plan payment for each one who subscribes.</p>
+        <p className="text-sm text-muted-foreground">Invite other doctors to Doctylia. {data.referee_percent > 0 ? `They get ${pct(data.referee_percent)} off their first plan payment, and you` : "You"} get {pct(data.reward_percent)} off your next plan payment for each one who subscribes.</p>
       </div>
 
       {!data.enabled && (
         <div role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
           The referral programme isn't running right now. Your code and any rewards you have are kept.
+        </div>
+      )}
+
+      {welcome && (
+        <div role="status" className={`rounded-lg border p-3 text-sm ${welcomeLive ? "border-success/40 bg-success/10" : "border-border bg-muted/40 text-muted-foreground"}`} data-testid="welcome-discount">
+          {welcomeLive
+            ? `You were invited by another doctor: ${pct(welcome.percent)} off your first plan payment, applied automatically at checkout (valid until ${formatIstDate(welcome.expires_at)}).`
+            : welcome.status === "used" || welcome.status === "reserved" || welcome.status === "settled"
+              ? `Your ${pct(welcome.percent)} welcome discount was used on your first plan payment.`
+              : `Your ${pct(welcome.percent)} welcome discount is no longer available.`}
         </div>
       )}
 
@@ -85,11 +98,11 @@ const ReferralPage = ({ embedded = false }: { embedded?: boolean }) => {
         <CardContent>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
             <li>Share your link with a doctor who isn't on Doctylia yet.</li>
-            <li>They sign up with it and subscribe to a paid plan.</li>
+            <li>They sign up with it{data.referee_percent > 0 ? ` and get ${pct(data.referee_percent)} off their first plan payment` : ""}, then subscribe to a paid plan.</li>
             <li>You get {pct(data.reward_percent)} off your next plan payment, applied automatically at checkout.</li>
           </ol>
           <p className="mt-2 text-xs text-muted-foreground">
-            Up to {data.max_per_year} rewards a year. A reward expires {data.expiry_days} days after you earn it. The doctor you refer pays the normal price.
+            Up to {data.max_per_year} rewards a year. A reward expires {data.expiry_days} days after you earn it. Only one discount applies to each payment: the biggest one.
           </p>
         </CardContent>
       </Card>

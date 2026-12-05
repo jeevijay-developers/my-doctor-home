@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 export interface ReferralDiscountSettings {
   referral_enabled: boolean;
   referral_reward_percent: number;
+  referral_referee_percent: number;
   referral_max_rewards_per_year: number;
   referral_reward_expiry_days: number;
   referral_claim_window_days: number;
@@ -13,6 +14,7 @@ export interface ReferralDiscountSettings {
 export const SETTING_DEFAULTS: ReferralDiscountSettings = {
   referral_enabled: false,
   referral_reward_percent: 20,
+  referral_referee_percent: 10,
   referral_max_rewards_per_year: 10,
   referral_reward_expiry_days: 365,
   referral_claim_window_days: 30,
@@ -31,6 +33,7 @@ export async function loadReferralDiscountSettings(): Promise<ReferralDiscountSe
   return {
     referral_enabled: map.referral_enabled === true,
     referral_reward_percent: num(map.referral_reward_percent, d.referral_reward_percent),
+    referral_referee_percent: num(map.referral_referee_percent, d.referral_referee_percent),
     referral_max_rewards_per_year: num(map.referral_max_rewards_per_year, d.referral_max_rewards_per_year),
     referral_reward_expiry_days: num(map.referral_reward_expiry_days, d.referral_reward_expiry_days),
     referral_claim_window_days: num(map.referral_claim_window_days, d.referral_claim_window_days),
