@@ -11,7 +11,6 @@ export interface MrInvite {
   state: string;
   city: string;
   clinic_name: string | null;
-  suggested_plan: "pro" | "premium";
   notes: string | null;
   status: string;
   /** 'invited' | 'expired' (expiry is worked out by the database) */
@@ -32,7 +31,6 @@ const toArgs = (v: InviteFormValues) => ({
   _state: v.state,
   _city: v.city,
   _clinic_name: v.clinicName,
-  _suggested_plan: v.suggestedPlan,
   _notes: v.notes,
   _contact_consent: v.consent,
 });

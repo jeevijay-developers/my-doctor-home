@@ -7,6 +7,7 @@ import type { Session } from "@supabase/supabase-js";
 import { toast } from "sonner";
 import PhoneOtpForm from "@/components/auth/PhoneOtpForm";
 import { resolvePostLoginDestination } from "@/lib/auth/resolveDestination";
+import { captureMrCode } from "@/lib/mrReferral";
 import loginDoctor from "@/assets/login-doctor.png";
 import avatar1 from "@/assets/testimonial-doctor-1.webp";
 import avatar2 from "@/assets/testimonial-doctor-2.webp";
@@ -18,8 +19,19 @@ const Auth = () => {
     searchParams.get("mode") === "login" ? "login" : "signup"
   );
   const [checkingSession, setCheckingSession] = useState(true);
+
+  // An MR referral link (?mr=CODE) is remembered for the tab and sent with the Doctor signup. Signup mode opens on
+  // Doctor by default, which is also what an invited doctor needs.
+  const mrParam = searchParams.get("mr");
+  useEffect(() => {
+    captureMrCode(mrParam);
+  }, [mrParam]);
   const [accountType, setAccountType] = useState<"doctor" | "mr">("doctor");
   const navigate = useNavigate();
+
+  // From the WhatsApp invite link: only a starting value for the phone box, the OTP still verifies it.
+  const rawPhone = searchParams.get("phone") ?? "";
+  const initialPhone = /^[6-9]d{9}$/.test(rawPhone) ? rawPhone : "";
 
   const rawNext = searchParams.get("next");
   const safeNext =
@@ -266,6 +278,7 @@ const Auth = () => {
                 onRequestSignup={() => setMode("signup")}
                 onRequestLogin={() => setMode("login")}
                 onAccountTypeChange={setAccountType}
+                initialPhone={initialPhone}
               />
 
               <div className="text-center mt-5 text-sm text-muted-foreground">

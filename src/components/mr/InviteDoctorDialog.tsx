@@ -10,8 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import SpecializationSelect from "@/components/shared/SpecializationSelect";
 import { useMrInvites, type MrInvite } from "@/hooks/useMrInvites";
+import { useMrReferral } from "@/hooks/useMrReferral";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
-import { TIER_LABELS } from "@/lib/planFeatures";
 import {
   buildInviteMessage,
   buildWhatsAppUrl,
@@ -38,7 +38,6 @@ const toForm = (i: MrInvite): InviteFormValues => ({
   state: i.state,
   city: i.city,
   clinicName: i.clinic_name ?? "",
-  suggestedPlan: i.suggested_plan,
   notes: i.notes ?? "",
   consent: true,
 });
@@ -177,20 +176,6 @@ const InviteDoctorDialog = ({ state, onClose, onSaved, onAddAnother }: Props) =>
               </div>
 
               <div>
-                <Label htmlFor="invPlan">Suggested plan</Label>
-                <Select value={values.suggestedPlan} onValueChange={(v) => setField("suggestedPlan", v as "pro" | "premium")}>
-                  <SelectTrigger id="invPlan" className={cn("h-11", errors.suggestedPlan && "border-destructive")}>
-                    <SelectValue placeholder="Choose a plan" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pro">{TIER_LABELS.pro}</SelectItem>
-                    <SelectItem value="premium">{TIER_LABELS.premium}</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Err text={errors.suggestedPlan} />
-              </div>
-
-              <div>
                 <Label htmlFor="invNotes">Notes (optional)</Label>
                 <Textarea id="invNotes" rows={3} value={values.notes} onChange={(e) => setField("notes", e.target.value)}
                   aria-invalid={!!errors.notes} className={border("notes")} />
@@ -225,7 +210,8 @@ const InviteDoctorDialog = ({ state, onClose, onSaved, onAddAnother }: Props) =>
 };
 
 const ShareView = ({ name, phone, onClose, onAddAnother }: { name: string; phone: string; onClose: () => void; onAddAnother: () => void }) => {
-  const message = buildInviteMessage(name);
+  const { code } = useMrReferral();
+  const message = buildInviteMessage(name, phone, code);
 
   const copy = async () => {
     try {

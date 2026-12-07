@@ -2,8 +2,8 @@ import { Link } from "react-router-dom";
 import type { MrInvite } from "@/hooks/useMrInvites";
 import StatusPill from "./StatusPill";
 
-const planLabel = (p: MrInvite["suggested_plan"]) => `${p === "premium" ? "Premium" : "Pro"} (suggested)`;
-const pill = (i: MrInvite) => (i.effective_status === "expired" ? "expired" : "invited");
+const pill = (i: MrInvite) =>
+  i.effective_status === "expired" ? "expired" : i.effective_status === "signed_up" ? "signed_up" : "invited";
 
 // Latest invites. Cycle and "This month" stay "—" until doctors sign up and pay.
 const RecentDoctorsTable = ({ invites, loading }: { invites: MrInvite[]; loading: boolean }) => (
@@ -26,7 +26,7 @@ const RecentDoctorsTable = ({ invites, loading }: { invites: MrInvite[]; loading
         <table className="hidden w-full text-left text-sm md:table">
           <thead>
             <tr className="border-b border-[#E2E8F0] text-slate-600">
-              {["Doctor", "City", "Plan", "Status", "Cycle", "This month"].map((h) => (
+              {["Doctor", "City", "Status", "Cycle", "This month"].map((h) => (
                 <th key={h} scope="col" className="py-2 pr-3 font-medium">{h}</th>
               ))}
             </tr>
@@ -39,7 +39,6 @@ const RecentDoctorsTable = ({ invites, loading }: { invites: MrInvite[]; loading
                   <div className="text-xs text-slate-600">{i.specialty}</div>
                 </td>
                 <td className="py-3 pr-3 text-slate-800">{i.city}</td>
-                <td className="py-3 pr-3 text-slate-600">{planLabel(i.suggested_plan)}</td>
                 <td className="py-3 pr-3"><StatusPill status={pill(i)} /></td>
                 <td className="py-3 pr-3 text-slate-600">—</td>
                 <td className="py-3 text-slate-600">—</td>
@@ -54,7 +53,6 @@ const RecentDoctorsTable = ({ invites, loading }: { invites: MrInvite[]; loading
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold text-[#0D1B6E]">{i.doctor_name}</div>
                 <div className="text-xs text-slate-600">{i.specialty} · {i.city}</div>
-                <div className="text-xs text-slate-600">{planLabel(i.suggested_plan)}</div>
               </div>
               <StatusPill status={pill(i)} />
             </li>

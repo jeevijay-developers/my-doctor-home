@@ -4,8 +4,6 @@
 // The repo has no client-side site-URL constant, so the public signup link lives here, once.
 export const DOCTYLIA_SIGNUP_URL = "https://doctylia.com/auth?mode=signup";
 
-export type InvitePlan = "pro" | "premium";
-
 export interface InviteFormValues {
   doctorName: string;
   /** 10 digits, no country code */
@@ -14,7 +12,6 @@ export interface InviteFormValues {
   state: string;
   city: string;
   clinicName: string;
-  suggestedPlan: InvitePlan | "";
   notes: string;
   consent: boolean;
 }
@@ -28,7 +25,6 @@ export const emptyInviteForm = (): InviteFormValues => ({
   state: "",
   city: "",
   clinicName: "",
-  suggestedPlan: "",
   notes: "",
   consent: false,
 });
@@ -57,7 +53,6 @@ export function validateInviteForm(v: InviteFormValues): InviteFormErrors {
   if (!v.state) e.state = "Please select a state.";
   if (!v.city) e.city = "Please select a city.";
   if (v.clinicName.trim().length > 120) e.clinicName = "Clinic name must be 120 characters or fewer.";
-  if (!v.suggestedPlan) e.suggestedPlan = "Please choose a suggested plan.";
   if (v.notes.trim().length > 500) e.notes = "Notes must be 500 characters or fewer.";
   if (!v.consent) e.consent = "Please confirm the doctor agreed to be contacted.";
   return e;
@@ -66,8 +61,21 @@ export function validateInviteForm(v: InviteFormValues): InviteFormErrors {
 /** "Dr. Rahul" / "dr rahul" -> "Rahul". "Drake" is untouched. */
 export const stripDoctorPrefix = (name: string): string => name.trim().replace(/^dr(\.\s*|\s+)/i, "").trim();
 
-export function buildInviteMessage(doctorName: string): string {
-  return `Dr. ${stripDoctorPrefix(doctorName)}, try Doctylia free for 7 days: ${DOCTYLIA_SIGNUP_URL}`;
+/**
+ * Signup link that opens the Doctor form with the MR code and the number filled in.
+ * phone: "91" + 10 digits, or the bare 10 digits. Both extras are only conveniences: the database decides attribution
+ * and the OTP still verifies the number.
+ */
+export function buildSignupLink(phone: string, mrCode?: string | null): string {
+  const digits = cleanPhoneInput(phone);
+  let url = DOCTYLIA_SIGNUP_URL;
+  if (mrCode) url += `&mr=${encodeURIComponent(mrCode)}`;
+  if (isIndianMobile(digits)) url += `&phone=${digits}`;
+  return url;
+}
+
+export function buildInviteMessage(doctorName: string, phone: string, mrCode?: string | null): string {
+  return `Dr. ${stripDoctorPrefix(doctorName)}, try Doctylia free for 7 days: ${buildSignupLink(phone, mrCode)}`;
 }
 
 /** phone is the stored form: "91" + 10 digits. */
@@ -94,7 +102,6 @@ export const INVITE_FIELD_CODES: Record<string, { field: keyof InviteFormValues;
   INVALID_STATE: { field: "state", message: "Please select a state." },
   INVALID_CITY: { field: "city", message: "Please select a city." },
   INVALID_CLINIC: { field: "clinicName", message: "Clinic name must be 120 characters or fewer." },
-  INVALID_PLAN: { field: "suggestedPlan", message: "Please choose a suggested plan." },
   INVALID_NOTES: { field: "notes", message: "Notes must be 500 characters or fewer." },
   CONSENT_REQUIRED: { field: "consent", message: "Please confirm the doctor agreed to be contacted." },
   ALREADY_REGISTERED_OR_INVITED: { field: "phone", message: DUPLICATE_INVITE_MESSAGE },
