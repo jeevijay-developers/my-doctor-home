@@ -3,11 +3,10 @@ import { useMrDoctors } from "@/hooks/useMrDoctors";
 import { useMrProfile } from "@/hooks/useMrProfile";
 import { useMrReferral } from "@/hooks/useMrReferral";
 import ActionNeededCard from "./ActionNeededCard";
-import CommissionRatesCard from "./CommissionRatesCard";
+import MrReferralCards from "./MrReferralCards";
 import MrStatCard from "./MrStatCard";
 import MrTeamCard from "./MrTeamCard";
 import RecentDoctorsTable from "./RecentDoctorsTable";
-import ReferralLinkCard from "./ReferralLinkCard";
 
 const IST = "Asia/Kolkata";
 
@@ -19,7 +18,7 @@ const greeting = (now = new Date()) => {
 const MrHome = () => {
   const { profile } = useMrProfile();
   const { doctors, loading: doctorsLoading } = useMrDoctors();
-  const { monthEarned, lifetimeEarned, rates } = useMrEarnings();
+  const { monthEarned, lifetimeEarned } = useMrEarnings();
   const referral = useMrReferral();
 
   const firstName = profile?.full_name?.trim().split(/\s+/)[0] ?? "";
@@ -50,17 +49,14 @@ const MrHome = () => {
         <MrStatCard label="My MR team" value={String(referral.team.length)} />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className="lg:col-span-2"><ActionNeededCard items={referral.trialsEnding} /></div>
-        <ReferralLinkCard code={referral.code} link={referral.link} loading={referral.loading} />
-      </div>
+      <MrReferralCards />
+
+      {/* Hidden while nothing needs attention; shows itself when there are items. */}
+      <ActionNeededCard items={referral.trialsEnding} />
 
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <div className="lg:col-span-2"><RecentDoctorsTable doctors={doctors.slice(0, 5)} loading={doctorsLoading} /></div>
-        <div className="space-y-5">
-          <CommissionRatesCard rates={rates} />
-          <MrTeamCard team={referral.team} />
-        </div>
+        <MrTeamCard team={referral.team} />
       </div>
     </div>
   );

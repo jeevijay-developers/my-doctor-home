@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMrProfile, type MrProfile } from "@/hooks/useMrProfile";
-import { useMrReferral } from "@/hooks/useMrReferral";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
 import { formatIstDate } from "@/lib/istDate";
 import {
@@ -18,6 +17,7 @@ import {
   type MrProfileValues,
 } from "@/lib/mrProfile";
 import { cn } from "@/lib/utils";
+import MrReferralCards from "./MrReferralCards";
 
 const toValues = (p: MrProfile): MrProfileValues => ({
   fullName: p.full_name,
@@ -45,16 +45,6 @@ const Row = ({ label, value }: { label: string; value: string }) => (
 
 const ProfileTab = () => {
   const { profile, loading, error, save } = useMrProfile();
-  const { code: referralCode } = useMrReferral();
-  const copyCode = async () => {
-    if (!referralCode) return;
-    try {
-      await navigator.clipboard.writeText(referralCode);
-      toast.success("Code copied");
-    } catch {
-      toast.error("Couldn't copy. Please select the code and copy it manually.");
-    }
-  };
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<MrProfileValues | null>(null);
   const [errors, setErrors] = useState<MrProfileErrors>({});
@@ -129,6 +119,8 @@ const ProfileTab = () => {
         )}
       </div>
 
+      <MrReferralCards />
+
       <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
         {!editing ? (
           <>
@@ -150,15 +142,6 @@ const ProfileTab = () => {
               <Row label="City" value={profile.city ?? ""} />
               <Row label="Company" value={profile.company ?? ""} />
               <Row label="Member since" value={formatIstDate(profile.created_at)} />
-              {referralCode && (
-                <div className="grid grid-cols-3 items-center gap-3 border-b border-border/60 py-3 last:border-0">
-                  <dt className="text-sm text-muted-foreground">Referral code</dt>
-                  <dd className="col-span-2 flex items-center gap-2 text-sm font-medium text-navy">
-                    <span className="font-heading text-base font-bold tracking-wide">{referralCode}</span>
-                    <Button type="button" variant="outline" size="sm" onClick={copyCode}>Copy</Button>
-                  </dd>
-                </div>
-              )}
             </dl>
             <p className="mt-3 text-xs text-muted-foreground">To change your phone number, contact support.</p>
           </>
