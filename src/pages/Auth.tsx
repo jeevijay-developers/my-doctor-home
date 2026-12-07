@@ -21,17 +21,13 @@ const Auth = () => {
   const [checkingSession, setCheckingSession] = useState(true);
 
   // An MR referral link (?mr=CODE) is remembered for the tab and sent with the Doctor signup. Signup mode opens on
-  // Doctor by default, which is also what an invited doctor needs.
+  // Doctor by default, which is also what a referred doctor needs.
   const mrParam = searchParams.get("mr");
   useEffect(() => {
     captureMrCode(mrParam);
   }, [mrParam]);
   const [accountType, setAccountType] = useState<"doctor" | "mr">("doctor");
   const navigate = useNavigate();
-
-  // From the WhatsApp invite link: only a starting value for the phone box, the OTP still verifies it.
-  const rawPhone = searchParams.get("phone") ?? "";
-  const initialPhone = /^[6-9]d{9}$/.test(rawPhone) ? rawPhone : "";
 
   const rawNext = searchParams.get("next");
   const safeNext =
@@ -278,7 +274,6 @@ const Auth = () => {
                 onRequestSignup={() => setMode("signup")}
                 onRequestLogin={() => setMode("login")}
                 onAccountTypeChange={setAccountType}
-                initialPhone={initialPhone}
               />
 
               <div className="text-center mt-5 text-sm text-muted-foreground">
