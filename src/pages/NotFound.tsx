@@ -58,7 +58,7 @@ const NotFound = () => {
           </div>
           <div className="pt-4 border-t border-border flex flex-wrap items-center justify-center gap-6 text-xs text-muted-foreground">
             <Link to="/auth?mode=login" className="hover:text-royal transition-colors font-medium">
-              Doctor Login
+              Login
             </Link>
             <Link to="/about" className="hover:text-royal transition-colors font-medium">
               About Doctylia
