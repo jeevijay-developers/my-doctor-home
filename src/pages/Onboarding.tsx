@@ -18,8 +18,11 @@ import { toast } from "sonner";
 import { ArrowRight, ArrowLeft, Loader2, CheckCircle, Stethoscope, Building, Sparkles, Globe, Phone, MapPin, GraduationCap } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useClaimPendingReferral } from "@/hooks/useClaimPendingReferral";
-import { claimReferral, claimReferralMessage } from "@/lib/referralsDiscounts/api";
 import { clearStoredReferral, isTerminalClaimCode, normalizeReferralCode } from "@/lib/referralsDiscounts/capture";
+import { clearStoredMrCode, getStoredMrCode } from "@/lib/mrReferral";
+import {
+  MR_VISIBILITY_NOTE, applyReferralCode, applyReferralMessage, getMyMrLink, looksLikeMrCode,
+} from "@/lib/mrReferralApi";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
 
 
@@ -49,11 +52,15 @@ const Onboarding = () => {
     clinic_name: "", state: "", city: "", pincode: "", address: "", phone: "", bio: "", consultation_fee: "",
   });
   const navigate = useNavigate();
-  const [refCode, setRefCode] = useState("");
+  // A ?mr= link opened in this tab pre-fills the field (unless the signup already linked the doctor to that MR).
+  const [refCode, setRefCode] = useState(() => getStoredMrCode() ?? "");
   const [refBusy, setRefBusy] = useState(false);
   const [refDone, setRefDone] = useState(false);
-  // A code saved from a signup link is claimed silently once the doctor is signed in.
-  useClaimPendingReferral(!checking);
+  // The MR this doctor is already linked to (set at signup from the link, or by Apply). Then the field is read-only.
+  const [mrLinked, setMrLinked] = useState<string | null>(null);
+  // A code saved from a signup link is claimed silently once the doctor is signed in. One code per doctor: not
+  // when an MR is already linked.
+  useClaimPendingReferral(!checking && !mrLinked);
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -77,6 +84,12 @@ const Onboarding = () => {
       const name = prof?.full_name || user.user_metadata?.full_name || "";
       const phone = user.phone ? stripDialCode(user.phone) : "";
       setForm((f) => ({ ...f, full_name: name, phone }));
+      try {
+        const linked = await getMyMrLink();
+        if (linked) { setMrLinked(linked); setRefCode(""); clearStoredMrCode(); }
+      } catch {
+        // Shown as the normal editable field; Apply still checks on the server.
+      }
       setChecking(false);
     });
   }, [navigate]);
@@ -142,20 +155,27 @@ const Onboarding = () => {
     return slug;
   };
 
-  // Optional box: a failure here is shown beside the box and never blocks onboarding.
+  // Optional box, ONE field for an MR code or another doctor's code (the server decides which). A failure here is
+  // shown as a message and never blocks onboarding.
   const applyReferral = async () => {
     const code = normalizeReferralCode(refCode);
-    if (!code) { toast.error(claimReferralMessage("INVALID_CODE")); return; }
+    if (!code) { toast.error(applyReferralMessage("INVALID_CODE")); return; }
     setRefBusy(true);
     try {
-      const res = await claimReferral(code);
-      if (res?.ok) {
+      const res = await applyReferralCode(code);
+      if (res?.ok && res.kind === "mr") {
+        clearStoredMrCode();
+        clearStoredReferral();
+        setMrLinked(code);
+        toast.success("Referral code applied. Your MR is now linked to your account.");
+      } else if (res?.ok) {
         clearStoredReferral();
         setRefDone(true);
         toast.success(res.welcome_percent ? `Referral code applied. You get ${res.welcome_percent}% off your first plan payment.` : "Referral code applied.");
       } else {
+        if (res?.code === "ALREADY_APPLIED") { clearStoredMrCode(); clearStoredReferral(); }
         if (isTerminalClaimCode(res?.code)) clearStoredReferral();
-        toast.error(claimReferralMessage(res?.code));
+        toast.error(applyReferralMessage(res?.code));
       }
     } catch {
       toast.error("Couldn't check the code right now. You can add it later from your account.");
@@ -318,20 +338,31 @@ const Onboarding = () => {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="referral-code">Referral code (optional)</Label>
-                      <div className="flex gap-2">
-                        <Input
-                          id="referral-code"
-                          value={refCode}
-                          onChange={(e) => setRefCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12))}
-                          placeholder="Have a code from another doctor?"
-                          className="h-11 uppercase"
-                          disabled={refDone}
-                          autoComplete="off"
-                        />
-                        <Button type="button" variant="outline" className="h-11" onClick={applyReferral} disabled={refBusy || refDone || !refCode}>
-                          {refDone ? "Applied" : refBusy ? "Checking…" : "Apply"}
-                        </Button>
-                      </div>
+                      {mrLinked ? (
+                        <p id="referral-code" className="flex h-11 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-foreground">
+                          Referred by your MR ({mrLinked})
+                        </p>
+                      ) : (
+                        <>
+                          <div className="flex gap-2">
+                            <Input
+                              id="referral-code"
+                              value={refCode}
+                              onChange={(e) => setRefCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12))}
+                              placeholder="Enter referral code (from your MR or a doctor)"
+                              className="h-11 uppercase placeholder:normal-case"
+                              disabled={refDone}
+                              autoComplete="off"
+                            />
+                            <Button type="button" variant="outline" className="h-11" onClick={applyReferral} disabled={refBusy || refDone || !refCode}>
+                              {refDone ? "Applied" : refBusy ? "Checking…" : "Apply"}
+                            </Button>
+                          </div>
+                          {!refDone && looksLikeMrCode(refCode) && (
+                            <p className="text-xs text-muted-foreground" role="note">{MR_VISIBILITY_NOTE}</p>
+                          )}
+                        </>
+                      )}
                     </div>
                     <Button className="w-full h-11 bg-royal hover:bg-royal/90 text-white gap-2 font-semibold" onClick={validateStep1}>
                       Next <ArrowRight className="h-4 w-4" />

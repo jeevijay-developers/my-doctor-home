@@ -2,8 +2,8 @@
 // the database (handle_new_user) decides the attribution, so nothing here is trusted.
 // (Deliberately ?mr=, never ?ref=: that one belongs to the doctor referral/discount feature.)
 const STORAGE_KEY = "doctylia_mr_code";
-// Same alphabet as booking tokens (no 0, O, 1, I, L), 8 characters. Mirrors the CHECK on mr_profiles.mr_code.
-const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{8}$/;
+// "MR" + 6 characters of the booking-token alphabet (no 0, O, 1, I, L), e.g. MR7K2QPX. Mirrors the CHECK on mr_profiles.mr_code.
+const CODE_RE = /^MR[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/;
 
 export function normalizeMrCode(raw: string | null | undefined): string | null {
   const code = (raw ?? "").trim().toUpperCase();
@@ -18,6 +18,15 @@ export function captureMrCode(raw: string | null | undefined): void {
     sessionStorage.setItem(STORAGE_KEY, code);
   } catch {
     /* storage blocked: attribution is simply skipped */
+  }
+}
+
+/** Forgets the remembered code once it has been applied (or the doctor is linked another way). */
+export function clearStoredMrCode(): void {
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* nothing to clear */
   }
 }
 
