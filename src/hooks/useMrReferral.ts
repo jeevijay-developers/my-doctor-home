@@ -42,6 +42,7 @@ export function useMrReferral(): MrReferral {
   const query = useQuery({
     queryKey: ["mr-referral"],
     staleTime: 5 * 60 * 1000,
+    retry: false, // not available yet (migration not applied): show "will appear here soon" straight away
     queryFn: async (): Promise<{ code: string; link: string } | null> => {
       const { data, error } = (await supabase.rpc("get_my_mr_referral" as never)) as {
         data: unknown;
