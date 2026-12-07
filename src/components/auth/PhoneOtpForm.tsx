@@ -32,6 +32,8 @@ interface Props {
   onRequestSignup?: () => void;
   onRequestLogin?: () => void;
   onAccountTypeChange?: (type: "doctor" | "mr") => void;
+  /** 10-digit number from a ?phone= link; only a starting value, the OTP still verifies it. */
+  initialPhone?: string;
 }
 
 const DEFAULT_COOLDOWN_SECONDS = 30;
@@ -51,9 +53,9 @@ async function checkAccountTypeMismatch(userId: string, chosen: "doctor" | "mr")
   return null;
 }
 
-export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, onRequestLogin, onAccountTypeChange }: Props) {
+export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, onRequestLogin, onAccountTypeChange, initialPhone }: Props) {
   const [step, setStep] = useState<"enter-phone" | "enter-otp">("enter-phone");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(initialPhone ?? "");
   const [fullName, setFullName] = useState("");
   const [accountType, setAccountType] = useState<"doctor" | "mr">("doctor");
   const [mrState, setMrState] = useState("");
@@ -64,6 +66,8 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [showSignupLink, setShowSignupLink] = useState(false);
   const [showLoginLink, setShowLoginLink] = useState(false);
+  // Login found no account, but an MR has invited this number: point them to signup instead.
+  const [invited, setInvited] = useState(false);
   const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState<string | null>(null);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
@@ -137,6 +141,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
   useEffect(() => {
     setAgreedToPolicies(false);
     setPhoneError(null);
+    setInvited(false);
     clearFieldErrors();
     selectAccountType("doctor");
     setMrState("");
@@ -151,6 +156,7 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
     setPhoneError(null);
     setShowSignupLink(false);
     setShowLoginLink(false);
+    setInvited(false);
 
     if (mode === "signup" && !validateSignupFields()) return;
 
@@ -184,6 +190,16 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
       });
 
       if (!res.success) {
+        if (mode === "login" && res.showSignupLink) {
+          // Server-side yes/no only. Any failure here simply falls back to the normal "No account found".
+          const { data: inviteData, error: inviteError } = await supabase.functions.invoke("check-phone-invite", {
+            body: { phone: normalizePhoneNumber(phone) },
+          });
+          if (!inviteError && inviteData?.invited === true) {
+            setInvited(true);
+            return;
+          }
+        }
         setPhoneError(res.message || "Failed to send OTP.");
         if (res.showSignupLink) {
           setShowSignupLink(true);
@@ -492,6 +508,19 @@ export default function PhoneOtpForm({ mode, onAuthenticated, onRequestSignup, o
             className="h-full border-0 rounded-none focus-visible:ring-0"
           />
         </div>
+        {invited && (
+          <div className="mt-2 rounded-md border border-[#BFD7F6] bg-[#E8F1FC] p-3" role="status">
+            <p className="text-sm text-[#0D1B6E]">You've been invited to Doctylia. Create your free account to get started.</p>
+            <button
+              type="button"
+              className="mt-2 rounded-md px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+              style={{ backgroundColor: PRIMARY }}
+              onClick={() => onRequestSignup?.()}
+            >
+              Sign up now
+            </button>
+          </div>
+        )}
         {phoneError && <p className="text-xs text-destructive mt-1">{phoneError}</p>}
         {showSignupLink && (
           <button

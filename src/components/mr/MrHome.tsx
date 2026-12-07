@@ -77,7 +77,7 @@ const MrHome = () => {
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="lg:col-span-2"><ActionNeededCard items={referral.trialsEnding} /></div>
-        <ReferralLinkCard code={referral.code} link={referral.link} />
+        <ReferralLinkCard code={referral.code} link={referral.link} loading={referral.loading} />
       </div>
 
       <div className="grid items-start gap-5 lg:grid-cols-3">

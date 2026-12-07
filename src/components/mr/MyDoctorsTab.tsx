@@ -13,13 +13,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMrInvites, type MrInvite } from "@/hooks/useMrInvites";
 import { formatIstDate } from "@/lib/istDate";
-import { TIER_LABELS } from "@/lib/planFeatures";
 import { INVITE_STATUS_FILTERS, inviteErrorToast, type InviteStatusFilter } from "@/lib/mrInvites";
 import InviteDoctorDialog, { type InviteDialogState } from "./InviteDoctorDialog";
 
 const StatusBadge = ({ s }: { s: string }) =>
   s === "expired" ? (
     <Badge variant="secondary" className="bg-muted text-muted-foreground">Expired</Badge>
+  ) : s === "signed_up" ? (
+    <Badge variant="secondary" className="bg-[#E0F7FA] text-[#00626F]">Signed up</Badge>
   ) : (
     <Badge variant="secondary" className="bg-royal/10 text-royal">Invited</Badge>
   );
@@ -126,7 +127,7 @@ const MyDoctorsTab = () => {
               <TableHeader>
                 <TableRow>
                   <TableHead>Doctor</TableHead><TableHead>Specialty</TableHead><TableHead>City</TableHead>
-                  <TableHead>Suggested plan</TableHead><TableHead>Status</TableHead><TableHead>Added</TableHead>
+                  <TableHead>Status</TableHead><TableHead>Added</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -136,7 +137,6 @@ const MyDoctorsTab = () => {
                     <TableCell className="font-medium text-navy">{i.doctor_name}</TableCell>
                     <TableCell>{i.specialty}</TableCell>
                     <TableCell>{i.city}</TableCell>
-                    <TableCell>{TIER_LABELS[i.suggested_plan]}</TableCell>
                     <TableCell><StatusBadge s={i.effective_status} /></TableCell>
                     <TableCell>{formatIstDate(i.invited_at)}</TableCell>
                     <TableCell>{actions(i)}</TableCell>
@@ -157,7 +157,7 @@ const MyDoctorsTab = () => {
                   <StatusBadge s={i.effective_status} />
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{TIER_LABELS[i.suggested_plan]} · Added {formatIstDate(i.invited_at)}</span>
+                  <span>Added {formatIstDate(i.invited_at)}</span>
                   {actions(i)}
                 </div>
               </Card>

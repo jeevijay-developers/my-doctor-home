@@ -1,7 +1,9 @@
-// The ONE place the MR dashboard gets referral and team figures from. Nothing here is wired to the database yet
-// (referral codes, signed-up/paying doctors and MR teams arrive with the reworked referral step), so it returns
-// empty values and the Home cards show their empty states. Connecting the real data later means changing this
-// file only; no component hard-codes a code, link or count.
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+
+// The ONE place the MR dashboard gets referral and team figures from. The code and link are real (the caller's own,
+// from get_my_mr_referral). Signed-up / paying counts, the MR team and the trial-ending list are not wired yet and
+// stay empty, so the Home cards show their empty states. Connecting them later means changing this file only.
 
 export interface MrTrialEnding {
   id: string;
@@ -23,7 +25,7 @@ export interface MrTeamMember {
 
 export interface MrReferral {
   loading: boolean;
-  /** null until the MR has a referral code */
+  /** null until it has loaded (or if it could not be loaded) */
   code: string | null;
   link: string | null;
   signedUp: number;
@@ -34,17 +36,29 @@ export interface MrReferral {
   team: MrTeamMember[];
 }
 
-const EMPTY: MrReferral = {
-  loading: false,
-  code: null,
-  link: null,
-  signedUp: 0,
-  onTrial: 0,
-  paying: 0,
-  trialsEnding: [],
-  team: [],
-};
-
 export function useMrReferral(): MrReferral {
-  return EMPTY;
+  const query = useQuery({
+    queryKey: ["mr-referral"],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async (): Promise<{ code: string; link: string } | null> => {
+      const { data, error } = (await supabase.rpc("get_my_mr_referral" as never)) as {
+        data: unknown;
+        error: Error | null;
+      };
+      if (error) throw error;
+      const row = (Array.isArray(data) ? data[0] : data) as { code?: string; link?: string } | null;
+      return row?.code && row.link ? { code: row.code, link: row.link } : null;
+    },
+  });
+
+  return {
+    loading: query.isLoading,
+    code: query.data?.code ?? null,
+    link: query.data?.link ?? null,
+    signedUp: 0,
+    onTrial: 0,
+    paying: 0,
+    trialsEnding: [],
+    team: [],
+  };
 }
