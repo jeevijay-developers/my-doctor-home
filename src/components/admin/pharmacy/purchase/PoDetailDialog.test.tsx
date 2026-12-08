@@ -111,6 +111,6 @@ describe("PoDetailDialog", () => {
   it("Download PDF builds the PDF with the clinic licence", async () => {
     await show("sent");
     fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
-    expect(pdf.downloadPoPdf).toHaveBeenCalledWith(expect.objectContaining({ po_number: "PO-1" }), expect.objectContaining({ name: "My Clinic", licenceNo: "KA-1" }));
+    await waitFor(() => expect(pdf.downloadPoPdf).toHaveBeenCalledWith(expect.objectContaining({ po_number: "PO-1" }), expect.objectContaining({ name: "My Clinic", licenceNo: "KA-1" })));
   });
 });

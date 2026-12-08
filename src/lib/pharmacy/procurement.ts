@@ -60,9 +60,13 @@ export async function fetchSupplierDetail(supplierId: string): Promise<SupplierD
   };
 }
 
+/** PostgREST matches a function by the argument NAMES it receives, and JSON drops `undefined`, so an optional
+ *  value must go as an explicit null or the call matches no function. (The typed args say non-null.) */
+const nul = <T,>(v: T | null | undefined): T => (v ?? null) as unknown as T;
+
 export async function setSupplierTerms(supplierId: string, licence: string, creditDays: number | null, notes: string): Promise<void> {
   const { error } = await supabase.rpc("set_pharmacy_supplier_terms", {
-    _supplier_id: supplierId, _drug_licence_no: licence, _credit_days: creditDays ?? undefined, _notes: notes,
+    _supplier_id: supplierId, _drug_licence_no: licence, _credit_days: nul(creditDays), _notes: notes,
   });
   fail(error);
 }
@@ -137,7 +141,7 @@ export async function createPurchaseOrder(supplierId: string, lines: PoLineInput
   return data as string;
 }
 export async function replaceDraftPo(poId: string, lines: PoLineInput[], expectedDate: string | null): Promise<void> {
-  const { error } = await supabase.rpc("replace_draft_po", { _po_id: poId, _expected_date: expectedDate ?? undefined, _lines: poLines(lines) });
+  const { error } = await supabase.rpc("replace_draft_po", { _po_id: poId, _expected_date: nul(expectedDate), _lines: poLines(lines) });
   fail(error);
 }
 export async function setPoStatus(poId: string, status: "sent" | "cancelled"): Promise<void> {
@@ -159,13 +163,13 @@ export async function receiveStock(
   poId: string | null, supplierId: string, lines: ReceiveLineInput[], invoiceNumber: string, invoiceDate: string | null,
 ): Promise<string> {
   const { data, error } = await supabase.rpc("receive_grn_with_invoice", {
-    _po_id: poId ?? undefined, _supplier_id: supplierId,
+    _po_id: nul(poId), _supplier_id: supplierId,
     _lines: lines.map((l) => ({
       po_line_id: l.poLineId ?? "", item_id: l.itemId, received_qty: l.qty, unit_cost: l.unitCost, mrp: l.mrp,
       batch_number: l.batchNumber, expiry_date: l.expiryDate, manufacturing_date: l.manufacturingDate ?? "",
       ...(l.shelfLocation?.trim() ? { shelf_location: l.shelfLocation.trim() } : {}),
     })),
-    _invoice_number: invoiceNumber, _invoice_date: invoiceDate ?? undefined,
+    _invoice_number: invoiceNumber, _invoice_date: nul(invoiceDate),
   });
   fail(error);
   return data as string;

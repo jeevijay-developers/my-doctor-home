@@ -30,11 +30,13 @@ interface Line {
   remaining: number | null;
   batch: string; expiry: string; mfg: string; qty: string; cost: string; mrp: string;
   shelf: string; shelfTouched: boolean;
+  /** The person has moved on from this line, so its required-field errors may show. */
+  touched: boolean;
 }
 interface ItemOption { id: string; name: string; strength: string | null; form: string; shelf_location?: string | null }
 
 let seq = 0;
-const blank = (): Line => ({ key: ++seq, poLineId: null, itemId: "", label: "", remaining: null, batch: "", expiry: "", mfg: "", qty: "", cost: "", mrp: "", shelf: "", shelfTouched: false });
+const blank = (): Line => ({ key: ++seq, poLineId: null, itemId: "", label: "", remaining: null, batch: "", expiry: "", mfg: "", qty: "", cost: "", mrp: "", shelf: "", shelfTouched: false, touched: false });
 const itemLabel = (i: { name: string; strength: string | null; form?: string | null }) =>
   [i.name, i.strength].filter(Boolean).join(" ") + (i.form ? ` (${i.form})` : "");
 
@@ -57,6 +59,7 @@ const ReceiveStockDialog = ({ po, onClose, onDone }: Props) => {
   const [scanMsg, setScanMsg] = useState<ScanMessage | null>(null);
   const [activeKey, setActiveKey] = useState<number | null>(null);
   const [nonce, setNonce] = useState(0);
+  const [attempted, setAttempted] = useState(false);
   const linesRef = useRef<Line[]>(lines);
   linesRef.current = lines;
 
@@ -158,7 +161,7 @@ const ReceiveStockDialog = ({ po, onClose, onDone }: Props) => {
     if (!supplierId) return setSubmitError("Choose a supplier.");
     if (lines.length === 0) return setSubmitError("Add at least one line.");
     if (dateIssue) return setSubmitError(dateIssue);
-    if (hasErrors) return setSubmitError("Fix the lines marked with errors first.");
+    if (hasErrors) { setAttempted(true); return setSubmitError("Fix the lines marked with errors first."); }
     setSaving(true);
     try {
       await receiveStock(
@@ -235,8 +238,10 @@ const ReceiveStockDialog = ({ po, onClose, onDone }: Props) => {
 
           {analysed.map(({ l, issues }, i) => {
             const m = marginPct(toNum(l.cost), toNum(l.mrp));
+            const showErrors = attempted || l.touched;
             return (
-              <Card key={l.key} className={`p-3 space-y-2 ${activeKey === l.key ? "ring-2 ring-royal" : ""}`} data-testid={`rcv-line-${i}`}>
+              <Card key={l.key} className={`p-3 space-y-2 ${activeKey === l.key ? "ring-2 ring-royal" : ""}`} data-testid={`rcv-line-${i}`}
+                onBlur={(e) => { if (!l.touched && !e.currentTarget.contains(e.relatedTarget as Node | null)) setLine(l.key, { touched: true }); }}>
                 <div className="flex items-center justify-between gap-2">
                   {l.poLineId ? (
                     <span className="font-medium text-sm">
@@ -271,7 +276,10 @@ const ReceiveStockDialog = ({ po, onClose, onDone }: Props) => {
                 <div className="space-y-0.5 text-xs">
                   {m !== null && toNum(l.mrp) >= toNum(l.cost) && <p className="text-muted-foreground">Margin: {m}% of MRP</p>}
                   {shelfIssue(l.shelf) && <p className="text-destructive font-medium">Error: {shelfIssue(l.shelf)}</p>}
-                  {issues.errors.map((t) => <p key={t} className="text-destructive font-medium">Error: {t}</p>)}
+                  {issues.errors.filter((t) => showErrors || !issues.pending.includes(t)).map((t) => <p key={t} className="text-destructive font-medium">Error: {t}</p>)}
+                  {!showErrors && issues.pending.length > 0 && (
+                    <p className="text-muted-foreground">Fill in the batch number, expiry date and MRP printed on the pack.</p>
+                  )}
                   {issues.warnings.map((t) => <p key={t} className="text-warning font-medium">Warning: {t}</p>)}
                   {issues.info.map((t) => <p key={t} className="text-muted-foreground">Note: {t}</p>)}
                 </div>

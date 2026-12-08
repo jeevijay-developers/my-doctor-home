@@ -6,7 +6,7 @@ const T = "2026-12-03";
 
 describe("receiveRules", () => {
   it("passes a clean line", () => {
-    expect(lineIssues(base, T, 10)).toEqual({ errors: [], warnings: [], info: [] });
+    expect(lineIssues(base, T, 10)).toEqual({ errors: [], pending: [], warnings: [], info: [] });
   });
   it("blocks past expiry, MRP below cost, mfg after expiry", () => {
     expect(lineIssues({ ...base, expiry: "2026-12-03" }, T, null).errors.join()).toMatch(/already passed/);
@@ -37,5 +37,19 @@ describe("shelfIssue", () => {
   });
   it("refuses over 40 characters", () => {
     expect(shelfIssue("x".repeat(41))).toMatch(/at most 40/);
+  });
+});
+
+describe("empty required fields are 'pending', wrong values are not", () => {
+  const T2 = "2026-12-04";
+  it("marks blanks as pending and keeps wrong values as plain errors", () => {
+    const blank = { batch: "", expiry: "", mfg: "", qty: "", cost: "", mrp: "" };
+    const r = lineIssues(blank, T2, null);
+    expect(r.errors.length).toBe(r.pending.length);
+    expect(r.pending.join()).toMatch(/batch number/);
+    const wrong = lineIssues({ batch: "B1", expiry: "2020-01-01", mfg: "", qty: "5", cost: "4", mrp: "2" }, T2, null);
+    expect(wrong.pending).toEqual([]);
+    expect(wrong.errors.join()).toMatch(/already passed/);
+    expect(wrong.errors.join()).toMatch(/below the cost/);
   });
 });

@@ -30,6 +30,20 @@ describe("SupplierFormDialog", () => {
     expect(m.save).toHaveBeenCalledWith("s1", expect.any(Object));
     expect(onSaved).toHaveBeenCalledWith("s1");
   });
+
+  it("a retry after the terms failed updates the supplier it already created, not a second one", async () => {
+    m.save.mockReset().mockResolvedValue("new-1");
+    m.terms.mockReset().mockRejectedValueOnce(new Error("boom")).mockResolvedValue(undefined);
+    const onSaved = vi.fn();
+    render(<SupplierFormDialog open onOpenChange={() => {}} supplier={null} onSaved={onSaved} />);
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Beta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(m.terms).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(m.terms).toHaveBeenCalledTimes(2));
+    expect(m.save).toHaveBeenNthCalledWith(1, null, expect.any(Object));
+    expect(m.save).toHaveBeenNthCalledWith(2, "new-1", expect.any(Object));
+  });
 });
 
 describe("PriceChange", () => {

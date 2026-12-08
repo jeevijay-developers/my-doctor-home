@@ -3603,6 +3603,7 @@ export type Database = {
       }
       pharmacy_sale_lines: {
         Row: {
+          prescribed_name: string | null
           batch_id: string
           gst_rate: number
           id: string
@@ -3614,6 +3615,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          prescribed_name?: string | null
           batch_id: string
           gst_rate: number
           id?: string
@@ -3624,6 +3626,7 @@ export type Database = {
           unit_price: number
         }
         Update: {
+          prescribed_name?: string | null
           batch_id?: string
           gst_rate?: number
           id?: string
@@ -6498,7 +6501,13 @@ export type Database = {
       }
       directory_slugify: { Args: { t: string }; Returns: string }
       dispense_prescription: {
-        Args: { _lines: Json; _prescription_id: string }
+        Args: {
+          _confirm_repeat?: boolean
+          _lines: Json
+          _payment_method?: string
+          _payment_reference?: string
+          _prescription_id: string
+        }
         Returns: string
       }
       doctor_active_custom_plan: {
@@ -7085,6 +7094,14 @@ export type Database = {
       }
       get_practitioner_revenue: {
         Args: { _from: string; _to: string }
+        Returns: Json
+      }
+      get_prescription_dispense_status: {
+        Args: { _prescription_id: string }
+        Returns: Json
+      }
+      get_prescriptions_dispense_summary: {
+        Args: { _ids: string[] }
         Returns: Json
       }
       get_public_doctor_page: { Args: { _slug: string }; Returns: Json }

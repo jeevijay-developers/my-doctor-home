@@ -111,6 +111,16 @@ describe("PharmacySuppliersPage", () => {
     expect(m.detail).toHaveBeenCalledWith("s1");
   });
 
+  it("opens the detail when any part of the row is clicked, but not when a phone link is", async () => {
+    renderPage();
+    const cell = (await screen.findAllByText("Alpha Pharma"))[0].closest("tr")!.querySelectorAll("td")[3];
+    fireEvent.click(cell);
+    await waitFor(() => expect(m.detail).toHaveBeenCalledWith("s1"));
+    m.detail.mockClear();
+    fireEvent.click(screen.getAllByRole("link", { name: /\d{5}/ })[0]);
+    expect(m.detail).not.toHaveBeenCalled();
+  });
+
   it("confirms before deactivating", async () => {
     renderPage();
     fireEvent.click((await screen.findAllByText("Alpha Pharma"))[0]);

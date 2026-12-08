@@ -9,6 +9,8 @@ export type PaymentMethod = "cash" | "upi" | "card" | "online";
 export interface PharmacySaleLineInput {
   itemId: string;
   qty: number;
+  /** What the prescription asked for (name + strength), kept on the sale line when it differs from the item sold. */
+  prescribedName?: string;
 }
 
 type UntypedRpc = (
@@ -18,16 +20,29 @@ type UntypedRpc = (
 const callRpc: UntypedRpc = (fn, args) => (supabase as unknown as { rpc: UntypedRpc }).rpc(fn, args);
 
 function toRpcLines(lines: PharmacySaleLineInput[]) {
-  return lines.map((l) => ({ item_id: l.itemId, qty: l.qty }));
+  return lines.map((l) => (l.prescribedName ? { item_id: l.itemId, qty: l.qty, prescribed_name: l.prescribedName } : { item_id: l.itemId, qty: l.qty }));
+}
+
+export interface DispenseOptions {
+  /** null = pay later. */
+  paymentMethod?: PaymentMethod | null;
+  paymentReference?: string | null;
+  /** Dispense a medicine that was already fully dispensed (the database refuses otherwise). */
+  confirmRepeat?: boolean;
 }
 
 export async function dispensePrescription(
   prescriptionId: string,
   lines: PharmacySaleLineInput[],
+  opts: DispenseOptions = {},
 ): Promise<string> {
+  // Optional values go as explicit nulls: JSON drops `undefined`, and PostgREST finds a function by argument names.
   const { data, error } = await callRpc("dispense_prescription", {
     _prescription_id: prescriptionId,
     _lines: toRpcLines(lines),
+    _payment_method: opts.paymentMethod ?? null,
+    _payment_reference: opts.paymentMethod ? (opts.paymentReference?.trim() || null) : null,
+    _confirm_repeat: opts.confirmRepeat === true,
   });
   if (error) throw new Error(error.message);
   return data as string;
@@ -69,6 +84,9 @@ const MESSAGES: Record<string, string> = {
   INSUFFICIENT_STOCK: "Not enough stock (non-expired) to cover this quantity.",
   GST_RATE_NOT_SET: "A medicine in this sale has no GST rate set. Set it in the catalog first.",
   PAYMENT_METHOD_INVALID: "Choose a valid payment method.",
+  ALREADY_DISPENSED: "A medicine on this prescription was already dispensed in full. Tick \"Dispense again\" if you really want to give it again.",
+  PATIENT_REQUIRED: "This prescription is not linked to a patient record, which a dispensary sale needs. Link the patient first.",
+  PATIENT_NOT_IN_CLINIC: "The patient on this prescription is not in this clinic.",
   REASON_REQUIRED: "A reason is required for a return.",
   RETURN_EXCEEDS_SOLD: "You cannot return more than was sold.",
 };

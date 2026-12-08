@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import PaymentPicker, { type PayChoice } from "../PaymentPicker";
 import { cn } from "@/lib/utils";
 
 interface CartLine {
@@ -29,14 +30,6 @@ interface CartLine {
   stock: number | null;
   qty: number;
 }
-type PayChoice = "cash" | "upi" | "card" | "later";
-
-const PAY_OPTIONS: { value: PayChoice; label: string }[] = [
-  { value: "cash", label: "Cash" },
-  { value: "upi", label: "UPI" },
-  { value: "card", label: "Card" },
-  { value: "later", label: "Pay later" },
-];
 const SCHEDULE_BADGE = /^(h1?|x|ndps)\b/i;
 const EXPIRY_WARN_DAYS = 90;
 const SEARCH_DEBOUNCE_MS = 250;
@@ -286,11 +279,6 @@ const NewSaleTab = ({ active, onRecorded }: { active: boolean; onRecorded: (sale
   };
   const submitRef = useRef(submit);
   submitRef.current = submit;
-
-  const pickMethod = (m: PayChoice) => {
-    setMethod(m);
-    if (m === "cash" || m === "later") setReference("");
-  };
 
   const total = preview ? preview.data.total : null;
   const gst = preview ? preview.data.gst_total : null;
@@ -591,39 +579,7 @@ const NewSaleTab = ({ active, onRecorded }: { active: boolean; onRecorded: (sale
           )}
         </div>
 
-        <div className="space-y-2">
-          <Label id="sale-pay-label">Payment</Label>
-          <div role="group" aria-labelledby="sale-pay-label" className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
-            {PAY_OPTIONS.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                aria-pressed={method === o.value}
-                onClick={() => pickMethod(o.value)}
-                className={cn(
-                  "h-11 rounded-md px-1 text-sm font-medium transition-colors md:h-9",
-                  method === o.value ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:bg-background",
-                )}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-          {(method === "upi" || method === "card") && (
-            <div className="space-y-1">
-              <Label htmlFor="sale-reference">Reference (optional)</Label>
-              <Input
-                id="sale-reference"
-                maxLength={40}
-                className="h-11"
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-                placeholder={method === "upi" ? "UPI: 12-digit UTR" : "Card: approval code or last 4 digits"}
-              />
-            </div>
-          )}
-          {method === "later" && <p className="text-xs text-muted-foreground">Recorded as unpaid. Mark it paid later from Recent sales.</p>}
-        </div>
+        <PaymentPicker method={method} reference={reference} idPrefix="sale" onChange={(m, r) => { setMethod(m); setReference(r); }} />
 
         <div className="space-y-2">
           <Button type="button" size="lg" className="w-full h-12 text-base" disabled={!canRecord} onClick={() => void submit()}>
