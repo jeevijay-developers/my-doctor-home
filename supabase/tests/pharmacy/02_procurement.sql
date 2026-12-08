@@ -343,6 +343,17 @@ BEGIN
     IF SQLERRM <> 'ITEM_NOT_FOUND_FOR_CLINIC' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
   END;
 
+  -- a draft PO (never sent) cannot receive stock
+  BEGIN
+    PERFORM public.receive_grn_with_invoice(po, sup, jsonb_build_array(jsonb_build_object(
+      'po_line_id', line1, 'item_id', item, 'batch_number', 'B-DRAFT', 'expiry_date', (today + 365)::text,
+      'received_qty', 1, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
+    RAISE EXCEPTION 'draft PO should refuse a receipt';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'PO_NOT_SENT' THEN RAISE EXCEPTION 'wrong error: %', SQLERRM; END IF;
+  END;
+  PERFORM public.update_po_status(po, 'sent');
+
   -- partial receipt against the real PO -> partially_received
   PERFORM public.receive_grn_with_invoice(po, sup, jsonb_build_array(jsonb_build_object(
     'po_line_id', line1, 'item_id', item, 'batch_number', 'B-PARTIAL', 'expiry_date', (today + 365)::text,
@@ -414,6 +425,7 @@ BEGIN
   po2 := public.create_purchase_order(sup, jsonb_build_array(
     jsonb_build_object('item_id', item, 'ordered_qty', 10, 'unit_cost', 2),
     jsonb_build_object('item_id', item2, 'ordered_qty', 10, 'unit_cost', 3)));
+  PERFORM public.update_po_status(po2, 'sent');
   PERFORM public.receive_grn_with_invoice(po2, sup, jsonb_build_array(jsonb_build_object(
     'po_line_id', (SELECT id FROM public.pharmacy_po_lines WHERE po_id = po2 AND item_id = item), 'item_id', item,
     'batch_number', 'B-A', 'expiry_date', (today + 365)::text, 'received_qty', 50, 'unit_cost', 2, 'mrp', 5)), NULL, NULL);
