@@ -21,7 +21,6 @@ const steps = [
 // Server error codes -> the field they belong to.
 const SERVER_FIELD: Record<string, keyof MrProfileValues> = {
   INVALID_NAME: "fullName",
-  INVALID_EMAIL: "email",
   INVALID_STATE: "state",
   INVALID_CITY: "city",
   INVALID_COMPANY: "company",
@@ -41,7 +40,6 @@ const MrOnboarding = () => {
     if (profile && !values) {
       setValues({
         fullName: profile.full_name ?? "",
-        email: profile.email ?? "",
         state: profile.state ?? "",
         city: profile.city ?? "",
         company: profile.company ?? "",
@@ -243,20 +241,6 @@ const MrOnboarding = () => {
                         </Select>
                         {errors.city && <p className="mt-1 text-xs text-destructive">{errors.city}</p>}
                       </div>
-                    </div>
-
-                    <div>
-                      <Label htmlFor="mrObEmail">Email</Label>
-                      <Input
-                        id="mrObEmail"
-                        type="email"
-                        value={values.email}
-                        onChange={(e) => setField("email", e.target.value)}
-                        placeholder="you@example.com"
-                        aria-invalid={!!errors.email}
-                        className={cn("h-11", errBorder("email"))}
-                      />
-                      {errors.email && <p className="mt-1 text-xs text-destructive">{errors.email}</p>}
                     </div>
 
                     <div>

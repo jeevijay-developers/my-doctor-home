@@ -5,9 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatInr } from "@/hooks/useMrEarnings";
 import { useMrDoctorDetail } from "@/hooks/useMrDoctorDetail";
+import { useMrDoctors } from "@/hooks/useMrDoctors";
+import { planLine, resolveStatus } from "@/lib/mrDoctorStatus";
 import type { MrCommissionLine, MrDoctorDetail as Detail } from "@/lib/mrCommissionApi";
 import { formatIstDate } from "@/lib/istDate";
 import { cn } from "@/lib/utils";
+import DoctorStatusBadge from "./DoctorStatusBadge";
 import StatusPill from "./StatusPill";
 
 const LINE_TONE: Record<string, string> = {
@@ -58,6 +61,8 @@ const lineName = (l: MrCommissionLine) =>
 const MrDoctorDetail = () => {
   const { doctorId } = useParams();
   const { data, isLoading, isError, refetch } = useMrDoctorDetail(doctorId);
+  // The one status comes from the doctor list (same rule as My Doctors), not from the commission detail.
+  const listed = useMrDoctors().doctors.find((d) => d.doctor_id === doctorId);
 
   const back = (
     <Button asChild variant="ghost" size="sm" className="-ml-2 gap-1.5 text-muted-foreground">
@@ -81,9 +86,14 @@ const MrDoctorDetail = () => {
   }
 
   const { doctor } = data;
-  const plan = doctor.paying
-    ? `${doctor.planTier === "premium" ? "Premium" : "Pro"} · ${doctor.billingPeriod === "annual" ? "annual" : "monthly"}${doctor.planEnd ? ` · until ${formatIstDate(doctor.planEnd)}` : ""}`
-    : doctor.planStatus === "trial" ? "Free trial" : "No active plan";
+  const status = listed ? resolveStatus(listed) : null;
+  const plan = listed && status === "paid"
+    ? [planLine(listed), listed.plan_end ? `ends on ${formatIstDate(listed.plan_end)}` : null].filter(Boolean).join(" · ")
+    : listed && status
+      ? { onboarding: "Not started (onboarding)", unpaid: listed.trial_active ? "Free trial" : "Trial ended", expired: "Plan expired" }[status]
+      : doctor.paying
+        ? `${doctor.planTier === "premium" ? "Premium" : "Pro"} · ${doctor.billingPeriod === "annual" ? "yearly" : "monthly"}${doctor.planEnd ? ` · ends on ${formatIstDate(doctor.planEnd)}` : ""}`
+        : doctor.planStatus === "trial" ? "Free trial" : "No active plan";
   const steps = timelineOf(data);
   const counted = data.lines.filter((l) => !l.estimated && l.status !== "reversed");
   const earned = data.lines.filter((l) => ["pending", "approved", "paid"].includes(l.status)).reduce((a, l) => a + l.commission, 0);
@@ -99,10 +109,14 @@ const MrDoctorDetail = () => {
             <p className="text-sm text-muted-foreground">{dash(doctor.specialization)} · {dash(doctor.city)}</p>
             {doctor.clinicName && <p className="text-xs text-muted-foreground">{doctor.clinicName}</p>}
           </div>
-          <div className="flex items-center gap-1.5">
-            <StatusPill status={doctor.onboardingCompleted ? "live" : "onboarding"} />
-            <StatusPill status={doctor.paying ? "paying" : doctor.planStatus === "trial" ? "trial" : "expired"} />
-          </div>
+          {listed ? (
+            <DoctorStatusBadge doctor={listed} detail={false} />
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <StatusPill status={doctor.onboardingCompleted ? "live" : "onboarding"} />
+              <StatusPill status={doctor.paying ? "paying" : doctor.planStatus === "trial" ? "trial" : "expired"} />
+            </div>
+          )}
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-muted-foreground">Plan</dt><dd className="font-medium text-navy">{plan}</dd></div>

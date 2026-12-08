@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clearAdminCaches } from "@/lib/adminQuery";
+import { ONBOARDING_COMPLETED_EVENT } from "@/lib/onboardingEvents";
 import { parkGuardProfileRow } from "@/lib/guardProfileRow";
 import PlanEndedWall from "@/components/admin/PlanEndedWall";
 import { TrialStatusProvider, computeTrialAccess, graceEndsAtFrom, type TrialAccessLevel } from "@/contexts/TrialStatusContext";
@@ -16,6 +17,10 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const [accessLevel, setAccessLevel] = useState<TrialAccessLevel>("full");
   const [blockReason, setBlockReason] = useState<"cancelled" | "trial" | "plan" | "inactive">("trial");
   const [isStaff, setIsStaff] = useState(false);
+  // A doctor who has not finished onboarding: never blocked (so /onboarding always opens, whatever their plan says)
+  // and kept on /onboarding, because their free trial only starts when onboarding is complete.
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const { pathname } = useLocation();
   const [trialEnd, setTrialEnd] = useState<string | null>(null);
   const [planEnd, setPlanEnd] = useState<string | null>(null);
 
@@ -40,10 +45,11 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
           if (prof) {
             if (!mounted) return;
             setIsStaff(false);
+            setNeedsOnboarding(prof.onboarding_completed === false);
             setBlockReason(prof.plan_status === "cancelled" ? "cancelled" : prof.trial_end ? "trial" : "plan");
             setTrialEnd(prof.trial_end);
             setPlanEnd(prof.plan_end);
-            setAccessLevel(computeTrialAccess(prof.plan_status, prof.trial_end, prof.plan_end));
+            setAccessLevel(prof.onboarding_completed === false ? "full" : computeTrialAccess(prof.plan_status, prof.trial_end, prof.plan_end));
             return;
           }
           // No profiles row under this session's own id — check whether
@@ -98,6 +104,25 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
+  // Onboarding was finished in this tab (Onboarding.tsx announces it): the profile lookup above only runs on auth
+  // events, so read it again, otherwise the doctor would be sent straight back to /onboarding.
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    const userId = session.user.id as string;
+    const refresh = () => {
+      supabase.from("profiles").select("*").eq("id", userId).maybeSingle().then(({ data: prof }) => {
+        if (!prof || prof.onboarding_completed === false) return;
+        setNeedsOnboarding(false);
+        setBlockReason(prof.plan_status === "cancelled" ? "cancelled" : prof.trial_end ? "trial" : "plan");
+        setTrialEnd(prof.trial_end);
+        setPlanEnd(prof.plan_end);
+        setAccessLevel(computeTrialAccess(prof.plan_status, prof.trial_end, prof.plan_end));
+      });
+    };
+    window.addEventListener(ONBOARDING_COMPLETED_EVENT, refresh);
+    return () => window.removeEventListener(ONBOARDING_COMPLETED_EVENT, refresh);
+  }, [session]);
+
   if (loading) {
     return (
       <div className="min-h-screen flex" aria-busy="true">
@@ -115,6 +140,8 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   }
 
   if (!session) return <Navigate to="/auth?mode=login" replace />;
+
+  if (needsOnboarding && pathname !== "/onboarding") return <Navigate to="/onboarding" replace />;
 
   if (accessLevel === "blocked") {
     const logOut = () => supabase.auth.signOut().then(() => window.location.assign("/"));

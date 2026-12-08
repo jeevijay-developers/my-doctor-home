@@ -14,6 +14,8 @@ import SpecializationSelect from "@/components/shared/SpecializationSelect";
 import QualificationInput from "@/components/shared/QualificationInput";
 import { lookupPincode, isValidPincode } from "@/lib/pincode";
 import { normalizeIndianPhone } from "@/lib/phone";
+import { SPECIALIZATIONS } from "@/lib/specializations";
+import { ONBOARDING_COMPLETED_EVENT } from "@/lib/onboardingEvents";
 import { toast } from "sonner";
 import { ArrowRight, ArrowLeft, Loader2, CheckCircle, Stethoscope, Building, Sparkles, Globe, Phone, MapPin, GraduationCap } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -49,6 +51,9 @@ const Onboarding = () => {
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
   const [savedSlug, setSavedSlug] = useState<string>("");
+  const [savingStep, setSavingStep] = useState(false);
+  // Length of the trial that just started (read back from the saved profile), for the success screen.
+  const [trialDays, setTrialDays] = useState<number | null>(null);
   const [form, setForm] = useState({
     full_name: "", specialization: "", specialization_other: "", qualifications: "", experience_years: "",
     clinic_name: "", state: "", city: "", pincode: "", address: "", phone: "", bio: "", consultation_fee: "",
@@ -84,11 +89,34 @@ const Onboarding = () => {
   useEffect(() => {
     supabase.auth.getUser().then(async ({ data: { user } }) => {
       if (!user) { navigate("/auth", { replace: true }); return; }
-      const { data: prof } = await supabase.from("profiles").select("onboarding_completed, full_name").eq("id", user.id).maybeSingle();
+      const { data: prof } = await supabase.from("profiles").select("onboarding_completed, full_name, specialization, qualifications, experience_years, consultation_fee, bio, clinic_name, state, city, pincode, address, phone").eq("id", user.id).maybeSingle();
       if (prof?.onboarding_completed) { navigate("/admin/dashboard", { replace: true }); return; }
       const name = prof?.full_name || user.user_metadata?.full_name || "";
       const phone = user.phone ? stripDialCode(user.phone) : "";
-      setForm((f) => ({ ...f, full_name: name, phone }));
+      // Whatever was saved by an earlier visit comes back, and the wizard opens at the first unfinished step.
+      const saved = prof as Record<string, unknown> | null;
+      const text = (v: unknown) => (typeof v === "string" ? v : "");
+      const savedSpec = text(saved?.specialization);
+      const step1Done = !!savedSpec && !!text(saved?.qualifications).trim() && saved?.experience_years != null;
+      const step2Done = !!text(saved?.clinic_name).trim() && !!text(saved?.state) && !!text(saved?.city) && !!text(saved?.phone).trim() && !!text(saved?.address).trim();
+      setForm((f) => ({
+        ...f,
+        full_name: name,
+        phone: text(saved?.phone) || phone,
+        specialization: savedSpec ? (SPECIALIZATIONS.includes(savedSpec) ? savedSpec : "Other") : "",
+        specialization_other: savedSpec && !SPECIALIZATIONS.includes(savedSpec) ? savedSpec : "",
+        qualifications: text(saved?.qualifications),
+        experience_years: saved?.experience_years != null ? String(saved.experience_years) : "",
+        // consultation_fee is NOT NULL (default 0), so it only counts as entered once step 1 was saved
+        consultation_fee: step1Done && saved?.consultation_fee != null ? String(saved.consultation_fee) : "",
+        bio: text(saved?.bio),
+        clinic_name: text(saved?.clinic_name),
+        state: text(saved?.state),
+        city: text(saved?.city),
+        pincode: text(saved?.pincode),
+        address: text(saved?.address),
+      }));
+      setStep(!step1Done ? 1 : !step2Done ? 2 : 3);
       try {
         const linked = await getMyMrLink();
         if (linked) { setMrLinked(linked); setRefCode(""); clearStoredMrCode(); }
@@ -124,6 +152,23 @@ const Onboarding = () => {
     update("phone", digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : raw);
   };
 
+  // Saves one step to the doctor's own profile row WITHOUT onboarding_completed or the slug, then moves on.
+  const saveStep = async (patch: Record<string, unknown>, next: number) => {
+    setSavingStep(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not authenticated");
+      const { error } = await supabase.from("profiles").update(patch as never).eq("id", user.id);
+      if (error) throw error;
+      toast.success("Progress saved");
+      setStep(next);
+    } catch (err: any) {
+      toast.error(err.message || "Couldn't save your progress. Please try again.");
+    } finally {
+      setSavingStep(false);
+    }
+  };
+
   const validateStep1 = () => {
     if (!form.full_name.trim()) return toast.error("Please enter your full name");
     if (!form.specialization) return toast.error("Please select your specialization");
@@ -133,7 +178,12 @@ const Onboarding = () => {
     if (parseInt(form.experience_years) < 0) return toast.error("Years of experience cannot be negative");
     if (form.consultation_fee.trim() === "") return toast.error("Please enter your consultation fee");
     if (parseInt(form.consultation_fee) < 0) return toast.error("Consultation fee cannot be negative");
-    setStep(2);
+    // Saved now (onboarding_completed and the slug stay for the final "Go Live" click), so closing the tab loses nothing.
+    saveStep({
+      full_name: form.full_name, specialization: form.specialization === "Other" ? (form.specialization_other.trim() || "Other") : form.specialization,
+      qualifications: form.qualifications, experience_years: parseInt(form.experience_years) || 0,
+      consultation_fee: parseInt(form.consultation_fee) || 0, bio: form.bio.trim().slice(0, 2000) || null,
+    }, 2);
   };
 
   const validateStep2 = () => {
@@ -145,7 +195,10 @@ const Onboarding = () => {
     if (!/^[6-9]\d{9}$/.test(digits)) return toast.error("Enter a valid 10-digit Indian mobile number (starting with 6/7/8/9)");
     if (form.pincode && !isValidPincode(form.pincode)) return toast.error("Enter a valid 6-digit pincode");
     if (!form.address.trim()) return toast.error("Please enter your full address");
-    setStep(3);
+    saveStep({
+      clinic_name: form.clinic_name, state: form.state, city: form.city, address: form.address,
+      phone: normalizeIndianPhone(form.phone) || form.phone, pincode: isValidPincode(form.pincode) ? form.pincode : null,
+    }, 3);
   };
 
   const generateSlug = (name: string) =>
@@ -198,7 +251,7 @@ const Onboarding = () => {
       const { error } = await supabase.from("profiles").update({
         full_name: form.full_name, specialization: form.specialization === "Other" ? (form.specialization_other.trim() || "Other") : form.specialization,
         qualifications: form.qualifications, experience_years: parseInt(form.experience_years) || 0,
-        clinic_name: form.clinic_name, city: form.city, address: form.address,
+        clinic_name: form.clinic_name, state: form.state, city: form.city, address: form.address,
         phone: normalizeIndianPhone(form.phone) || form.phone, slug, onboarding_completed: true,
         ...(isValidPincode(form.pincode) ? { pincode: form.pincode } : {}),
         consultation_fee: parseInt(form.consultation_fee) || 0,
@@ -206,6 +259,12 @@ const Onboarding = () => {
       }).eq("id", user.id);
       if (error) throw error;
       setSavedSlug(slug);
+      // The database starts the free trial at this moment; read its length back for the success screen.
+      const { data: trial } = await supabase.from("profiles").select("trial_start, trial_end").eq("id", user.id).maybeSingle();
+      if (trial?.trial_start && trial?.trial_end) {
+        setTrialDays(Math.round((new Date(trial.trial_end).getTime() - new Date(trial.trial_start).getTime()) / 86400000));
+      }
+      window.dispatchEvent(new Event(ONBOARDING_COMPLETED_EVENT));
       toast.success("Your clinic website is now live!");
       setStep(4);
     } catch (err: any) {
@@ -374,7 +433,7 @@ const Onboarding = () => {
                         </>
                       )}
                     </div>
-                    <Button className="w-full h-11 bg-royal hover:bg-royal/90 text-white gap-2 font-semibold" onClick={validateStep1}>
+                    <Button className="w-full h-11 bg-royal hover:bg-royal/90 text-white gap-2 font-semibold" onClick={validateStep1} disabled={savingStep}>
                       Next <ArrowRight className="h-4 w-4" />
                     </Button>
                   </div>
@@ -441,7 +500,7 @@ const Onboarding = () => {
                       <Button variant="outline" className="flex-1 h-11 gap-2" onClick={() => setStep(1)}>
                         <ArrowLeft className="h-4 w-4" /> Back
                       </Button>
-                      <Button className="flex-1 h-11 bg-royal hover:bg-royal/90 text-white gap-2 font-semibold" onClick={validateStep2}>
+                      <Button className="flex-1 h-11 bg-royal hover:bg-royal/90 text-white gap-2 font-semibold" onClick={validateStep2} disabled={savingStep}>
                         Next <ArrowRight className="h-4 w-4" />
                       </Button>
                     </div>
@@ -524,7 +583,7 @@ const Onboarding = () => {
                     </motion.div>
                     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
                       <h2 className="font-heading font-bold text-2xl text-primary">Your Website is Live! 🎉</h2>
-                      <p className="text-muted-foreground mt-2">Your 7-day free trial has started. Explore your dashboard to customize everything.</p>
+                      <p className="text-muted-foreground mt-2">{trialDays ? `Your ${trialDays}-day free trial has started.` : "Your free trial has started."} Explore your dashboard to customize everything.</p>
                     </motion.div>
                     <div className="flex flex-col gap-3 pt-2">
                       <Button className="w-full h-11 bg-royal hover:bg-royal/90 text-white font-semibold" onClick={() => navigate("/admin/dashboard")}>

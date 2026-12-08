@@ -86,6 +86,9 @@ const SAMrReview = () => {
     return <span className="text-xs text-muted-foreground">—</span>;
   };
 
+  // Email is no longer asked of an MR; the column only appears while some MR still has one on file.
+  const showEmail = rows.some((r) => !!r.email);
+
   return (
     <div className="space-y-4">
       {!canManage && (
@@ -101,7 +104,7 @@ const SAMrReview = () => {
               <tr>
                 <th className="text-left p-3">Name</th>
                 <th className="text-left p-3">Phone</th>
-                <th className="text-left p-3">Email</th>
+                {showEmail && <th className="text-left p-3">Email</th>}
                 <th className="text-left p-3">State</th>
                 <th className="text-left p-3">City</th>
                 <th className="text-left p-3">Company</th>
@@ -116,7 +119,7 @@ const SAMrReview = () => {
                 <tr key={r.id} className="border-t align-top">
                   <td className="p-3 font-medium"><Link to={`/superadmin/mr-program/${r.id}`} className="text-primary hover:underline">{r.full_name}</Link></td>
                   <td className="p-3 text-xs">{r.phone}</td>
-                  <td className="p-3 text-xs">{r.email || "—"}</td>
+                  {showEmail && <td className="p-3 text-xs">{r.email || "—"}</td>}
                   <td className="p-3">{r.state || "—"}</td>
                   <td className="p-3">{r.city || "—"}</td>
                   <td className="p-3">{r.company || "—"}</td>
@@ -126,7 +129,7 @@ const SAMrReview = () => {
                   <td className="p-3">{actions(r)}</td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">No MRs yet.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={showEmail ? 10 : 9} className="p-6 text-center text-muted-foreground">No MRs yet.</td></tr>}
             </tbody>
           </table>
         </CardContent>

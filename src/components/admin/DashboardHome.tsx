@@ -224,10 +224,14 @@ const DashboardHome = () => {
 
 
 
+  // Length of this doctor's own trial (start to end), so nothing here hard-codes a number of days.
+  const trialTotalDays = profile?.trial_start && profile?.trial_end
+    ? Math.max(1, Math.round((new Date(profile.trial_end).getTime() - new Date(profile.trial_start).getTime()) / 86400000))
+    : null;
   const daysLeft = profile?.trial_end
     ? Math.max(0, Math.ceil((new Date(profile.trial_end).getTime() - Date.now()) / 86400000))
-    : 7;
-  const trialProgress = ((7 - daysLeft) / 7) * 100;
+    : trialTotalDays ?? 0;
+  const trialProgress = trialTotalDays ? Math.min(100, Math.max(0, ((trialTotalDays - daysLeft) / trialTotalDays) * 100)) : 0;
 
   // Separate, more urgent nudge from the small "Free Trial" widget above —
   // only appears in the trial's final 24h, dismissible per browser tab

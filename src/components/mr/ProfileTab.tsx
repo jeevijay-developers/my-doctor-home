@@ -21,7 +21,6 @@ import MrReferralCards from "./MrReferralCards";
 
 const toValues = (p: MrProfile): MrProfileValues => ({
   fullName: p.full_name,
-  email: p.email,
   state: p.state,
   city: p.city ?? "",
   company: p.company ?? "",
@@ -30,7 +29,6 @@ const toValues = (p: MrProfile): MrProfileValues => ({
 // The database refuses bad input with these codes (update_my_mr_profile); show each under its own field.
 const SERVER_FIELD: Record<string, keyof MrProfileValues> = {
   INVALID_NAME: "fullName",
-  INVALID_EMAIL: "email",
   INVALID_STATE: "state",
   INVALID_CITY: "city",
   INVALID_COMPANY: "company",
@@ -137,7 +135,6 @@ const ProfileTab = () => {
             </div>
             <dl>
               <Row label="Phone" value={formatMrPhone(profile.phone)} />
-              <Row label="Email" value={profile.email} />
               <Row label="State" value={profile.state} />
               <Row label="City" value={profile.city ?? ""} />
               <Row label="Company" value={profile.company ?? ""} />
@@ -171,19 +168,6 @@ const ProfileTab = () => {
                 <Label htmlFor="mrPhone">Phone number</Label>
                 <Input id="mrPhone" value={formatMrPhone(profile.phone)} readOnly disabled className="h-11" />
                 <p className="mt-1 text-xs text-muted-foreground">To change your phone number, contact support.</p>
-              </div>
-
-              <div>
-                <Label htmlFor="mrEmail">Email</Label>
-                <Input
-                  id="mrEmail"
-                  type="email"
-                  value={values.email}
-                  onChange={(e) => setField("email", e.target.value)}
-                  aria-invalid={!!errors.email}
-                  className={cn("h-11", errBorder("email"))}
-                />
-                {errors.email && <p className="mt-1 text-xs text-destructive">{errors.email}</p>}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

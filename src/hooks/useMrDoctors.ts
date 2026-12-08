@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { resolveStatus, type MrDoctorStatus } from "@/lib/mrDoctorStatus";
 
 // The doctors who signed up with this MR's code. Read-only: get_my_mr_doctors returns only these columns for the
 // caller's own doctors (never patients, appointments, revenue, invoices or prescriptions).
@@ -21,6 +22,17 @@ export interface MrDoctor {
   signed_up_at: string;
   onboarding_status: MrDoctorOnboarding;
   plan_status: MrDoctorPlan;
+  /** only from the newer get_my_mr_doctor_list (doctor status migration); mapped from the old columns when absent */
+  status?: MrDoctorStatus;
+  /** the current paid plan came from a test payment */
+  is_test?: boolean;
+  plan_tier?: string | null;
+  /** monthly | yearly */
+  plan_billing_period?: string | null;
+  plan_end?: string | null;
+  trial_end?: string | null;
+  trial_active?: boolean;
+  trial_days_left?: number | null;
 }
 
 export function useMrDoctors() {
@@ -47,8 +59,16 @@ export function useMrDoctors() {
     error: query.isError,
     refetch: () => query.refetch(),
     signedUp: doctors.length,
-    onTrial: doctors.filter((d) => d.plan_status === "trial").length,
-    paying: doctors.filter((d) => d.plan_status === "paying").length,
+    // Unpaid doctors whose free trial is still running.
+    onTrial: doctors.filter((d) => resolveStatus(d) === "unpaid" && (d.trial_active ?? d.plan_status === "trial")).length,
+    // Real paid plans only: a plan bought with a test payment is not a paying doctor.
+    paying: doctors.filter((d) => resolveStatus(d) === "paid" && !d.is_test).length,
+    counts: {
+      onboarding: doctors.filter((d) => resolveStatus(d) === "onboarding").length,
+      unpaid: doctors.filter((d) => resolveStatus(d) === "unpaid").length,
+      paid: doctors.filter((d) => resolveStatus(d) === "paid").length,
+      expired: doctors.filter((d) => resolveStatus(d) === "expired").length,
+    },
   };
 }
 

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { MrDoctor } from "@/hooks/useMrDoctors";
-import StatusPill from "./StatusPill";
+import DoctorStatusBadge from "./DoctorStatusBadge";
 
 // The latest doctors who signed up with this MR's code. The cycle / this-month commission columns stay out until
 // commissions are wired.
@@ -24,7 +24,7 @@ const RecentDoctorsTable = ({ doctors, loading }: { doctors: MrDoctor[]; loading
         <table className="hidden w-full text-left text-sm md:table">
           <thead>
             <tr className="border-b border-[#E2E8F0] text-slate-600">
-              {["Doctor", "City", "Onboarding", "Plan"].map((h) => (
+              {["Doctor", "City", "Status"].map((h) => (
                 <th key={h} scope="col" className="py-2 pr-3 font-medium">{h}</th>
               ))}
             </tr>
@@ -37,8 +37,7 @@ const RecentDoctorsTable = ({ doctors, loading }: { doctors: MrDoctor[]; loading
                   <div className="text-xs text-slate-600">{d.specialization || "—"}</div>
                 </td>
                 <td className="py-3 pr-3 text-slate-800">{d.city || "—"}</td>
-                <td className="py-3 pr-3"><StatusPill status={d.onboarding_status} /></td>
-                <td className="py-3"><StatusPill status={d.plan_status} /></td>
+                <td className="py-3"><DoctorStatusBadge doctor={d} /></td>
               </tr>
             ))}
           </tbody>
@@ -51,9 +50,8 @@ const RecentDoctorsTable = ({ doctors, loading }: { doctors: MrDoctor[]; loading
                 <div className="truncate text-sm font-semibold text-[#0D1B6E]">{d.full_name || "—"}</div>
                 <div className="text-xs text-slate-600">{d.specialization || "—"} · {d.city || "—"}</div>
               </div>
-              <div className="flex shrink-0 flex-wrap justify-end gap-1">
-                <StatusPill status={d.onboarding_status} />
-                <StatusPill status={d.plan_status} />
+              <div className="shrink-0">
+                <DoctorStatusBadge doctor={d} />
               </div>
             </li>
           ))}

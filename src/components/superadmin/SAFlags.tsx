@@ -165,7 +165,7 @@ const SAFlags = () => {
         <CardHeader><CardTitle className="text-base">Default Trial Days</CardTitle></CardHeader>
         <CardContent className="space-y-2">
           <DigitsInput maxLength={4} value={trialDays} onChange={(e) => setTrialDays(e.target.value === "" ? 0 : Number(e.target.value))} className="max-w-[120px]" />
-          <p className="text-xs text-muted-foreground">Note: this is displayed/tracked here, but the DB default is fixed at 7 days. Changing the actual trial length for new signups requires a follow-up migration.</p>
+          <p className="text-xs text-muted-foreground">The free trial starts when a doctor finishes onboarding and lasts this many days. Changing it affects doctors who finish onboarding from now on; trials already started keep their end date.</p>
           <Button size="sm" onClick={() => save("default_trial_days", trialDays, "update_trial_days")}>Save</Button>
         </CardContent>
       </Card>
