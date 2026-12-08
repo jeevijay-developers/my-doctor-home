@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle, Loader2, PartyPopper, UserRound } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +11,8 @@ import MrReferralCards from "@/components/mr/MrReferralCards";
 import { useMrProfile } from "@/hooks/useMrProfile";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
 import { formatMrPhone, validateMrProfile, type MrProfileErrors, type MrProfileValues } from "@/lib/mrProfile";
+import { readMrOnboarding } from "@/lib/mrOnboardingStatus";
+import { MR_ONBOARDING_COMPLETED_EVENT } from "@/lib/onboardingEvents";
 import { cn } from "@/lib/utils";
 
 const steps = [
@@ -28,12 +30,12 @@ const SERVER_FIELD: Record<string, keyof MrProfileValues> = {
 
 // Shown once after the short signup. Completion happens when Step 1 is saved; Step 2 is only the success screen.
 const MrOnboarding = () => {
-  const navigate = useNavigate();
   const { profile, loading, error, save } = useMrProfile();
   const [step, setStep] = useState<1 | 2>(1);
   const [values, setValues] = useState<MrProfileValues | null>(null);
   const [errors, setErrors] = useState<MrProfileErrors>({});
   const [saving, setSaving] = useState(false);
+  const [going, setGoing] = useState(false);
 
   // Pre-fill once from the signup data (name from signup; the rest is empty).
   useEffect(() => {
@@ -69,6 +71,21 @@ const MrOnboarding = () => {
     if (field) setErrors({ [field]: "Please check this field." });
     else if (res.code.includes("ACCOUNT_NOT_ACTIVE")) toast.error("Your account is not active, so your details can't be saved.");
     else toast.error("Couldn't save your details. Please try again.");
+  };
+
+  // Re-read the saved state first, then tell MrRoute (which sends the MR on to /mr once it sees "complete").
+  // A full page load to /mr is the fallback if that does not happen, so the MR is never stuck on this screen.
+  const goToDashboard = async () => {
+    if (!profile || going) return;
+    setGoing(true);
+    const state = await readMrOnboarding(profile.id);
+    if (state === "error") {
+      setGoing(false);
+      toast.error("Couldn't open your dashboard. Please try again.");
+      return;
+    }
+    window.dispatchEvent(new Event(MR_ONBOARDING_COMPLETED_EVENT));
+    setTimeout(() => window.location.assign("/mr"), 2500);
   };
 
   if (loading || (profile && !values)) {
@@ -271,12 +288,13 @@ const MrOnboarding = () => {
                       <h1 className="font-heading font-bold text-xl text-primary">You're all set!</h1>
                       <p className="text-sm text-muted-foreground">Share your code or link with doctors to start earning.</p>
                     </div>
-                    <MrReferralCards />
+                    <MrReferralCards stacked />
                     <Button
                       className="w-full h-11 bg-royal text-white font-semibold hover:bg-royal/90"
-                      onClick={() => navigate("/mr", { replace: true })}
+                      disabled={going}
+                      onClick={goToDashboard}
                     >
-                      Go to dashboard
+                      {going ? <Loader2 className="h-4 w-4 animate-spin" /> : "Go to dashboard"}
                     </Button>
                   </div>
                 )}
