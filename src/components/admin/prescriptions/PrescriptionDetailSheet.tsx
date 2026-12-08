@@ -22,6 +22,8 @@ import {
   type MedicineFormItem, type Prescription,
 } from "./rxShared";
 import type { usePractitioners } from "@/hooks/usePractitioners";
+import type { RxSummary } from "@/lib/pharmacy/rxDispense";
+import RxDispenseChip from "./dispense/RxDispenseChip";
 
 type Props = {
   viewing: Prescription | null;
@@ -39,12 +41,14 @@ type Props = {
   // Re-reads the template answers/layout of the open prescription and refreshes the list.
   onReloadDetail: (id: string) => void;
   onReload: () => void;
+  dispenseSummary?: RxSummary;
+  onDispensed?: () => void;
 };
 
 /** The side sheet for one prescription: read-only details with row actions, and the edit form. Owns the edit state. */
 const PrescriptionDetailSheet = ({
   viewing, onClose, clinicId, isMulti, byId, can, canChangeRx, ownerEditsDoctor, writeDisabled,
-  onView, onDownload, onWhatsApp, onReloadDetail, onReload,
+  onView, onDownload, onWhatsApp, onReloadDetail, onReload, dispenseSummary, onDispensed,
 }: Props) => {
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState(emptyForm);
@@ -125,6 +129,7 @@ const PrescriptionDetailSheet = ({
                       Issued {viewing.date}
                       {isMulti && byId(viewing.practitioner_id) ? ` · ${drName(byId(viewing.practitioner_id)!.display_name)}` : ""}
                     </div>
+                    <RxDispenseChip entry={dispenseSummary?.[viewing.id]} className="mt-1" />
                   </div>
                 </div>
               </SheetHeader>
@@ -201,7 +206,7 @@ const PrescriptionDetailSheet = ({
                     <DispenseButton
                       prescriptionId={viewing.id}
                       medicines={parseMedicineItems(viewing.medicines)}
-                      onDispensed={() => {}}
+                      onDispensed={() => onDispensed?.()}
                     />
                   </div>
                 </div>

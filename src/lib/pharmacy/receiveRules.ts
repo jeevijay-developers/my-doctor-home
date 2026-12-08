@@ -13,7 +13,9 @@ export interface ReceiveDraft {
   cost: string;
   mrp: string;
 }
-export interface LineIssues { errors: string[]; warnings: string[]; info: string[] }
+/** `errors` blocks the receipt. `pending` is the subset that only says a required box is still empty: the form
+ *  shows those once the person leaves the line or presses Receive, not on a freshly opened line. */
+export interface LineIssues { errors: string[]; pending: string[]; warnings: string[]; info: string[] }
 
 const parse = (v: string) => (v.trim() === "" ? NaN : Number(v));
 export const toNum = parse;
@@ -26,10 +28,11 @@ export function marginPct(cost: number, mrp: number): number | null {
 
 /** `remaining` is what the purchase order still expects (null when there is no order line). */
 export function lineIssues(l: ReceiveDraft, today: string, remaining: number | null): LineIssues {
-  const out: LineIssues = { errors: [], warnings: [], info: [] };
+  const out: LineIssues = { errors: [], pending: [], warnings: [], info: [] };
+  const empty = (msg: string) => { out.errors.push(msg); out.pending.push(msg); };
   const qty = parse(l.qty), cost = parse(l.cost), mrp = parse(l.mrp);
-  if (!l.batch.trim()) out.errors.push("Enter a batch number.");
-  if (!l.expiry) out.errors.push("Enter an expiry date.");
+  if (!l.batch.trim()) empty("Enter a batch number.");
+  if (!l.expiry) empty("Enter an expiry date.");
   else {
     const d = daysUntil(l.expiry, today);
     if (d <= 0) out.errors.push("Expiry date has already passed.");
@@ -40,9 +43,11 @@ export function lineIssues(l: ReceiveDraft, today: string, remaining: number | n
     if (l.mfg > today) out.errors.push("Manufacturing date is in the future.");
     if (l.expiry && l.mfg > l.expiry) out.errors.push("Manufacturing date is after the expiry date.");
   }
-  if (!(qty > 0)) out.errors.push("Quantity must be above zero.");
-  if (!(cost >= 0)) out.errors.push("Enter the unit cost.");
-  if (!(mrp > 0)) out.errors.push("MRP must be above zero.");
+  if (l.qty.trim() === "") empty("Enter the quantity received.");
+  else if (!(qty > 0)) out.errors.push("Quantity must be above zero.");
+  if (!(cost >= 0)) (l.cost.trim() === "" ? empty : (m: string) => out.errors.push(m))("Enter the unit cost.");
+  if (l.mrp.trim() === "") empty("Enter the MRP printed on the pack.");
+  else if (!(mrp > 0)) out.errors.push("MRP must be above zero.");
   else if (cost >= 0 && mrp < cost) out.errors.push("MRP is below the cost price.");
   if (remaining !== null && qty > remaining) {
     out.info.push(`More than the ${remaining} still due on the order. Over-receipt is allowed.`);

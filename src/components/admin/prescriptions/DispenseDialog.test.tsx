@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { DispenseDialog } from "./DispenseDialog";
 
 const dispenseMock = vi.fn();
@@ -23,43 +24,109 @@ vi.mock("@/lib/pharmacy/rxStock", async (orig) => {
   const actual = await orig<typeof import("@/lib/pharmacy/rxStock")>();
   return { ...actual, getPharmacySubstitutes: (...a: unknown[]) => rx.subs(...a), searchPharmacyForPrescribing: (...a: unknown[]) => rx.search(...a) };
 });
-vi.mock("@/hooks/useProfile", () => ({ useProfile: () => ({ profile: { id: "clinic-1" } }) }));
+const status = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock("@/lib/pharmacy/rxDispense", async (orig) => {
+  const actual = await orig<typeof import("@/lib/pharmacy/rxDispense")>();
+  return { ...actual, fetchRxStatus: () => Promise.resolve(status.value) };
+});
+const sales = vi.hoisted(() => ({ preview: vi.fn(), detail: vi.fn(), paid: vi.fn() }));
+vi.mock("@/lib/pharmacy/sales", async (orig) => {
+  const actual = await orig<typeof import("@/lib/pharmacy/sales")>();
+  return {
+    ...actual,
+    fetchSalePreview: (...a: unknown[]) => sales.preview(...a),
+    fetchSaleDetail: (...a: unknown[]) => sales.detail(...a),
+    markSalePaid: (...a: unknown[]) => sales.paid(...a),
+  };
+});
+vi.mock("@/hooks/usePharmacyLicence", () => ({ usePharmacyLicence: () => ({ licenceNo: null, pharmacistReg: null }) }));
+vi.mock("@/hooks/useProfile", () => ({ useProfile: () => ({ profile: { id: "clinic-1" }, can: () => true }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const meds = [
   { name: "Tab Crocin 650", strength: "", morning: 1 as const, afternoon: 0 as const, evening: 1 as const, durationDays: 3, food: "after" as const },
 ];
 
-function setup(opts: { stock?: number; sales?: unknown[] } = {}) {
+const freshStatus = (over: Record<string, unknown> = {}) => ({
+  state: "none", issued_on: "2026-12-08", today: "2026-12-08", legacy: false, medicines: [], sales: [], ...over,
+});
+const okPreview = (total = 120) => ({
+  total, gst_total: 6, all_ok: true,
+  lines: [{ item_id: "i1", name: "Crocin", ok: true, error: null, amount: total, gst_amount: 6, nearest_expiry: "2027-05-01", schedule_class: null, batches: [] }],
+});
+
+function setup(opts: { stock?: number; status?: unknown; medicines?: typeof meds } = {}) {
   tables.pharmacy_items = { error: null, data: [
     { id: "i1", name: "Crocin", brand_name: null, generic_name: "Paracetamol", strength: "650mg", unit_of_measure: "tablet" },
     { id: "i2", name: "Calpol", brand_name: null, generic_name: "Paracetamol", strength: "650mg", unit_of_measure: "tablet" },
   ] };
   tables.pharmacy_sellable_batches = { error: null, data: [{ item_id: "i1", stock_qty: opts.stock ?? 20 }, { item_id: "i2", stock_qty: 50 }] };
-  tables.pharmacy_sales = { error: null, data: opts.sales ?? [] };
+  status.value = opts.status ?? freshStatus();
   const onDispensed = vi.fn();
-  render(<DispenseDialog open onOpenChange={vi.fn()} prescriptionId="rx-1" medicines={meds} onDispensed={onDispensed} />);
+  render(
+    <MemoryRouter>
+      <DispenseDialog open onOpenChange={vi.fn()} prescriptionId="rx-1" medicines={opts.medicines ?? meds} onDispensed={onDispensed} />
+    </MemoryRouter>,
+  );
   return onDispensed;
 }
 
 describe("DispenseDialog", () => {
-  beforeEach(() => { dispenseMock.mockReset(); localStorage.clear(); });
+  beforeEach(() => {
+    dispenseMock.mockReset(); sales.preview.mockReset(); sales.detail.mockReset(); sales.paid.mockReset();
+    sales.preview.mockResolvedValue(okPreview());
+    sales.detail.mockResolvedValue({ id: "sale-12345678", total_amount: 120, gst_amount: 6, payment_status: "paid", payment_method: "cash", invoice_number: "INV-1", label_number: null, lines: [], created_at: "2026-12-08T10:00:00Z" });
+    localStorage.clear();
+  });
 
-  it("auto-matches, shows stock, and dispenses the default quantity", async () => {
+  it("auto-matches, shows the live price, and dispenses with cash and the prescribed name", async () => {
     dispenseMock.mockResolvedValueOnce("sale-12345678");
     const onDispensed = setup();
     expect(await screen.findByText("20 available")).toBeInTheDocument();
     expect(screen.getByLabelText(/quantity for/i)).toHaveValue(6);
-    fireEvent.click(screen.getByRole("button", { name: "Dispense" }));
+    const btn = await screen.findByRole("button", { name: /Dispense and collect/ });
+    await waitFor(() => expect(btn).toHaveTextContent("₹120"));
+    fireEvent.click(btn);
     await waitFor(() => expect(onDispensed).toHaveBeenCalledWith("sale-12345678"));
-    expect(dispenseMock).toHaveBeenCalledWith("rx-1", [{ itemId: "i1", qty: 6 }]);
+    expect(dispenseMock).toHaveBeenCalledWith("rx-1", [{ itemId: "i1", qty: 6, prescribedName: "Tab Crocin 650" }],
+      { paymentMethod: "cash", paymentReference: undefined, confirmRepeat: false });
     expect(localStorage.getItem("pharmacy.dispenseMatch.clinic-1")).toContain("i1");
+    expect(await screen.findByTestId("dispense-done")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Print bill" })).toBeInTheDocument();
+  });
+
+  it("pay later sends no method", async () => {
+    dispenseMock.mockResolvedValueOnce("sale-12345678");
+    setup();
+    await screen.findByText("20 available");
+    fireEvent.click(screen.getByRole("button", { name: "Pay later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dispense, pay later" }));
+    await waitFor(() => expect(dispenseMock).toHaveBeenCalled());
+    expect(dispenseMock.mock.calls[0][2]).toEqual({ paymentMethod: undefined, paymentReference: undefined, confirmRepeat: false });
+  });
+
+  it("sends the UPI reference", async () => {
+    dispenseMock.mockResolvedValueOnce("sale-12345678");
+    setup();
+    await screen.findByText("20 available");
+    fireEvent.click(screen.getByRole("button", { name: "UPI" }));
+    fireEvent.change(screen.getByLabelText(/reference/i), { target: { value: "123456789012" } });
+    fireEvent.click(screen.getByRole("button", { name: /Dispense and collect/ }));
+    await waitFor(() => expect(dispenseMock).toHaveBeenCalled());
+    expect(dispenseMock.mock.calls[0][2]).toMatchObject({ paymentMethod: "upi", paymentReference: "123456789012" });
   });
 
   it("blocks over-selling and out-of-stock", async () => {
     setup({ stock: 4 });
     expect(await screen.findByText("Only 4 available")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Dispense" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Dispense and collect/ })).toBeDisabled();
+  });
+
+  it("blocks when the price preview says a line cannot be filled", async () => {
+    sales.preview.mockResolvedValue({ total: 0, gst_total: 0, all_ok: false, lines: [{ item_id: "i1", name: "Crocin", ok: false, error: "INSUFFICIENT_STOCK", amount: 0, gst_amount: 0, nearest_expiry: null, schedule_class: null, batches: [] }] });
+    setup();
+    await screen.findByText("20 available");
+    await waitFor(() => expect(screen.getByRole("button", { name: /Dispense and collect/ })).toBeDisabled());
   });
 
   it("out of stock: the pharmacist swaps in a substitute and the record shows prescribed vs dispensing", async () => {
@@ -71,21 +138,18 @@ describe("DispenseDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Substitutes for Tab Crocin 650" }));
     expect(rx.subs).toHaveBeenCalledWith("clinic-1", "i1");
     fireEvent.click(await screen.findByRole("button", { name: "Use this instead" }));
-    expect(screen.getByRole("button", { name: "Dispense" })).toBeDisabled(); // nothing changed before the confirm
+    expect(screen.getByRole("button", { name: /Dispense and collect/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /Confirm: use Calpol/ }));
     expect(await screen.findByText("50 available")).toBeInTheDocument();
     expect(screen.getByTestId("dispense-record-0")).toHaveTextContent("Prescribed: Tab Crocin 650, dispensing: Calpol 650mg");
-    fireEvent.click(screen.getByRole("button", { name: "Dispense" }));
+    fireEvent.click(screen.getByRole("button", { name: /Dispense and collect/ }));
     await waitFor(() => expect(onDispensed).toHaveBeenCalled());
-    expect(dispenseMock).toHaveBeenCalledWith("rx-1", [{ itemId: "i2", qty: 6 }]);
+    expect(dispenseMock.mock.calls[0][1]).toEqual([{ itemId: "i2", qty: 6, prescribedName: "Tab Crocin 650" }]);
   });
 
   it("unmatched medicine: offers an in-stock search by the prescribed name", async () => {
     rx.search.mockResolvedValue([{ itemId: "i2", name: "Calpol", strength: "650mg", form: "tablet", genericName: null, scheduleClass: null, sellableQty: 50, nearestExpiry: null, expiring90Qty: 0, mrp: null }]);
-    tables.pharmacy_items = { error: null, data: [{ id: "i2", name: "Calpol", brand_name: null, generic_name: null, strength: "650mg", unit_of_measure: "tablet" }] };
-    tables.pharmacy_sellable_batches = { error: null, data: [{ item_id: "i2", stock_qty: 50 }] };
-    tables.pharmacy_sales = { error: null, data: [] };
-    render(<DispenseDialog open onOpenChange={vi.fn()} prescriptionId="rx-1" medicines={[{ ...meds[0], name: "Zzyx" }]} onDispensed={vi.fn()} />);
+    setup({ medicines: [{ ...meds[0], name: "Zzyx" }] });
     expect(await screen.findByText(/not matched yet/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Find in-stock items for Zzyx" }));
     expect(rx.search).toHaveBeenCalledWith("clinic-1", "Zzyx");
@@ -95,20 +159,56 @@ describe("DispenseDialog", () => {
     expect(screen.getByTestId("dispense-record-0")).toHaveTextContent("Prescribed: Zzyx, dispensing: Calpol 650mg");
   });
 
-  it("requires confirmation when already dispensed", async () => {
-    setup({ sales: [{ id: "s1", created_at: "2026-12-01T10:00:00Z" }] });
+  it("partly dispensed: starts with the remaining quantity and needs no confirmation", async () => {
+    setup({ status: freshStatus({
+      state: "partial",
+      medicines: [{ key: "tab crocin 650", name: "Tab Crocin", strength: "650", prescribed_qty: 6, dispensed_qty: 4, remaining_qty: 2, done: false }],
+      sales: [{ id: "s1", created_at: "2026-12-07T10:00:00Z", label_number: null, invoice_number: null, payment_status: "paid", payment_method: "cash", total_amount: 40 }],
+    }) });
+    expect(await screen.findByText(/partly dispensed on/i)).toBeInTheDocument();
+    expect(screen.getByTestId("dispensed-0")).toHaveTextContent("4 of 6 given, 2 left");
+    expect(screen.getByLabelText(/quantity for/i)).toHaveValue(2);
+    expect(screen.queryByLabelText(/dispense this prescription again/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /Dispense and collect/ })).not.toBeDisabled();
+  });
+
+  it("fully dispensed medicine starts skipped; ticking it back needs the repeat confirmation", async () => {
+    dispenseMock.mockResolvedValueOnce("sale-12345678");
+    setup({ status: freshStatus({
+      state: "full",
+      medicines: [{ key: "tab crocin 650", name: "Tab Crocin", strength: "650", prescribed_qty: 6, dispensed_qty: 6, remaining_qty: 0, done: true }],
+      sales: [{ id: "s1", created_at: "2026-12-07T10:00:00Z", label_number: null, invoice_number: null, payment_status: "paid", payment_method: "cash", total_amount: 60 }],
+    }) });
     expect(await screen.findByText(/already dispensed on/i)).toBeInTheDocument();
-    const btn = screen.getByRole("button", { name: "Dispense" });
-    expect(btn).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Dispense and collect/ })).toBeDisabled(); // everything skipped
+    fireEvent.click(screen.getByLabelText(/skip this medicine/i));
+    await screen.findByText("20 available");
+    expect(screen.getByRole("button", { name: /Dispense and collect/ })).toBeDisabled(); // needs the box
     fireEvent.click(screen.getByLabelText(/dispense this prescription again/i));
-    expect(btn).not.toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /Dispense and collect/ }));
+    await waitFor(() => expect(dispenseMock).toHaveBeenCalled());
+    expect(dispenseMock.mock.calls[0][2]).toMatchObject({ confirmRepeat: true });
+  });
+
+  it("shows a banner for a prescription older than 30 days", async () => {
+    setup({ status: freshStatus({ issued_on: "2026-10-01" }) });
+    expect(await screen.findByTestId("old-rx")).toHaveTextContent("68 days old");
   });
 
   it("shows a mapped error from the database", async () => {
     dispenseMock.mockRejectedValueOnce(new Error("INSUFFICIENT_STOCK"));
     setup();
     await screen.findByText("20 available");
-    fireEvent.click(screen.getByRole("button", { name: "Dispense" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Dispense and collect/ }));
     expect(await screen.findByText(/not enough stock/i)).toBeInTheDocument();
+  });
+
+  it("if the server says it was dispensed meanwhile, it asks for the repeat confirmation", async () => {
+    dispenseMock.mockRejectedValueOnce(new Error("ALREADY_DISPENSED"));
+    setup();
+    await screen.findByText("20 available");
+    fireEvent.click(await screen.findByRole("button", { name: /Dispense and collect/ }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: /Dispense and collect/ })).toBeDisabled();
   });
 });

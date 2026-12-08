@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,9 +34,12 @@ const SupplierFormDialog = ({ open, onOpenChange, supplier, onSaved }: Props) =>
   const [errors, setErrors] = useState<SupplierFormErrors>({});
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);
+  // A new supplier that was saved before the terms failed: a retry must update it, not create a second one.
+  const createdId = useRef<string | null>(null);
 
   useEffect(() => {
     if (open) {
+      createdId.current = null;
       setV(toValues(supplier));
       setErrors({});
       setServerError("");
@@ -55,12 +58,13 @@ const SupplierFormDialog = ({ open, onOpenChange, supplier, onSaved }: Props) =>
     setServerError("");
     if (Object.keys(errs).length > 0) return;
     setSaving(true);
-    let id: string | null = supplier?.id ?? null;
+    let id: string | null = supplier?.id ?? createdId.current;
     try {
       id = await saveSupplier(id, {
         name: v.name.trim(), contact_person: v.contact_person.trim(), phone: v.phone.trim(),
         email: v.email.trim(), gstin: v.gstin.trim().toUpperCase(), address: v.address.trim(),
       });
+      createdId.current = id;
       await setSupplierTerms(id, v.drug_licence_no.trim(), v.credit_days.trim() === "" ? null : Number(v.credit_days), v.notes.trim());
       onSaved(id);
       onOpenChange(false);

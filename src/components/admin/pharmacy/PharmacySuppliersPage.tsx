@@ -207,7 +207,7 @@ const PharmacySuppliersPage = () => {
               </thead>
               <tbody>
                 {rows.map((s) => (
-                  <tr key={s.id} className="border-b last:border-0 hover:bg-muted/40">
+                  <tr key={s.id} className="border-b last:border-0 hover:bg-muted/40 cursor-pointer" onClick={() => setSelectedId(s.id)}>
                     <td className="p-3">
                       <button type="button" className="text-left font-medium hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring rounded-sm"
                         onClick={() => setSelectedId(s.id)}>
@@ -230,7 +230,7 @@ const PharmacySuppliersPage = () => {
 
           <div className="md:hidden space-y-2">
             {rows.map((s) => (
-              <Card key={s.id} className="p-3 space-y-1.5">
+              <Card key={s.id} className="p-3 space-y-1.5 cursor-pointer" onClick={() => setSelectedId(s.id)}>
                 <div className="flex items-start justify-between gap-2">
                   <button type="button" className="text-left font-medium" onClick={() => setSelectedId(s.id)}>{s.name}</button>
                   <StatusBadge active={s.is_active} />

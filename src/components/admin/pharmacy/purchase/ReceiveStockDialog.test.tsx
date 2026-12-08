@@ -86,6 +86,25 @@ describe("ReceiveStockDialog", () => {
     expect(proc.receiveStock).not.toHaveBeenCalled();
   });
 
+  it("does not show 'Enter ...' errors on a freshly opened line, only after leaving it or pressing Receive", async () => {
+    await open();
+    expect(screen.queryByText(/Error: Enter a batch number/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Fill in the batch number, expiry date and MRP/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Receive stock \(/ }));
+    expect(await screen.findByText(/Error: Enter a batch number/)).toBeInTheDocument();
+    expect(screen.getByText(/Error: Enter an expiry date/)).toBeInTheDocument();
+    expect(screen.getByText(/Error: Enter the MRP/)).toBeInTheDocument();
+    expect(proc.receiveStock).not.toHaveBeenCalled();
+  });
+
+  it("shows the empty-field errors once focus leaves the line", async () => {
+    await open();
+    const batch = screen.getByLabelText(/Batch no/);
+    batch.focus();
+    fireEvent.blur(batch, { relatedTarget: document.body });
+    expect(await screen.findByText(/Error: Enter a batch number/)).toBeInTheDocument();
+  });
+
   it("warns on short-dated stock and notes over-receipt", async () => {
     await open();
     type(/^Expiry/, futureDate(80));

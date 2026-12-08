@@ -15,6 +15,7 @@ import { slipDoctor } from "@/lib/practitioners/slipDoctor";
 import { usePrescriptionTemplates } from "@/hooks/usePrescriptionTemplates";
 import PrescriptionForm from "./prescriptions/PrescriptionForm";
 import PrescriptionList, { BulkDeleteDialog } from "./prescriptions/PrescriptionList";
+import { useRxDispenseSummary } from "@/hooks/useRxDispenseSummary";
 import PrescriptionDetailSheet from "./prescriptions/PrescriptionDetailSheet";
 import { OffscreenSlip, SlipPreviewDialog, useSlipActions } from "./prescriptions/SlipPreviewDialog";
 import { RX_LIST_COLUMNS, fetchRxDetail, hasRxDetail, sanitizeSearchTerm, type Prescription } from "./prescriptions/rxShared";
@@ -169,6 +170,7 @@ const PrescriptionsPage = () => {
   // Search now happens server-side in load(), so the current page's rows
   // are already the filtered/paginated result set.
   const filtered = prescriptions;
+  const { summary: dispenseSummary, refresh: refreshDispense } = useRxDispenseSummary(prescriptions.map((p) => p.id));
   const allOnPageSelected = filtered.length > 0 && selectedIds.size === filtered.length;
   const selectAllOnPage = () => {
     if (allOnPageSelected) clearSelection();
@@ -211,6 +213,7 @@ const PrescriptionsPage = () => {
       </div>
 
       <PrescriptionList
+        dispenseSummary={dispenseSummary}
         prescriptions={filtered}
         totalCount={totalCount}
         page={page}
@@ -235,6 +238,8 @@ const PrescriptionsPage = () => {
 
       {/* Prescription detail sheet */}
       <PrescriptionDetailSheet
+        dispenseSummary={dispenseSummary}
+        onDispensed={() => void refreshDispense()}
         viewing={viewing}
         onClose={() => setViewing(null)}
         clinicId={profile?.id ?? ""}
@@ -280,6 +285,7 @@ const PrescriptionsPage = () => {
         patientPhone={slip.slipPatientPhone}
         onDownload={slip.downloadSlip}
         canViewPrescriptions={can("prescriptions.view")}
+        onDispensed={() => void refreshDispense()}
       />
 
       {canManageTemplates && profile && templatesOpen && (

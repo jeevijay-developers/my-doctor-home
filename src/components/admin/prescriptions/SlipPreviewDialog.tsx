@@ -150,11 +150,12 @@ type DialogProps = {
   patientPhone: string | null;
   onDownload: () => void;
   canViewPrescriptions: boolean;
+  onDispensed?: () => void;
 };
 
 /** The View preview dialog (Print, Download, Share, Dispense) plus the off-screen render used by a direct Download. */
 export const SlipPreviewDialog = ({
-  open, onClose, profile, byId, prescription, patientPhone, onDownload, canViewPrescriptions,
+  open, onClose, profile, byId, prescription, patientPhone, onDownload, canViewPrescriptions, onDispensed,
 }: DialogProps) => {
   // The slip and its share name the prescription's author doctor (clinic details stay the clinic's).
   const slipProfile = slipDoctor(profile, byId(prescription?.practitioner_id));
@@ -179,7 +180,7 @@ export const SlipPreviewDialog = ({
               <DispenseButton
                 prescriptionId={prescription.id}
                 medicines={prescription.medicines}
-                onDispensed={() => {}}
+                onDispensed={() => onDispensed?.()}
               />
             </>
           ) : undefined

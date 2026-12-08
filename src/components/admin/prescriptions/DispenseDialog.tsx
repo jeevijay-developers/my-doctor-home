@@ -1,6 +1,9 @@
+// Dispense a prescription: match each medicine to a catalog item, see what is already given, see the price the
+// database will charge, choose how the customer pays, then record it (dispense_prescription). The database is the
+// guard for repeats, stock and price; this screen only shows the same numbers first.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { Button } from "@/components/ui/button";
@@ -8,26 +11,23 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { formatIstDate } from "@/lib/istDate";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
 import { getPharmacySubstitutes, searchPharmacyForPrescribing, type RxItem } from "@/lib/pharmacy/rxStock";
 import { SEARCH_CONFIRM_TEXT, SubstitutesPopover } from "./RxStock";
-import { dispensePrescription, dispensingErrorMessage } from "@/lib/pharmacy/dispensing";
+import { dispensePrescription, dispensingErrorMessage, type PharmacySaleLineInput } from "@/lib/pharmacy/dispensing";
+import { fetchSalePreview, saleIssueText, type SalePreview } from "@/lib/pharmacy/sales";
 import {
-  buildSaleLines, defaultQuantity, loadRememberedMatches, normalizeMedicineName, rememberMatches, suggestCatalogMatch,
+  loadRememberedMatches, normalizeMedicineName, rememberMatches, suggestCatalogMatch,
 } from "@/lib/pharmacy/dispenseMatch";
-
-interface CatalogItem {
-  id: string;
-  name: string;
-  brand_name: string | null;
-  generic_name: string | null;
-  strength: string | null;
-  unit_of_measure: string;
-}
+import {
+  fetchRxStatus, medicineKey, OLD_RX_DAYS, prescribedLabel, progressFor, rxAgeDays, suggestedQty, type RxStatus,
+} from "@/lib/pharmacy/rxDispense";
+import PaymentPicker, { paymentArgs, type PayChoice } from "@/components/admin/pharmacy/PaymentPicker";
+import { fmtRupees } from "@/components/admin/pharmacy/reports/reportFormat";
+import ItemPicker, { itemLabel, type CatalogItem } from "./dispense/ItemPicker";
+import DispenseDone from "./dispense/DispenseDone";
 
 interface RowState {
   itemId: string | null;
@@ -43,57 +43,27 @@ interface DispenseDialogProps {
   onDispensed: (saleId: string) => void;
 }
 
-const itemLabel = (i: CatalogItem) => `${i.name}${i.strength && !i.name.includes(i.strength) ? ` ${i.strength}` : ""}`;
-
-function ItemPicker({ items, value, onChange }: { items: CatalogItem[]; value: string | null; onChange: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const selected = items.find((i) => i.id === value);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal">
-          <span className="truncate">{selected ? itemLabel(selected) : "Select catalog item"}</span>
-          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Search name, brand or generic" />
-          <CommandList>
-            <CommandEmpty>No matching item.</CommandEmpty>
-            <CommandGroup>
-              {items.map((i) => (
-                <CommandItem
-                  key={i.id}
-                  value={`${i.name} ${i.brand_name ?? ""} ${i.generic_name ?? ""} ${i.id}`}
-                  onSelect={() => { onChange(i.id); setOpen(false); }}
-                >
-                  <Check className={cn("mr-2 h-4 w-4", i.id === value ? "opacity-100" : "opacity-0")} />
-                  <span className="truncate">{itemLabel(i)}</span>
-                  {i.generic_name && <span className="ml-2 truncate text-xs text-muted-foreground">{i.generic_name}</span>}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
+const PREVIEW_DEBOUNCE_MS = 300;
+const SCHEDULE_BADGE = /^(h1?|x|ndps)\b/i;
 
 export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, onDispensed }: DispenseDialogProps) {
   const { profile } = useProfile();
   const clinicId = profile?.id ?? "";
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [stock, setStock] = useState<Record<string, number>>({});
-  const [earlier, setEarlier] = useState<string[]>([]);
+  const [status, setStatus] = useState<RxStatus | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rows, setRows] = useState<RowState[]>([]);
   const [confirmAgain, setConfirmAgain] = useState(false);
+  const [forceConfirm, setForceConfirm] = useState(false);
+  const [method, setMethod] = useState<PayChoice>("cash");
+  const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Callers often pass a freshly parsed array each render; reload only when its content changes.
+  const [doneSaleId, setDoneSaleId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ key: string; data: SalePreview } | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const medicinesRef = useRef(medicines);
   medicinesRef.current = medicines;
   const medicinesKey = JSON.stringify(medicines);
@@ -104,18 +74,20 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
     setLoaded(false);
     setLoadError(null);
     setConfirmAgain(false);
+    setForceConfirm(false);
     setError(null);
+    setDoneSaleId(null);
+    setPreview(null);
     (async () => {
-      const [itemsRes, stockRes, salesRes] = await Promise.all([
+      const [itemsRes, stockRes, st] = await Promise.all([
         supabase.from("pharmacy_items")
           .select("id, name, brand_name, generic_name, strength, unit_of_measure")
           .eq("is_active", true).order("name").limit(3000),
         supabase.from("pharmacy_sellable_batches").select("item_id, stock_qty").limit(20000),
-        supabase.from("pharmacy_sales")
-          .select("id, created_at").eq("prescription_id", prescriptionId).neq("payment_status", "refunded"),
+        fetchRxStatus(prescriptionId),
       ]);
       if (cancelled) return;
-      if (itemsRes.error || stockRes.error || salesRes.error) {
+      if (itemsRes.error || stockRes.error) {
         setLoadError("Could not load your pharmacy catalog. Please try again.");
         return;
       }
@@ -127,27 +99,53 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
       const remembered = clinicId ? loadRememberedMatches(clinicId) : {};
       setItems(catalog);
       setStock(totals);
-      setEarlier((salesRes.data ?? []).map((s) => formatIstDate(s.created_at)));
+      setStatus(st);
       setRows(medicinesRef.current.map((m) => {
         const rememberedId = remembered[normalizeMedicineName(m.name)];
         const match = (rememberedId && catalog.find((c) => c.id === rememberedId)) || suggestCatalogMatch(m.name, catalog);
-        return { itemId: match?.id ?? null, qty: String(defaultQuantity(m)), skip: false };
+        const progress = progressFor(m, st.medicines);
+        // A medicine whose whole course was already given starts skipped; the pharmacist can still tick it back in.
+        return { itemId: match?.id ?? null, qty: String(suggestedQty(m, progress)), skip: progress?.done === true };
       }));
       setLoaded(true);
-    })().catch(() => { if (!cancelled) setLoadError("Could not load your pharmacy catalog. Please try again."); });
+    })().catch(() => { if (!cancelled) setLoadError("Could not load this prescription. Please try again."); });
     return () => { cancelled = true; };
   }, [open, prescriptionId, medicinesKey, clinicId]);
 
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
-  // Quantity wanted per item across all active rows, so two rows on one item cannot oversell it.
   const wanted = useMemo(() => {
     const t: Record<string, number> = {};
     rows.forEach((r) => { if (!r.skip && r.itemId) t[r.itemId] = (t[r.itemId] ?? 0) + (Number(r.qty) || 0); });
     return t;
   }, [rows]);
 
-  const lines = buildSaleLines(rows.map((r) => ({ itemId: r.itemId, qty: Number(r.qty), skip: r.skip })));
+  // The lines that will be sent, remembering which prescription medicine each one came from.
+  const active = useMemo(() => rows.flatMap((r, i) => {
+    const qty = Number(r.qty);
+    if (r.skip || !r.itemId || !(Number.isFinite(qty) && qty > 0) || !medicines[i]) return [];
+    return [{ index: i, line: { itemId: r.itemId, qty, prescribedName: prescribedLabel(medicines[i]) } as PharmacySaleLineInput }];
+  }), [rows, medicines]);
+  const lines = active.map((a) => a.line);
+  const linesKey = JSON.stringify(lines.map((l) => [l.itemId, l.qty]));
+
+  // Live price from the same rules the database uses to charge.
+  useEffect(() => {
+    if (!open || !loaded || doneSaleId || !clinicId || lines.length === 0) { setPreview(null); setPreviewFailed(false); return; }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      fetchSalePreview(clinicId, lines.map((l) => ({ itemId: l.itemId, qty: l.qty })))
+        .then((data) => { if (!cancelled) { setPreview({ key: linesKey, data }); setPreviewFailed(false); } })
+        .catch(() => { if (!cancelled) { setPreview(null); setPreviewFailed(true); } });
+    }, PREVIEW_DEBOUNCE_MS);
+    return () => { cancelled = true; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, loaded, doneSaleId, clinicId, linesKey]);
+
+  const previewCurrent = preview !== null && preview.key === linesKey;
+  const previewBlocked = previewCurrent && !preview.data.all_ok;
+  const total = previewCurrent ? preview.data.total : null;
+
   const rowProblem = (r: RowState): string | null => {
     if (r.skip || !r.itemId) return null;
     const qty = Number(r.qty);
@@ -158,13 +156,18 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
     return null;
   };
   const hasProblem = rows.some((r) => rowProblem(r) !== null);
-  const needsConfirm = earlier.length > 0 && !confirmAgain;
-  const canSubmit = loaded && !busy && lines.length > 0 && !hasProblem && !needsConfirm;
+
+  // A repeat needs the box ticked: a medicine whose course is complete, or an older sale that cannot be compared.
+  const repeatsDone = active.some((a) => progressFor(medicines[a.index], status?.medicines ?? [])?.done === true);
+  const legacyRepeat = !!status && status.legacy && status.state !== "none";
+  const needsConfirm = repeatsDone || legacyRepeat || forceConfirm;
+  const age = rxAgeDays(status?.issued_on ?? null, status?.today ?? null);
+  const isOld = age !== null && age > OLD_RX_DAYS;
+  const canSubmit = loaded && !busy && lines.length > 0 && !hasProblem && !previewBlocked && (!needsConfirm || confirmAgain);
 
   const update = (i: number, patch: Partial<RowState>) =>
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
 
-  // The pharmacist picks an in-stock equivalent for one line; the prescription itself is untouched.
   const swapItem = (i: number, sub: RxItem) => {
     setItems((list) => (list.some((c) => c.id === sub.itemId) ? list : [...list, {
       id: sub.itemId, name: sub.name, brand_name: null, generic_name: sub.genericName, strength: sub.strength, unit_of_measure: "unit",
@@ -174,117 +177,181 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
   };
 
   async function handleDispense() {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const saleId = await dispensePrescription(prescriptionId, lines);
+      const p = paymentArgs(method, reference);
+      const saleId = await dispensePrescription(prescriptionId, lines, {
+        paymentMethod: p.method ?? undefined, paymentReference: p.reference ?? undefined, confirmRepeat: needsConfirm && confirmAgain,
+      });
       if (clinicId) {
         rememberMatches(clinicId, rows.flatMap((r, i) => (!r.skip && r.itemId ? [{ medicineName: medicines[i].name, itemId: r.itemId }] : [])));
       }
       toast.success(`Dispensed. Sale ref ${saleId.slice(0, 8).toUpperCase()}`);
+      setDoneSaleId(saleId);
       onDispensed(saleId);
-      onOpenChange(false);
     } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (msg.includes("ALREADY_DISPENSED")) setForceConfirm(true); // someone else dispensed it meanwhile: ask again
       setError(dispensingErrorMessage(e));
     } finally {
       setBusy(false);
     }
   }
 
+  const buttonText = busy ? "Dispensing…"
+    : method === "later" ? "Dispense, pay later"
+    : total !== null ? `Dispense and collect ${fmtRupees(total)}` : "Dispense and collect";
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Dispense from prescription</DialogTitle>
-          <DialogDescription>Match each medicine to an item in your catalog, then confirm the quantities.</DialogDescription>
+          <DialogTitle>{doneSaleId ? "Dispensed" : "Dispense from prescription"}</DialogTitle>
+          <DialogDescription>
+            {doneSaleId ? "The bill is recorded in Sales." : "Match each medicine to an item in your catalog, check the price, then collect payment."}
+          </DialogDescription>
         </DialogHeader>
 
-        {loadError && <p className="text-sm text-destructive">{loadError}</p>}
-        {!loaded && !loadError && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {doneSaleId ? (
+          <DispenseDone saleId={doneSaleId} onClose={() => onOpenChange(false)} />
+        ) : (
+          <>
+            {loadError && <p className="text-sm text-destructive" role="alert">{loadError}</p>}
+            {!loaded && !loadError && <p className="text-sm text-muted-foreground">Loading…</p>}
 
-        {loaded && earlier.length > 0 && (
-          <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm space-y-2">
-            <p className="font-medium">Already dispensed on {earlier.join(", ")}</p>
-            <div className="flex items-center gap-2">
-              <Checkbox id="dispense-again" checked={confirmAgain} onCheckedChange={(v) => setConfirmAgain(v === true)} />
-              <Label htmlFor="dispense-again">Dispense this prescription again</Label>
-            </div>
-          </div>
-        )}
+            {loaded && isOld && (
+              <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" data-testid="old-rx">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                This prescription is {age} days old. Check with the patient or doctor before dispensing.
+              </p>
+            )}
 
-        {loaded && (
-          <div className="space-y-3">
-            {medicines.map((m, i) => {
-              const row = rows[i];
-              if (!row) return null;
-              const item = row.itemId ? byId.get(row.itemId) : undefined;
-              const problem = rowProblem(row);
-              return (
-                <div key={i} className={cn("rounded-md border p-3 space-y-2", row.skip && "opacity-60")}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium">{m.name}{m.strength ? ` ${m.strength}` : ""}</p>
-                    <div className="flex items-center gap-2">
-                      <Checkbox id={`skip-${i}`} checked={row.skip} onCheckedChange={(v) => update(i, { skip: v === true })} />
-                      <Label htmlFor={`skip-${i}`} className="text-xs">Skip this medicine</Label>
-                    </div>
+            {loaded && status && (status.sales.length > 0 || needsConfirm) && (
+              <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm space-y-2">
+                {status.sales.length > 0 ? (
+                  <p className="font-medium">
+                    {status.state === "full" ? "Already dispensed" : "Partly dispensed"} on {status.sales.map((s) => formatIstDate(s.created_at)).join(", ")}
+                  </p>
+                ) : (
+                  <p className="font-medium">This prescription was dispensed by someone else a moment ago.</p>
+                )}
+                {needsConfirm && (
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="dispense-again" checked={confirmAgain} onCheckedChange={(v) => setConfirmAgain(v === true)} />
+                    <Label htmlFor="dispense-again">Dispense this prescription again</Label>
                   </div>
-                  {!row.skip && (
-                    <div className="grid grid-cols-[1fr_7rem] gap-2 items-start">
-                      <ItemPicker items={items} value={row.itemId} onChange={(id) => update(i, { itemId: id })} />
-                      <div>
-                        <Input
-                          type="number" min={0} step="any" inputMode="decimal" aria-label={`Quantity for ${m.name}`}
-                          value={row.qty} onChange={(e) => update(i, { qty: e.target.value })}
-                        />
-                        {item && <p className="mt-0.5 text-xs text-muted-foreground">{item.unit_of_measure}</p>}
+                )}
+              </div>
+            )}
+
+            {loaded && (
+              <div className="space-y-3">
+                {medicines.map((m, i) => {
+                  const row = rows[i];
+                  if (!row) return null;
+                  const item = row.itemId ? byId.get(row.itemId) : undefined;
+                  const problem = rowProblem(row);
+                  const progress = status ? progressFor(m, status.medicines) : undefined;
+                  const pl = preview && previewCurrent ? preview.data.lines[active.findIndex((a) => a.index === i)] : undefined;
+                  const done = progress?.done === true;
+                  return (
+                    <div key={`${medicineKey(m)}-${i}`} className={cn("rounded-md border p-3 space-y-2", row.skip && "opacity-60")}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-medium">{m.name}{m.strength ? ` ${m.strength}` : ""}</p>
+                          {progress && progress.dispensed_qty > 0 && (
+                            <p className="text-xs text-muted-foreground" data-testid={`dispensed-${i}`}>
+                              {progress.prescribed_qty !== null
+                                ? `${progress.dispensed_qty} of ${progress.prescribed_qty} given${done ? ", course complete" : `, ${progress.remaining_qty ?? 0} left`}`
+                                : `${progress.dispensed_qty} given before`}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Checkbox id={`skip-${i}`} checked={row.skip} onCheckedChange={(v) => update(i, { skip: v === true })} />
+                          <Label htmlFor={`skip-${i}`} className="text-xs">Skip this medicine</Label>
+                        </div>
                       </div>
+                      {!row.skip && (
+                        <div className="grid grid-cols-[1fr_7rem] gap-2 items-start">
+                          <ItemPicker items={items} value={row.itemId} onChange={(id) => update(i, { itemId: id })} />
+                          <div>
+                            <Input
+                              type="number" min={0} step="any" inputMode="decimal" aria-label={`Quantity for ${m.name}`}
+                              value={row.qty} onChange={(e) => update(i, { qty: e.target.value })}
+                            />
+                            {item && <p className="mt-0.5 text-xs text-muted-foreground">{item.unit_of_measure}</p>}
+                          </div>
+                        </div>
+                      )}
+                      {!row.skip && !row.itemId && <p className="text-xs text-muted-foreground">Not matched yet: this medicine will not be dispensed.</p>}
+                      {!row.skip && item && (
+                        <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
+                          {problem ?? `${stock[item.id] ?? 0} available`}
+                        </p>
+                      )}
+                      {!row.skip && pl && (
+                        <p className={cn("text-xs", pl.ok ? "text-muted-foreground" : "text-destructive")} data-testid={`preview-${i}`}>
+                          {pl.ok
+                            ? `${fmtRupees(pl.amount)}${pl.nearest_expiry ? ` · expires ${pl.nearest_expiry.slice(0, 7)}` : ""}`
+                            : saleIssueText(pl.error)}
+                          {pl.schedule_class && SCHEDULE_BADGE.test(pl.schedule_class) && (
+                            <span className="ml-2 rounded bg-warning/20 px-1.5 py-0.5 text-[10px] font-medium uppercase">Schedule {pl.schedule_class}</span>
+                          )}
+                        </p>
+                      )}
+                      {!row.skip && item && normalizeMedicineName(item.name) !== normalizeMedicineName(m.name) && (
+                        <p className="text-xs" data-testid={`dispense-record-${i}`}>
+                          Prescribed: {m.name}{m.strength ? ` ${m.strength}` : ""}, dispensing: {itemLabel(item)}
+                        </p>
+                      )}
+                      {!row.skip && clinicId && item && problem && (
+                        <SubstitutesPopover
+                          load={() => getPharmacySubstitutes(clinicId, item.id)}
+                          onPick={(sub) => swapItem(i, sub)}
+                          triggerLabel="Substitutes"
+                          ariaLabel={`Substitutes for ${m.name}`}
+                        />
+                      )}
+                      {!row.skip && clinicId && !row.itemId && (
+                        <SubstitutesPopover
+                          load={() => searchPharmacyForPrescribing(clinicId, m.name.trim())}
+                          onPick={(sub) => swapItem(i, sub)}
+                          triggerLabel="Find in stock"
+                          ariaLabel={`Find in-stock items for ${m.name}`}
+                          title="In-stock items matching the prescribed name"
+                          confirmText={SEARCH_CONFIRM_TEXT}
+                          emptyText="No in-stock item found for this name."
+                        />
+                      )}
                     </div>
-                  )}
-                  {!row.skip && !row.itemId && <p className="text-xs text-muted-foreground">Not matched yet: this medicine will not be dispensed.</p>}
-                  {!row.skip && item && (
-                    <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
-                      {problem ?? `${stock[item.id] ?? 0} available`}
-                    </p>
-                  )}
-                  {!row.skip && item && normalizeMedicineName(item.name) !== normalizeMedicineName(m.name) && (
-                    <p className="text-xs" data-testid={`dispense-record-${i}`}>
-                      Prescribed: {m.name}{m.strength ? ` ${m.strength}` : ""}, dispensing: {itemLabel(item)}
-                    </p>
-                  )}
-                  {!row.skip && clinicId && item && problem && (
-                    <SubstitutesPopover
-                      load={() => getPharmacySubstitutes(clinicId, item.id)}
-                      onPick={(sub) => swapItem(i, sub)}
-                      triggerLabel="Substitutes"
-                      ariaLabel={`Substitutes for ${m.name}`}
-                    />
-                  )}
-                  {!row.skip && clinicId && !row.itemId && (
-                    <SubstitutesPopover
-                      load={() => searchPharmacyForPrescribing(clinicId, m.name.trim())}
-                      onPick={(sub) => swapItem(i, sub)}
-                      triggerLabel="Find in stock"
-                      ariaLabel={`Find in-stock items for ${m.name}`}
-                      title="In-stock items matching the prescribed name"
-                      confirmText={SEARCH_CONFIRM_TEXT}
-                      emptyText="No in-stock item found for this name."
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {loaded && (
+              <PaymentPicker
+                method={method} reference={reference} idPrefix="dispense-pay" disabled={busy}
+                onChange={(m, r) => { setMethod(m); setReference(r); }}
+                laterHint="Recorded as unpaid. Collect it later from Sales, Pay later."
+              />
+            )}
+
+            {previewFailed && <p className="text-xs text-muted-foreground">The price could not be previewed. It is calculated when you dispense.</p>}
+            {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+
+            <DialogFooter className="items-center gap-2 sm:justify-between">
+              <p className="text-xs text-muted-foreground">Stock is taken from the batch that expires first.</p>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+                <Button onClick={handleDispense} disabled={!canSubmit}>{buttonText}</Button>
+              </div>
+            </DialogFooter>
+          </>
         )}
-
-        {error && <p className="text-sm text-destructive">{error}</p>}
-
-        <DialogFooter className="items-center gap-2 sm:justify-between">
-          <p className="text-xs text-muted-foreground">The total is calculated when you dispense.</p>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
-            <Button onClick={handleDispense} disabled={!canSubmit}>{busy ? "Dispensing…" : "Dispense"}</Button>
-          </div>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -16,6 +16,8 @@ import { CLICKABLE_ROW_CLASSES, clickableRowProps, stopRowClick } from "@/lib/cl
 import { MedicineSummaryLine } from "./MedicinesEditor";
 import { drName, type Prescription } from "./rxShared";
 import type { usePractitioners } from "@/hooks/usePractitioners";
+import type { RxSummary } from "@/lib/pharmacy/rxDispense";
+import RxDispenseChip from "./dispense/RxDispenseChip";
 
 type Props = {
   prescriptions: Prescription[];
@@ -38,6 +40,7 @@ type Props = {
   onToggleSelected: (id: string) => void;
   onSelectAllOnPage: () => void;
   onOpen: (rx: Prescription) => void;
+  dispenseSummary?: RxSummary;
 };
 
 /** Filters, the prescriptions table (desktop) / cards (mobile) and the pager. */
@@ -45,7 +48,7 @@ const PrescriptionList = ({
   prescriptions, totalCount, page, onPageChange, isStaff, isMulti, byId,
   selectedDate, onSelectedDateChange, dateFilterActive, onDateFilterActiveChange,
   search, onSearchChange, doctorFilter, onDoctorFilterChange,
-  selectedIds, allOnPageSelected, onToggleSelected, onSelectAllOnPage, onOpen,
+  selectedIds, allOnPageSelected, onToggleSelected, onSelectAllOnPage, onOpen, dispenseSummary,
 }: Props) => {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const authorBadge = (rx: Prescription) => {
@@ -54,6 +57,7 @@ const PrescriptionList = ({
       <Badge variant="secondary" className="mt-1 text-[10px] font-medium">{drName(author.display_name)}</Badge>
     ) : null;
   };
+  const dispenseChip = (rx: Prescription) => <RxDispenseChip entry={dispenseSummary?.[rx.id]} className="mt-1 mr-1" />;
 
   return (
     <>
@@ -160,7 +164,7 @@ const PrescriptionList = ({
                               <div className="text-xs text-muted-foreground md:hidden truncate">
                                 {rx.diagnosis || "—"}
                               </div>
-                              {authorBadge(rx)}
+                              {authorBadge(rx)}{dispenseChip(rx)}
                             </div>
                           </div>
                         </td>
@@ -224,7 +228,7 @@ const PrescriptionList = ({
                         <Pill className="h-3.5 w-3.5 text-teal flex-shrink-0 mt-0.5" />
                         <MedicineSummaryLine rx={rx} />
                       </div>
-                      {authorBadge(rx)}
+                      {authorBadge(rx)}{dispenseChip(rx)}
                     </div>
                   </CardContent>
                 </Card>

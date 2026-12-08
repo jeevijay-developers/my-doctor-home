@@ -21,12 +21,34 @@ describe("dispensePrescription", () => {
     expect(rpcMock).toHaveBeenCalledWith("dispense_prescription", {
       _prescription_id: "rx-1",
       _lines: [{ item_id: "item-1", qty: 2 }],
+      _payment_method: null,
+      _payment_reference: null,
+      _confirm_repeat: false,
     });
   });
 
   it("throws the RPC's error message so a code like GST_RATE_NOT_SET surfaces to the caller", async () => {
     rpcMock.mockResolvedValueOnce({ data: null, error: { message: "GST_RATE_NOT_SET" } });
     await expect(dispensePrescription("rx-1", [{ itemId: "item-1", qty: 2 }])).rejects.toThrow("GST_RATE_NOT_SET");
+  });
+});
+
+describe("dispensePrescription payment and repeat options", () => {
+  it("sends the payment, drops a reference when pay later, and passes prescribed names and the repeat confirmation", async () => {
+    rpcMock.mockResolvedValue({ data: "sale-1", error: null });
+    await dispensePrescription("rx-1", [{ itemId: "i1", qty: 3, prescribedName: "Dolo 650" }], {
+      paymentMethod: "upi", paymentReference: " 123456789012 ", confirmRepeat: true,
+    });
+    expect(rpcMock).toHaveBeenLastCalledWith("dispense_prescription", {
+      _prescription_id: "rx-1",
+      _lines: [{ item_id: "i1", qty: 3, prescribed_name: "Dolo 650" }],
+      _payment_method: "upi", _payment_reference: "123456789012", _confirm_repeat: true,
+    });
+    await dispensePrescription("rx-1", [{ itemId: "i1", qty: 3 }], { paymentMethod: null, paymentReference: "ignored" });
+    expect(rpcMock).toHaveBeenLastCalledWith("dispense_prescription", expect.objectContaining({ _payment_method: null, _payment_reference: null }));
+  });
+  it("explains ALREADY_DISPENSED in plain words", () => {
+    expect(dispensingErrorMessage(new Error("ALREADY_DISPENSED"))).toMatch(/already dispensed in full/);
   });
 });
 
