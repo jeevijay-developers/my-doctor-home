@@ -35,8 +35,9 @@ export function useMrProfile() {
   });
 
   // Single write path: the update_my_mr_profile RPC (id is always auth.uid() on the server).
-  const save = async (v: MrProfileValues): Promise<{ ok: boolean; code: string }> => {
-    const { error } = await supabase.rpc("update_my_mr_profile" as any, {
+  // onboarding=true uses complete_mr_onboarding, which also marks onboarding as done.
+  const save = async (v: MrProfileValues, onboarding = false): Promise<{ ok: boolean; code: string }> => {
+    const { error } = await supabase.rpc((onboarding ? "complete_mr_onboarding" : "update_my_mr_profile") as any, {
       _full_name: v.fullName,
       _email: v.email,
       _state: v.state,

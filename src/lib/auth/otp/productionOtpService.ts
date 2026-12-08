@@ -24,10 +24,7 @@ function buildSignupMetadata(params: SendOtpParams): Record<string, string> | un
   if (params.fullName) data.full_name = params.fullName;
   if (params.accountType === "mr") {
     data.account_type = "mr";
-    if (params.state) data.state = params.state;
-    if (params.city) data.city = params.city;
-    if (params.company) data.company = params.company;
-    if (params.email) data.email = params.email.trim().toLowerCase();
+    // Only name + account type at signup; state, city, email and company are collected in /mr/onboarding.
   } else {
     // Doctor signup: the MR referral code from the link, if any. Only a hint; the database decides attribution.
     const mrCode = getStoredMrCode();
