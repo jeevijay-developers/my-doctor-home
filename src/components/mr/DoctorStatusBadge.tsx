@@ -8,7 +8,7 @@ const DoctorStatusBadge = ({ doctor, detail = true }: { doctor: StatusFields; de
     <div className="inline-flex flex-col items-start gap-0.5">
       <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${b.className}`}>{b.label}</span>
       {lines.map((l) => (
-        <span key={l} className="text-xs text-slate-600">{l}</span>
+        <span key={l} className="text-xs text-slate-600 dark:text-muted-foreground">{l}</span>
       ))}
     </div>
   );

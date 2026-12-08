@@ -5,6 +5,8 @@ import type { MrProfileValues } from "@/lib/mrProfile";
 export interface MrProfile {
   id: string;
   full_name: string;
+  /** the MR's own referral code, shown under their name in the header */
+  mr_code: string | null;
   phone: string;
   state: string;
   city: string | null;
@@ -25,7 +27,7 @@ export function useMrProfile() {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) return null;
       const { data, error } = await (supabase.from("mr_profiles" as any) as any)
-        .select("id, full_name, phone, state, city, company, status, created_at")
+        .select("id, full_name, mr_code, phone, state, city, company, status, created_at")
         .eq("id", auth.user.id)
         .maybeSingle();
       if (error) throw error;

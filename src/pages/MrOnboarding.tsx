@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import MrReferralCards from "@/components/mr/MrReferralCards";
 import { useMrProfile } from "@/hooks/useMrProfile";
+import { usePanelTheme } from "@/hooks/usePanelTheme";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
 import { formatMrPhone, validateMrProfile, type MrProfileErrors, type MrProfileValues } from "@/lib/mrProfile";
 import { readMrOnboarding } from "@/lib/mrOnboardingStatus";
@@ -31,6 +32,8 @@ const SERVER_FIELD: Record<string, keyof MrProfileValues> = {
 // Shown once after the short signup. Completion happens when Step 1 is saved; Step 2 is only the success screen.
 const MrOnboarding = () => {
   const { profile, loading, error, save } = useMrProfile();
+  // No toggle on this screen, but it follows the theme the MR chose (same key as the dashboard, light by default).
+  usePanelTheme("doctylia-mr-theme", "light");
   const [step, setStep] = useState<1 | 2>(1);
   const [values, setValues] = useState<MrProfileValues | null>(null);
   const [errors, setErrors] = useState<MrProfileErrors>({});
@@ -99,7 +102,7 @@ const MrOnboarding = () => {
     return (
       <div className="min-h-screen flex items-center justify-center bg-secondary px-4">
         <div className="max-w-md w-full bg-card rounded-2xl shadow-xl border border-border p-8 text-center space-y-4">
-          <h1 className="font-heading font-bold text-xl text-primary">We couldn't load your details</h1>
+          <h1 className="font-heading font-bold text-xl text-primary dark:text-foreground">We couldn't load your details</h1>
           <p className="text-sm text-muted-foreground">Please refresh the page and try again.</p>
           <Button onClick={() => window.location.reload()}>Try again</Button>
         </div>
@@ -173,7 +176,7 @@ const MrOnboarding = () => {
                 <div
                   className={cn(
                     "w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold transition-all",
-                    step > s.num ? "bg-success text-white" : step === s.num ? "bg-royal text-white" : "bg-muted text-muted-foreground",
+                    step > s.num ? "bg-success text-white" : step === s.num ? "bg-royal dark:bg-primary text-white" : "bg-muted text-muted-foreground",
                   )}
                 >
                   {step > s.num ? <CheckCircle className="h-4 w-4" /> : s.num}
@@ -202,7 +205,7 @@ const MrOnboarding = () => {
                     className="space-y-5"
                   >
                     <div className="text-center mb-2">
-                      <h1 className="font-heading font-bold text-xl text-primary">Your Details</h1>
+                      <h1 className="font-heading font-bold text-xl text-primary dark:text-foreground">Your Details</h1>
                       <p className="text-sm text-muted-foreground">Tell us a little about you to finish setting up</p>
                     </div>
 
@@ -273,7 +276,7 @@ const MrOnboarding = () => {
                       {errors.company && <p className="mt-1 text-xs text-destructive">{errors.company}</p>}
                     </div>
 
-                    <Button type="submit" disabled={saving} className="w-full h-11 bg-royal text-white font-semibold hover:bg-royal/90">
+                    <Button type="submit" disabled={saving} className="w-full h-11 bg-royal dark:bg-primary text-white font-semibold hover:bg-royal/90 dark:hover:bg-primary/90">
                       {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Next"}
                     </Button>
                   </form>
@@ -285,12 +288,12 @@ const MrOnboarding = () => {
                       <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-success/15">
                         <PartyPopper className="h-7 w-7 text-success" />
                       </div>
-                      <h1 className="font-heading font-bold text-xl text-primary">You're all set!</h1>
+                      <h1 className="font-heading font-bold text-xl text-primary dark:text-foreground">You're all set!</h1>
                       <p className="text-sm text-muted-foreground">Share your code or link with doctors to start earning.</p>
                     </div>
                     <MrReferralCards stacked />
                     <Button
-                      className="w-full h-11 bg-royal text-white font-semibold hover:bg-royal/90"
+                      className="w-full h-11 bg-royal dark:bg-primary text-white font-semibold hover:bg-royal/90 dark:hover:bg-primary/90"
                       disabled={going}
                       onClick={goToDashboard}
                     >

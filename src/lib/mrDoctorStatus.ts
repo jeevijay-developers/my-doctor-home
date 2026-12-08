@@ -37,11 +37,11 @@ export function resolveStatus(d: StatusFields): MrDoctorStatus {
 }
 
 const TONE: Record<string, string> = {
-  onboarding: "bg-slate-100 text-slate-600",
-  unpaid: "bg-[#FEF3C7] text-[#92400E]",
-  paid: "bg-[#D1FAE5] text-[#065F46]",
-  paid_test: "bg-slate-100 text-slate-600",
-  expired: "bg-[#FEE2E2] text-[#991B1B]",
+  onboarding: "bg-slate-100 dark:bg-muted text-slate-600 dark:text-muted-foreground",
+  unpaid: "bg-[#FEF3C7] dark:bg-amber-500/20 text-[#92400E] dark:text-amber-300",
+  paid: "bg-[#D1FAE5] dark:bg-emerald-500/20 text-[#065F46] dark:text-emerald-300",
+  paid_test: "bg-slate-100 dark:bg-muted text-slate-600 dark:text-muted-foreground",
+  expired: "bg-[#FEE2E2] dark:bg-red-500/20 text-[#991B1B] dark:text-red-300",
 };
 
 export function statusBadgeOf(d: StatusFields): { label: string; className: string } {

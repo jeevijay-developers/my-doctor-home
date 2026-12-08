@@ -26,10 +26,10 @@ const MrHome = () => {
   return (
     <div className="space-y-5">
       <div className="min-w-0">
-        <h1 className="font-heading text-2xl font-bold text-[#0D1B6E] md:text-3xl">
+        <h1 className="font-heading text-2xl font-bold text-[#0D1B6E] dark:text-foreground md:text-3xl">
           {firstName ? `${greeting()}, ${firstName}` : greeting()}
         </h1>
-        <p className="mt-1 text-sm text-slate-600">Share your referral code or link. Here's how your doctors are doing.</p>
+        <p className="mt-1 text-sm text-slate-600 dark:text-muted-foreground">Share your referral code or link. Here's how your doctors are doing.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
