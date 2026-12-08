@@ -17,6 +17,7 @@ import {
   type MrProfileValues,
 } from "@/lib/mrProfile";
 import { cn } from "@/lib/utils";
+import MrReferralCards from "./MrReferralCards";
 
 const toValues = (p: MrProfile): MrProfileValues => ({
   fullName: p.full_name,
@@ -117,6 +118,8 @@ const ProfileTab = () => {
           </Button>
         )}
       </div>
+
+      <MrReferralCards />
 
       <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
         {!editing ? (

@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { OtpService, SendOtpParams, SendOtpResult, VerifyOtpParams, VerifyOtpResult } from "./types";
+import { getStoredMrCode } from "@/lib/mrReferral";
 
 export function normalizePhoneNumber(phone: string): string {
   const cleaned = phone.replace(/[\s-]/g, "");
@@ -23,10 +24,11 @@ function buildSignupMetadata(params: SendOtpParams): Record<string, string> | un
   if (params.fullName) data.full_name = params.fullName;
   if (params.accountType === "mr") {
     data.account_type = "mr";
-    if (params.state) data.state = params.state;
-    if (params.city) data.city = params.city;
-    if (params.company) data.company = params.company;
-    if (params.email) data.email = params.email.trim().toLowerCase();
+    // Only name + account type at signup; state, city, email and company are collected in /mr/onboarding.
+  } else {
+    // Doctor signup: the MR referral code from the link, if any. Only a hint; the database decides attribution.
+    const mrCode = getStoredMrCode();
+    if (mrCode) data.mr_code = mrCode;
   }
   return Object.keys(data).length ? data : undefined;
 }

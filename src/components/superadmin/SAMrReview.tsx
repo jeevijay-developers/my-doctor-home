@@ -4,6 +4,7 @@ import { useSuperAdminAccess } from "@/contexts/SuperAdminAccessContext";
 import { toast } from "@/hooks/use-toast";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 
 type MrRow = {
@@ -113,7 +114,7 @@ const SAMrReview = () => {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-t align-top">
-                  <td className="p-3 font-medium">{r.full_name}</td>
+                  <td className="p-3 font-medium"><Link to={`/superadmin/mr-program/${r.id}`} className="text-primary hover:underline">{r.full_name}</Link></td>
                   <td className="p-3 text-xs">{r.phone}</td>
                   <td className="p-3 text-xs">{r.email || "—"}</td>
                   <td className="p-3">{r.state || "—"}</td>
@@ -140,7 +141,7 @@ const SAMrReview = () => {
               <CardContent className="p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-medium text-foreground truncate">{r.full_name}</div>
+                    <Link to={`/superadmin/mr-program/${r.id}`} className="block font-medium text-primary truncate hover:underline">{r.full_name}</Link>
                     <div className="text-xs text-muted-foreground truncate">{r.phone}{r.email ? ` · ${r.email}` : ""}</div>
                     <div className="text-xs text-muted-foreground truncate">{[r.city, r.state].filter(Boolean).join(", ")}{r.company ? ` · ${r.company}` : ""}</div>
                   </div>

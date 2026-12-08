@@ -50,20 +50,18 @@ describe("PhoneOtpForm - phone entry step", () => {
     }
   });
 
-  it("sends account_type 'mr' plus city/company when MR is selected", async () => {
+  it("sends account_type 'mr' with only name and phone when MR is selected", async () => {
     const send = vi.spyOn(otpService, "sendOtp").mockResolvedValueOnce({ success: true });
     renderForm(<PhoneOtpForm mode="signup" onAuthenticated={onAuthenticated} />);
 
     fireEvent.click(screen.getByRole("radio", { name: /medical representative/i }));
     fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: "Raj Kumar" } });
-    fireEvent.change(screen.getByLabelText(/^city$/i), { target: { value: "Jaipur" } });
-    fireEvent.change(screen.getByLabelText(/company/i), { target: { value: "Acme Pharma" } });
     fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "+919876543299" } });
     agreeToPolicies();
     fireEvent.click(screen.getByRole("button", { name: /send otp/i }));
 
     await waitFor(() => expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ accountType: "mr", city: "Jaipur", company: "Acme Pharma" }),
+      expect.objectContaining({ accountType: "mr", state: undefined, city: undefined, company: undefined, email: undefined }),
     ));
   });
 
@@ -89,11 +87,13 @@ describe("PhoneOtpForm - phone entry step", () => {
     expect(screen.queryByLabelText(/company/i)).not.toBeInTheDocument();
   });
 
-  it("selecting MR reveals City and Company fields", () => {
+  it("selecting MR does not show State, City, Company or Email fields", () => {
     renderForm(<PhoneOtpForm mode="signup" onAuthenticated={onAuthenticated} />);
     fireEvent.click(screen.getByRole("radio", { name: /medical representative/i }));
-    expect(screen.getByLabelText(/^city$/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/company/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^state$/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^city$/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/company/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^email$/i)).not.toBeInTheDocument();
   });
 
   it("keeps Send OTP disabled until the terms checkbox is checked", () => {

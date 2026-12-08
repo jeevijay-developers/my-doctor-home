@@ -6,6 +6,8 @@ import AdminLayout from "@/components/admin/AdminLayout";
 import PermissionGate from "@/components/admin/PermissionGate";
 import { ProfileProvider, useProfile } from "@/hooks/useProfile";
 import { useClaimPendingReferral } from "@/hooks/useClaimPendingReferral";
+import { useQuery } from "@tanstack/react-query";
+import { getMyMrLink } from "@/lib/mrReferralApi";
 import { PractitionersProvider } from "@/hooks/usePractitioners";
 
 const DashboardHome = lazy(ROUTE_LOADERS.DashboardHome);
@@ -44,7 +46,10 @@ const PageFallback = () => (
 // Claims a referral code saved from a signup link, for the clinic owner only (never staff).
 const ClaimReferralOnLogin = () => {
   const { role, loading } = useProfile();
-  useClaimPendingReferral(!loading && role === "owner");
+  // MR gate (added with the MR referral work; teammate: please keep): one code per doctor, so the silent ?ref= claim is
+  // skipped when this doctor is already linked to an MR. If the lookup fails, the claim runs as before.
+  const mrLink = useQuery({ queryKey: ["my-mr-link"], queryFn: getMyMrLink, enabled: !loading && role === "owner", staleTime: 5 * 60 * 1000, retry: false });
+  useClaimPendingReferral(!loading && role === "owner" && mrLink.isFetched && !mrLink.data);
   return null;
 };
 

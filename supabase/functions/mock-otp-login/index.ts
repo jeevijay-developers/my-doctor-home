@@ -39,14 +39,14 @@ Deno.serve(async (req) => {
   });
   if (limited) return limited;
 
-  let body: { phone?: string; otp?: string; fullName?: string; isSignup?: boolean };
+  let body: { phone?: string; otp?: string; fullName?: string; isSignup?: boolean; mrCode?: string };
   try {
     body = await req.json();
   } catch {
     return json(400, { error: "Invalid request body" });
   }
 
-  const { phone, otp, fullName, isSignup } = body;
+  const { phone, otp, fullName, isSignup, mrCode } = body;
   if (!phone || typeof phone !== "string") return json(400, { error: "Missing phone" });
   if (otp !== DEV_OTP_CODE) return json(400, { error: "Invalid OTP" });
 
@@ -86,6 +86,16 @@ Deno.serve(async (req) => {
     // number has never signed up.
     devUser = Array.isArray(rpcData) ? rpcData[0] : rpcData;
   }
+  // Dev signups get the same MR attribution as real ones. The phone-invite part already ran in the signup trigger;
+  // this applies the ?mr= code. Best effort: it must never fail the login.
+  if (isSignup && typeof mrCode === "string" && /^[A-Za-z0-9]{8}$/.test(mrCode)) {
+    const devUserId = (devUser as { user_id?: string } | null)?.user_id;
+    if (devUserId) {
+      const { error: attrError } = await admin.rpc("dev_attribute_mr_signup", { _user_id: devUserId, _mr_code: mrCode });
+      if (attrError) console.error("mock-otp-login: MR attribution failed", attrError.message);
+    }
+  }
+
   if (!devUser?.email) {
     if (!isSignup) {
       return json(404, { error: "No account found with this phone number.", showSignupLink: true });
