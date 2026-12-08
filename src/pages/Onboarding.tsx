@@ -17,6 +17,8 @@ import { normalizeIndianPhone } from "@/lib/phone";
 import { toast } from "sonner";
 import { ArrowRight, ArrowLeft, Loader2, CheckCircle, Stethoscope, Building, Sparkles, Globe, Phone, MapPin, GraduationCap } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
+import { doctorDiscountText, getMrReferralDiscount } from "@/lib/mrDiscountApi";
 import { useClaimPendingReferral } from "@/hooks/useClaimPendingReferral";
 import { clearStoredReferral, isTerminalClaimCode, normalizeReferralCode } from "@/lib/referralsDiscounts/capture";
 import { clearStoredMrCode, getStoredMrCode } from "@/lib/mrReferral";
@@ -58,6 +60,9 @@ const Onboarding = () => {
   const [refDone, setRefDone] = useState(false);
   // The MR this doctor is already linked to (set at signup from the link, or by Apply). Then the field is read-only.
   const [mrLinked, setMrLinked] = useState<string | null>(null);
+  // The MR referral discount (from Super Admin settings), shown once an MR is linked.
+  const { data: mrDiscount } = useQuery({ queryKey: ["mr-referral-discount"], queryFn: getMrReferralDiscount, enabled: !!mrLinked, staleTime: 60_000, retry: false });
+  const mrDiscountText = doctorDiscountText(mrDiscount);
   // A code saved from a signup link is claimed silently once the doctor is signed in. One code per doctor: not
   // when an MR is already linked.
   useClaimPendingReferral(!checking && !mrLinked);
@@ -339,9 +344,14 @@ const Onboarding = () => {
                     <div className="space-y-2">
                       <Label htmlFor="referral-code">Referral code (optional)</Label>
                       {mrLinked ? (
-                        <p id="referral-code" className="flex h-11 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-foreground">
-                          Referred by your MR ({mrLinked})
-                        </p>
+                        <>
+                          <p id="referral-code" className="flex h-11 items-center rounded-md border border-input bg-muted/50 px-3 text-sm text-foreground">
+                            Referred by your MR ({mrLinked})
+                          </p>
+                          {mrDiscountText && (
+                            <p className="text-xs font-medium text-success" role="note">You get {mrDiscountText}.</p>
+                          )}
+                        </>
                       ) : (
                         <>
                           <div className="flex gap-2">

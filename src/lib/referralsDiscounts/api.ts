@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 export type PlanTier = "pro" | "premium";
 export type BillingPeriod = "monthly" | "annual";
 
-export type DiscountSource = "coupon" | "sale" | "referral" | "referral_welcome";
+export type DiscountSource = "coupon" | "sale" | "referral" | "referral_welcome" | "mr_referral";
 
 /** Why a typed coupon was not applied. 'ok' / 'better_offer' mean the code itself was valid. */
 export type CouponStatus =

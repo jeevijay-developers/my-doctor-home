@@ -8,6 +8,11 @@ export type MrDoctorOnboarding = "onboarding" | "live";
 export type MrDoctorPlan = "trial" | "paying" | "expired";
 
 export interface MrDoctor {
+  /** only from get_my_mr_doctor_list (commission migration); absent from the older get_my_mr_doctors */
+  doctor_id?: string;
+  cycles_done?: number;
+  max_cycles?: number;
+  earned?: number;
   full_name: string;
   specialization: string | null;
   city: string | null;
@@ -23,6 +28,9 @@ export function useMrDoctors() {
     queryKey: ["mr-doctors"],
     staleTime: 60 * 1000,
     queryFn: async (): Promise<MrDoctor[]> => {
+      // The richer list (doctor id, cycles, earnings) first; the original list when it does not exist yet.
+      const rich = (await supabase.rpc("get_my_mr_doctor_list" as never)) as { data: unknown; error: Error | null };
+      if (!rich.error) return Array.isArray(rich.data) ? (rich.data as MrDoctor[]) : [];
       const { data, error } = (await supabase.rpc("get_my_mr_doctors" as never)) as {
         data: unknown;
         error: Error | null;

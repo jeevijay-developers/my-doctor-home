@@ -18,7 +18,7 @@ const greeting = (now = new Date()) => {
 const MrHome = () => {
   const { profile } = useMrProfile();
   const { doctors, loading: doctorsLoading } = useMrDoctors();
-  const { monthEarned, lifetimeEarned } = useMrEarnings();
+  const { monthEarned, lifetimeEarned, lifetimePending, loading: earningsLoading } = useMrEarnings();
   const referral = useMrReferral();
 
   const firstName = profile?.full_name?.trim().split(/\s+/)[0] ?? "";
@@ -44,7 +44,8 @@ const MrHome = () => {
           dark
           label="Earned this month"
           value={formatInr(monthEarned)}
-          sub={`${formatInr(lifetimeEarned)} lifetime`}
+          sub={`${formatInr(lifetimeEarned)} lifetime${lifetimePending > 0 ? ` · ${formatInr(lifetimePending)} to be paid` : ""}`}
+          loading={earningsLoading}
         />
         <MrStatCard label="My MR team" value={String(referral.team.length)} />
       </div>
