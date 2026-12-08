@@ -6,6 +6,7 @@ import MrDoctorDetail from "@/components/mr/MrDoctorDetail";
 import MoneyTab from "@/components/mr/MoneyTab";
 import PlansTab from "@/components/mr/PlansTab";
 import ProfileTab from "@/components/mr/ProfileTab";
+import MrSupport from "@/components/mr/MrSupport";
 
 // Mounted at /mr/* behind MrRoute.
 const MrDashboard = () => (
@@ -17,6 +18,7 @@ const MrDashboard = () => (
       <Route path="money" element={<MoneyTab />} />
       <Route path="plans" element={<PlansTab />} />
       <Route path="profile" element={<ProfileTab />} />
+      <Route path="support" element={<MrSupport />} />
       <Route path="*" element={<Navigate to="/mr" replace />} />
     </Route>
   </Routes>

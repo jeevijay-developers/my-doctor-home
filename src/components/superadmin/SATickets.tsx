@@ -25,6 +25,8 @@ const CATEGORY_LABEL: Record<string, string> = {
   dashboard: "Dashboard", "my-website": "My Website", appointments: "Appointments",
   patients: "Patients", prescriptions: "Prescriptions", reviews: "Reviews", blog: "Blog",
   billing: "Billing", staff: "Staff Management", settings: "Settings", account: "Account / Login", other: "Other",
+  "mr-referral": "Referral code / link", "mr-missing-doctor": "Doctor not showing in list",
+  "mr-commission": "Commission / payout", "mr-account": "Account / profile (MR)",
 };
 
 // A ticket was staff-submitted when submitted_by_user_id differs from
@@ -32,24 +34,35 @@ const CATEGORY_LABEL: Record<string, string> = {
 // Pre-migration tickets have submitted_by_user_id backfilled to doctor_id,
 // so they correctly fall through to the "doctor" case here.
 type TicketWithSubmitter = {
-  doctor_id: string;
+  doctor_id: string | null;
+  mr_id?: string | null;
+  mr?: { full_name?: string | null; phone?: string | null; mr_code?: string | null } | null;
   submitted_by_user_id: string | null;
   submitted_by_name: string | null;
   profiles?: { full_name?: string | null; clinic_name?: string | null } | null;
 };
+// An MR ticket has no doctor_id (mr_id instead), so it must be recognised first: otherwise it would look like a
+// staff submission. The MR's details come from mr_profiles when the viewer may read them (mr.view), else from
+// the name stored on the ticket.
 const submitterInfo = (r: TicketWithSubmitter) => {
-  const isStaffSubmission = !!r.submitted_by_user_id && r.submitted_by_user_id !== r.doctor_id;
+  const isMr = !!r.mr_id;
+  const isStaffSubmission = !isMr && !!r.submitted_by_user_id && r.submitted_by_user_id !== r.doctor_id;
   return {
+    isMr,
     isStaffSubmission,
-    name: isStaffSubmission ? (r.submitted_by_name || "Staff member") : (r.profiles?.full_name || r.submitted_by_name),
+    name: isMr
+      ? (r.mr?.full_name || r.submitted_by_name || "MR")
+      : isStaffSubmission ? (r.submitted_by_name || "Staff member") : (r.profiles?.full_name || r.submitted_by_name),
   };
 };
+const mrDetail = (r: TicketWithSubmitter) => [r.mr?.phone, r.mr?.mr_code].filter(Boolean).join(" · ");
 
 const SATickets = () => {
   const { can } = useSuperAdminAccess();
   const [rows, setRows] = useState<any[]>([]);
   const [statusF, setStatusF] = useState("all");
   const [priorityF, setPriorityF] = useState("all");
+  const [ownerF, setOwnerF] = useState("all");
   const [open, setOpen] = useState<any | null>(null);
   const [notes, setNotes] = useState("");
   const [reply, setReply] = useState("");
@@ -67,6 +80,9 @@ const SATickets = () => {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const load = async () => {
+    // The mr relation exists once the MR support migration is applied; until then fall back to the old query.
+    const withMr = await supabase.from("support_tickets").select("*, profiles:doctor_id(full_name, clinic_name), mr:mr_id(full_name, phone, mr_code)").order("created_at", { ascending: false });
+    if (!withMr.error) { setRows(withMr.data ?? []); return; }
     const { data } = await supabase.from("support_tickets").select("*, profiles:doctor_id(full_name, clinic_name)").order("created_at", { ascending: false });
     setRows(data ?? []);
   };
@@ -92,7 +108,9 @@ const SATickets = () => {
     // (doctor or a specific staff member), not always the doctor — see
     // the 2026-08-19 migration. Falls back to doctor_id for any pre-migration
     // ticket that somehow has no submitted_by_user_id.
-    const { error: notifyErr } = await supabase.from("notifications" as any).insert({
+    // An MR has no clinic profile to attach a notification to, so MR tickets are not notified; the MR sees a
+    // "Replied" badge on their Support page instead.
+    const { error: notifyErr } = open.mr_id ? { error: null } : await supabase.from("notifications" as any).insert({
       doctor_id: open.doctor_id,
       recipient_user_id: open.submitted_by_user_id ?? open.doctor_id,
       source_type: "ticket_reply",
@@ -140,7 +158,8 @@ const SATickets = () => {
   // "closed" in the filter, so nothing is actually hidden for good.
   const filtered = rows.filter((r) =>
     (statusF === "all" ? r.status !== "closed" : r.status === statusF) &&
-    (priorityF === "all" || r.priority === priorityF)
+    (priorityF === "all" || r.priority === priorityF) &&
+    (ownerF === "all" || (ownerF === "mr" ? !!r.mr_id : !r.mr_id))
   );
 
   return (
@@ -149,6 +168,14 @@ const SATickets = () => {
         <Select value={statusF} onValueChange={setStatusF}>
           <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="all">All statuses</SelectItem>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+        </Select>
+        <Select value={ownerF} onValueChange={setOwnerF}>
+          <SelectTrigger className="w-40" aria-label="Filter by submitter type"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All</SelectItem>
+            <SelectItem value="doctor">Doctors</SelectItem>
+            <SelectItem value="mr">MRs</SelectItem>
+          </SelectContent>
         </Select>
         <Select value={priorityF} onValueChange={setPriorityF}>
           <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
@@ -238,9 +265,10 @@ const SATickets = () => {
                       <div className="flex items-center gap-1.5">
                         {submitter.name}
                         {submitter.isStaffSubmission && <Badge variant="outline" className="text-[9px] px-1.5 py-0">Staff</Badge>}
+                        {submitter.isMr && <Badge variant="outline" className="text-[9px] px-1.5 py-0">MR</Badge>}
                       </div>
                       <div className="text-muted-foreground">
-                        {submitter.isStaffSubmission
+                        {submitter.isMr ? mrDetail(r) : submitter.isStaffSubmission
                           ? `${r.profiles?.full_name || "Doctor"}${r.profiles?.clinic_name ? ` · ${r.profiles.clinic_name}` : ""}`
                           : r.profiles?.clinic_name || ""}
                       </div>
@@ -283,11 +311,14 @@ const SATickets = () => {
                     <div className="text-xs text-muted-foreground truncate mt-0.5 flex items-center gap-1.5">
                       <span className="truncate">
                         {submitter.name}
-                        {submitter.isStaffSubmission && (r.profiles?.full_name || r.profiles?.clinic_name)
+                        {submitter.isMr
+                          ? (mrDetail(r) ? ` · ${mrDetail(r)}` : "")
+                          : submitter.isStaffSubmission && (r.profiles?.full_name || r.profiles?.clinic_name)
                           ? ` · ${r.profiles?.full_name || ""}${r.profiles?.clinic_name ? ` · ${r.profiles.clinic_name}` : ""}`
                           : (!submitter.isStaffSubmission && r.profiles?.clinic_name ? ` · ${r.profiles.clinic_name}` : "")}
                       </span>
                       {submitter.isStaffSubmission && <Badge variant="outline" className="text-[9px] px-1.5 py-0 shrink-0">Staff</Badge>}
+                      {submitter.isMr && <Badge variant="outline" className="text-[9px] px-1.5 py-0 shrink-0">MR</Badge>}
                     </div>
                     <div className="flex items-center gap-2 flex-wrap mt-2">
                       {r.category && <Badge variant="outline" className="text-[10px]">{CATEGORY_LABEL[r.category] || r.category}</Badge>}
@@ -315,10 +346,12 @@ const SATickets = () => {
                     <>
                       <span>
                         {submitter.name}
+                        {submitter.isMr && (mrDetail(open) ? ` · ${mrDetail(open)}` : "")}
                         {submitter.isStaffSubmission && ` · ${open.profiles?.full_name || "Doctor"}${open.profiles?.clinic_name ? ` · ${open.profiles.clinic_name}` : ""}`}
-                        {!submitter.isStaffSubmission && open.profiles?.clinic_name ? ` · ${open.profiles.clinic_name}` : ""}
+                        {!submitter.isMr && !submitter.isStaffSubmission && open.profiles?.clinic_name ? ` · ${open.profiles.clinic_name}` : ""}
                       </span>
                       {submitter.isStaffSubmission && <Badge variant="outline" className="text-[9px] px-1.5 py-0">Staff</Badge>}
+                      {submitter.isMr && <Badge variant="outline" className="text-[9px] px-1.5 py-0">MR</Badge>}
                     </>
                   );
                 })()}
@@ -351,7 +384,7 @@ const SATickets = () => {
                 </div>
               </div>
               <div className="border-t pt-3">
-                <label className="text-xs font-medium">Reply to {submitterInfo(open).isStaffSubmission ? submitterInfo(open).name : "doctor"}</label>
+                <label className="text-xs font-medium">Reply to {submitterInfo(open).isStaffSubmission || submitterInfo(open).isMr ? submitterInfo(open).name : "doctor"}</label>
                 {open.reply && (
                   <div className="bg-secondary rounded-lg p-3 mt-1.5 mb-2 text-sm">
                     <p className="whitespace-pre-wrap">{open.reply}</p>
@@ -366,7 +399,7 @@ const SATickets = () => {
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
                   rows={3}
-                  placeholder={open.reply ? "Send another reply — this replaces the one above." : "Write a reply the doctor will see…"}
+                  placeholder={open.reply ? "Send another reply — this replaces the one above." : `Write a reply the ${submitterInfo(open).isMr ? "MR" : "doctor"} will see…`}
                 />
                 <div className="flex flex-wrap gap-2 mt-2">
                   <Button size="sm" disabled={!reply.trim() || sendingReply} onClick={sendReply}>

@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import MrLogoutDialog from "@/components/mr/MrLogoutDialog";
 import { readMrOnboarding } from "@/lib/mrOnboardingStatus";
 import { MR_ONBOARDING_COMPLETED_EVENT } from "@/lib/onboardingEvents";
 
@@ -125,16 +126,20 @@ const MrRoute = ({ children, requireOnboarding = true }: { children: React.React
   return <>{children}</>;
 };
 
-const StatusScreen = ({ title, message }: { title: string; message: string }) => (
+const StatusScreen = ({ title, message }: { title: string; message: string }) => {
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  return (
   <div className="min-h-screen flex items-center justify-center bg-secondary px-4">
     <div className="max-w-md w-full bg-card rounded-2xl shadow-xl border border-border p-8 text-center space-y-4">
       <h1 className="font-heading font-bold text-xl text-primary">{title}</h1>
       <p className="text-sm text-muted-foreground">{message}</p>
-      <Button variant="outline" onClick={() => supabase.auth.signOut().then(() => (window.location.href = "/auth"))}>
+      <Button variant="outline" onClick={() => setLogoutOpen(true)}>
         Log out
       </Button>
     </div>
+    <MrLogoutDialog open={logoutOpen} onOpenChange={setLogoutOpen} />
   </div>
-);
+  );
+};
 
 export default MrRoute;
