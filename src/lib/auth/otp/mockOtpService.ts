@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { OtpService, SendOtpParams, SendOtpResult, VerifyOtpParams, VerifyOtpResult } from "./types";
 import { normalizePhoneNumber } from "./productionOtpService";
+import { getStoredMrCode } from "@/lib/mrReferral";
 
 export interface MockOtpChallenge {
   phone: string;
@@ -117,7 +118,7 @@ export class MockOtpService implements OtpService {
         // Minted server-side (service role) so it never touches the public
         // password-grant endpoint — see mock-otp-login for why.
         const { data, error: fnError } = await supabase.functions.invoke("mock-otp-login", {
-          body: { phone, otp: params.otp, fullName, isSignup },
+          body: { phone, otp: params.otp, fullName, isSignup, mrCode: isSignup ? getStoredMrCode() ?? undefined : undefined },
         });
 
         if (fnError) {

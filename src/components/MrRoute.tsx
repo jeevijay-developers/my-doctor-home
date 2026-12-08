@@ -3,13 +3,17 @@ import { Navigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { readMrOnboarding } from "@/lib/mrOnboardingStatus";
 
 type MrStatus = "pending" | "approved" | "suspended" | "rejected";
-type RouteStatus = "loading" | "no-session" | "not-mr" | MrStatus;
+// "needs-onboarding" = an active MR who has not finished /mr/onboarding; "load-error" = onboarding state could not be read.
+type RouteStatus = "loading" | "no-session" | "not-mr" | "needs-onboarding" | "load-error" | MrStatus;
 
 // Mirrors SuperAdminRoute's status machine: resolve once, skip
 // re-verification on token-refresh churn, fail safe to no-session.
-const MrRoute = ({ children }: { children: React.ReactNode }) => {
+// requireOnboarding (default) sends an MR who has not onboarded to /mr/onboarding; the onboarding page itself
+// passes false, and an MR who has already onboarded is sent on to /mr from there.
+const MrRoute = ({ children, requireOnboarding = true }: { children: React.ReactNode; requireOnboarding?: boolean }) => {
   const [status, setStatus] = useState<RouteStatus>("loading");
   const statusRef = useRef<RouteStatus>("loading");
   const resolvedRef = useRef(false);
@@ -38,7 +42,12 @@ const MrRoute = ({ children }: { children: React.ReactNode }) => {
           .eq("id", session.user.id)
           .maybeSingle();
         if (!mounted) return;
-        update((mr?.status as MrStatus | undefined) ?? "not-mr");
+        const mrStatus = mr?.status as MrStatus | undefined;
+        if (!mrStatus) return update("not-mr");
+        if (mrStatus === "suspended" || mrStatus === "rejected") return update(mrStatus);
+        const onboarding = await readMrOnboarding(session.user.id);
+        if (!mounted) return;
+        update(onboarding === "error" ? "load-error" : onboarding === "incomplete" ? "needs-onboarding" : mrStatus);
       }, 0);
     };
 
@@ -78,6 +87,24 @@ const MrRoute = ({ children }: { children: React.ReactNode }) => {
     );
   }
 
+  if (status === "load-error") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-secondary px-4">
+        <div className="max-w-md w-full bg-card rounded-2xl shadow-xl border border-border p-8 text-center space-y-4">
+          <h1 className="font-heading font-bold text-xl text-primary">We couldn't load your account</h1>
+          <p className="text-sm text-muted-foreground">Please check your connection and try again.</p>
+          <Button onClick={() => window.location.reload()}>Try again</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === "needs-onboarding") {
+    return requireOnboarding ? <Navigate to="/mr/onboarding" replace /> : <>{children}</>;
+  }
+
+  // pending / approved with onboarding complete
+  if (!requireOnboarding) return <Navigate to="/mr" replace />;
   return <>{children}</>;
 };
 

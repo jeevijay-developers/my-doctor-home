@@ -86,7 +86,7 @@ const LandingNavbar = () => {
 
         <div className="hidden flex-shrink-0 items-center gap-5 lg:flex">
           <Link to="/auth?mode=login" className="text-sm font-semibold text-navy transition-colors hover:text-primary">
-            Doctor Login
+            Login
           </Link>
           {renderDemo(demoClass)}
         </div>
@@ -116,7 +116,7 @@ const LandingNavbar = () => {
         {NAV_LINKS.map((link) => renderLink(link, "block py-1 text-sm font-semibold text-muted-foreground", () => setMobileOpen(false)))}
         <div className="flex gap-2 pt-3">
           <Link to="/auth?mode=login" className="flex-1" onClick={() => setMobileOpen(false)}>
-            <span className="inline-flex w-full items-center justify-center rounded-full border border-border py-2 text-sm font-semibold text-navy">Doctor Login</span>
+            <span className="inline-flex w-full items-center justify-center rounded-full border border-border py-2 text-sm font-semibold text-navy">Login</span>
           </Link>
           {renderDemo("flex-1 inline-flex items-center justify-center rounded-full bg-royal py-2 text-sm font-semibold text-white", () => setMobileOpen(false))}
         </div>

@@ -1,0 +1,152 @@
+// Super Admin side of the MR commission feature. Every write goes through a database function that checks
+// mr.manage itself, validates, and writes the audit log; the browser only sends the values. The generated supabase
+// types do not know these tables/functions until regenerated, so calls go through one untyped door.
+import { supabase } from "@/integrations/supabase/client";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+export interface SettingField {
+  key: string;
+  label: string;
+  hint: string;
+  suffix: string;
+  min: number;
+  max: number;
+  integer: boolean;
+  group: "commission" | "discount";
+}
+
+// Limits mirror validate_mr_commission_setting (the database checks them again). No default values live here.
+export const SETTING_FIELDS: SettingField[] = [
+  { key: "mr_commission_tier1_percent", label: "Commission, first cycles", hint: "Percent of what the doctor pays, for the first cycles.", suffix: "%", min: 0, max: 100, integer: false, group: "commission" },
+  { key: "mr_commission_tier1_cycles", label: "First cycles that use this rate", hint: "Cycles 1 to this number earn the first rate.", suffix: "cycles", min: 1, max: 60, integer: true, group: "commission" },
+  { key: "mr_commission_tier2_percent", label: "Commission, later cycles", hint: "Percent for the cycles after the first ones, up to the maximum.", suffix: "%", min: 0, max: 100, integer: false, group: "commission" },
+  { key: "mr_commission_max_cycles", label: "Maximum cycles that earn", hint: "Nothing is earned after this cycle.", suffix: "cycles", min: 1, max: 60, integer: true, group: "commission" },
+  { key: "mr_commission_gst_percent", label: "GST backed out before commission", hint: "0 = commission on the amount as paid.", suffix: "%", min: 0, max: 50, integer: false, group: "commission" },
+  { key: "mr_annual_split_months", label: "Annual payment split into", hint: "An annual payment earns in this many monthly slices.", suffix: "slices", min: 1, max: 36, integer: true, group: "commission" },
+  { key: "mr_doctor_discount_percent", label: "Doctor discount (MR referral)", hint: "Percent off for a doctor linked to an MR. 0 = off.", suffix: "%", min: 0, max: 50, integer: false, group: "discount" },
+  { key: "mr_doctor_discount_payments", label: "Discount applies to the first", hint: "Number of the doctor's real plan payments. 0 = off.", suffix: "payments", min: 0, max: 60, integer: true, group: "discount" },
+];
+
+export async function fetchMrSettings(): Promise<Record<string, number>> {
+  const { data, error } = await db.from("mr_commission_settings").select("key, value");
+  if (error) throw new Error(error.message);
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { key: string; value: number }[]) out[r.key] = Number(r.value);
+  return out;
+}
+
+export async function saveMrSettings(values: Record<string, number>): Promise<void> {
+  const { error } = await db.rpc("set_mr_commission_settings", { _values: values });
+  if (error) throw new Error(error.message);
+}
+
+export interface MrOverride {
+  tier1_percent: number | null;
+  tier2_percent: number | null;
+  max_cycles: number | null;
+  reason: string | null;
+  updated_at: string | null;
+}
+
+export async function fetchMrOverride(mrId: string): Promise<MrOverride | null> {
+  const { data, error } = await db.from("mr_commission_overrides")
+    .select("tier1_percent, tier2_percent, max_cycles, reason, updated_at").eq("mr_id", mrId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return {
+    tier1_percent: data.tier1_percent === null ? null : Number(data.tier1_percent),
+    tier2_percent: data.tier2_percent === null ? null : Number(data.tier2_percent),
+    max_cycles: data.max_cycles === null ? null : Number(data.max_cycles),
+    reason: data.reason ?? null,
+    updated_at: data.updated_at ?? null,
+  };
+}
+
+export async function saveMrOverride(
+  mrId: string, v: { tier1: number | null; tier2: number | null; maxCycles: number | null }, reason: string,
+): Promise<void> {
+  const { error } = await db.rpc("set_mr_commission_override", {
+    _mr_id: mrId, _tier1_percent: v.tier1, _tier2_percent: v.tier2, _max_cycles: v.maxCycles, _reason: reason,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export type CommissionStatus = "scheduled" | "pending" | "approved" | "paid" | "reversed";
+
+export interface AdminCommissionRow {
+  id: string;
+  mrId: string;
+  mrName: string;
+  mrCode: string | null;
+  doctorLabel: string;
+  paymentId: string | null;
+  cycleNo: number;
+  sliceNo: number;
+  slicesTotal: number;
+  grossAmount: number;
+  rate: number;
+  commission: number;
+  status: CommissionStatus;
+  dueAt: string;
+  paidAt: string | null;
+  reference: string | null;
+  reverseReason: string | null;
+}
+
+export const COMMISSION_LIMIT = 500;
+
+/** @param month "YYYY-MM" (IST, by due date) */
+export async function fetchAdminCommissions(f: { mrId?: string; status?: string; month?: string }): Promise<AdminCommissionRow[]> {
+  let q = db.from("mr_commissions")
+    .select("id, mr_id, doctor_label, payment_id, cycle_no, slice_no, slices_total, gross_amount, rate, commission, status, due_at, paid_at, payment_reference, reverse_reason, mr:mr_profiles(full_name, mr_code)")
+    .order("due_at", { ascending: false })
+    .limit(COMMISSION_LIMIT);
+  if (f.mrId) q = q.eq("mr_id", f.mrId);
+  if (f.status && f.status !== "all") q = q.eq("status", f.status);
+  if (f.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(f.month)) {
+    const [y, m] = f.month.split("-").map(Number);
+    const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+    q = q.gte("due_at", `${f.month}-01T00:00:00+05:30`).lt("due_at", `${next}-01T00:00:00+05:30`);
+  }
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, any>[]).map((r) => ({
+    id: r.id,
+    mrId: r.mr_id,
+    mrName: r.mr?.full_name ?? "MR",
+    mrCode: r.mr?.mr_code ?? null,
+    doctorLabel: r.doctor_label ?? "Doctor",
+    paymentId: r.payment_id ?? null,
+    cycleNo: Number(r.cycle_no),
+    sliceNo: Number(r.slice_no),
+    slicesTotal: Number(r.slices_total),
+    grossAmount: Number(r.gross_amount),
+    rate: Number(r.rate),
+    commission: Number(r.commission),
+    status: r.status,
+    dueAt: r.due_at,
+    paidAt: r.paid_at ?? null,
+    reference: r.payment_reference ?? null,
+    reverseReason: r.reverse_reason ?? null,
+  }));
+}
+
+export async function approveCommissions(ids: string[]): Promise<number> {
+  const { data, error } = await db.rpc("approve_mr_commissions", { _ids: ids });
+  if (error) throw new Error(error.message);
+  return Number(data ?? 0);
+}
+
+export async function markCommissionsPaid(ids: string[], reference: string): Promise<number> {
+  const { data, error } = await db.rpc("mark_mr_commissions_paid", { _ids: ids, _reference: reference });
+  if (error) throw new Error(error.message);
+  return Number(data ?? 0);
+}
+
+export async function reverseCommission(paymentId: string, reason: string): Promise<number> {
+  const { data, error } = await db.rpc("reverse_mr_commission", { _payment_id: paymentId, _reason: reason });
+  if (error) throw new Error(error.message);
+  return Number(data ?? 0);
+}

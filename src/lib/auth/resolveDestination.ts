@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { readMrOnboarding } from "@/lib/mrOnboardingStatus";
 
 export type Destination = { to: string } | { error: string };
 
@@ -14,8 +15,8 @@ export type Destination = { to: string } | { error: string };
 // doctor onboarding); `false` is used when an existing session is merely being
 // redirected away from the login page.
 //
-// An MR (user_roles-less, mr_profiles row only) always routes to /mr whatever
-// their status — MrRoute itself renders the pending/suspended/rejected screen
+// An MR (user_roles-less, mr_profiles row only) routes to /mr/onboarding until onboarding is done, then to /mr
+// whatever their status — MrRoute itself renders the pending/suspended/rejected screen
 // vs. the dashboard, the same way ProtectedRoute keeps a blocked doctor/staff
 // login mounted on one route instead of bouncing them.
 export async function resolvePostLoginDestination(
@@ -53,7 +54,13 @@ export async function resolvePostLoginDestination(
   }
 
   const { data: mrRow } = await (supabase.from("mr_profiles" as any) as any).select("status").eq("id", userId).maybeSingle();
-  if (mrRow) return { to: "/mr" };
+  if (mrRow) {
+    // Suspended MRs go to /mr, where MrRoute shows the suspended screen.
+    if (mrRow.status === "suspended" || mrRow.status === "rejected") return { to: "/mr" };
+    const done = await readMrOnboarding(userId);
+    if (done === "error") return { error: "We couldn't load your account. Please try again." };
+    return { to: done === "incomplete" ? "/mr/onboarding" : "/mr" };
+  }
 
   if (!onboarding) return { to: "/admin/dashboard" };
   const { data: profile } = await supabase.from("profiles").select("onboarding_completed").single();

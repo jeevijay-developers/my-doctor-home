@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, IndianRupee } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { formatInr, useMrEarnings } from "@/hooks/useMrEarnings";
 import CommissionRatesCard from "./CommissionRatesCard";
 
@@ -19,22 +19,15 @@ const label = (m: string) => {
   return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 };
 
-const STATUS_TONE: Record<string, string> = {
-  paid: "bg-success/15 text-success",
-  approved: "bg-royal/10 text-royal",
-  pending: "bg-warning/15 text-warning",
-  reversed: "bg-destructive/10 text-destructive",
-  scheduled: "bg-muted text-muted-foreground",
-  upcoming: "bg-muted text-muted-foreground",
-};
-
+// Figures are by due month (IST). "Earned" = pending + approved + paid; "Pending" = not paid out yet.
 const MoneyTab = () => {
   const current = istMonth();
   const [month, setMonth] = useState(current);
-  const { summary, doctors, rates, loading } = useMrEarnings(month);
+  const { summary, doctors, rates, loading, unavailable } = useMrEarnings(month);
 
   const totals = [
     { label: "Earned", value: summary.earned },
+    { label: "Paid out", value: summary.paid },
     { label: "Pending", value: summary.pending },
     { label: "Reversed", value: summary.reversed },
   ];
@@ -56,7 +49,13 @@ const MoneyTab = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      {unavailable && (
+        <div className="rounded-xl border border-border bg-white p-4 text-sm text-muted-foreground shadow-sm">
+          Your earnings can't be shown right now. Please try again later.
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {totals.map((t) => (
           <div key={t.label} className="rounded-xl border border-border bg-white p-4 shadow-sm">
             <div className="text-xs text-muted-foreground">{t.label}</div>
@@ -76,25 +75,36 @@ const MoneyTab = () => {
         </div>
       ) : (
         <div className="space-y-3">
-          {doctors.map((d) => (
-            <div key={d.doctorId} className="rounded-xl border border-border bg-white p-5 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="font-heading font-bold text-navy">{d.doctorName}</div>
-                  <div className="text-xs text-muted-foreground">{d.plan}</div>
+          <h2 className="font-heading text-base font-bold text-navy">By doctor · {label(month)}</h2>
+          {doctors.map((d) => {
+            const body = (
+              <>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="truncate font-heading font-bold text-navy">{d.label}</div>
+                    <div className="text-xs text-muted-foreground">Payment {d.cyclesDone} of {d.maxCycles}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-heading text-lg font-bold text-navy">{formatInr(d.earned)}</div>
+                    <div className="text-xs text-muted-foreground">earned</div>
+                  </div>
                 </div>
-                <span className="text-xs text-muted-foreground">Payment {d.cyclesDone} of {d.maxCycles}</span>
-              </div>
-              <ul className="mt-3 divide-y divide-border text-sm">
-                {d.lines.map((l) => (
-                  <li key={l.cycleNo} className="flex items-center justify-between gap-2 py-2">
-                    <span className="text-navy">#{l.cycleNo}: {formatInr(l.baseAmount)} × {l.rate}% = {formatInr(l.commission)}</span>
-                    <Badge variant="secondary" className={STATUS_TONE[l.status]}>{l.status}</Badge>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+                <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-muted-foreground">
+                  <span>Paid out {formatInr(d.paid)}</span>
+                  <span>Pending {formatInr(d.pending)}</span>
+                  <span>Reversed {formatInr(d.reversed)}</span>
+                </div>
+              </>
+            );
+            return d.doctorId ? (
+              <Link key={d.doctorId} to={`/mr/doctors/${d.doctorId}`}
+                className="block rounded-xl border border-border bg-white p-5 shadow-sm transition-colors hover:border-royal/40">
+                {body}
+              </Link>
+            ) : (
+              <div key={d.label} className="rounded-xl border border-border bg-white p-5 shadow-sm">{body}</div>
+            );
+          })}
         </div>
       )}
     </div>
