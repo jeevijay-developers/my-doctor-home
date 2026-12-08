@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { readMrOnboarding } from "@/lib/mrOnboardingStatus";
+import { MR_ONBOARDING_COMPLETED_EVENT } from "@/lib/onboardingEvents";
 
 type MrStatus = "pending" | "approved" | "suspended" | "rejected";
 // "needs-onboarding" = an active MR who has not finished /mr/onboarding; "load-error" = onboarding state could not be read.
@@ -65,6 +66,22 @@ const MrRoute = ({ children, requireOnboarding = true }: { children: React.React
       clearTimeout(failsafe);
       subscription.unsubscribe();
     };
+  }, []);
+
+  // /mr/onboarding announces that the MR finished: read the onboarding state again instead of trusting the answer
+  // this (reused) instance resolved before the save. Fails safe: anything but a clean "complete" changes nothing.
+  useEffect(() => {
+    const refresh = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      const { data: mr } = await (supabase.from("mr_profiles" as any) as any).select("status").eq("id", session.user.id).maybeSingle();
+      const mrStatus = mr?.status as MrStatus | undefined;
+      if (!mrStatus || mrStatus === "suspended" || mrStatus === "rejected") return;
+      if ((await readMrOnboarding(session.user.id)) === "complete") update(mrStatus);
+    };
+    window.addEventListener(MR_ONBOARDING_COMPLETED_EVENT, refresh);
+    return () => window.removeEventListener(MR_ONBOARDING_COMPLETED_EVENT, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (status === "loading") {

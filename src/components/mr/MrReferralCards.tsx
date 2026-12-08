@@ -8,6 +8,7 @@ import type { MrCommissionRates } from "@/hooks/useMrEarnings";
 import { useMrReferral } from "@/hooks/useMrReferral";
 import { useMrRates } from "@/hooks/useMrRates";
 import { mrTermsLine } from "@/lib/mrDiscountApi";
+import { cn } from "@/lib/utils";
 
 // Same look as the doctor referral page (components/admin/ReferralPage.tsx): copied classes, no shared code, so that
 // page stays untouched.
@@ -61,7 +62,7 @@ const QrDialog = ({ link, open, onOpenChange }: { link: string; open: boolean; o
 };
 
 /** The MR's two referral cards: "Your referral code" and "How it works". Used on Home and Profile. */
-const MrReferralCards = () => {
+const MrReferralCards = ({ stacked = false }: { stacked?: boolean }) => {
   const { code, link, loading } = useMrReferral();
   const { rates, discount } = useMrRates();
   const terms = mrTermsLine(rates, discount);
@@ -82,7 +83,7 @@ const MrReferralCards = () => {
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className={cn("grid gap-4", !stacked && "lg:grid-cols-2")}>
       <Card aria-busy={loading || undefined}>
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 text-base"><Gift className="h-4 w-4 text-royal" /> Your referral code</CardTitle>
@@ -121,8 +122,12 @@ const MrReferralCards = () => {
             <li>They sign up with your link, or enter your code during onboarding.</li>
             <li>You earn a commission when they subscribe to a paid plan.</li>
           </ol>
-          <p className="mt-2 text-xs text-muted-foreground">{commissionLine(rates)}</p>
-          {terms && <p className="mt-1 text-xs font-medium text-navy">{terms}</p>}
+          {/* One line only: the terms line already carries the discount and both commission rates. */}
+          {terms ? (
+            <p className="mt-2 text-xs font-medium text-navy">{terms}</p>
+          ) : (
+            <p className="mt-2 text-xs text-muted-foreground">{commissionLine(rates)}</p>
+          )}
         </CardContent>
       </Card>
     </div>
