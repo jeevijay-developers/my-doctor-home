@@ -1,15 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
-  ChevronRight, Home, IndianRupee, Layers, LayoutDashboard, LifeBuoy, LogOut, MoreHorizontal, PanelLeft,
-  Stethoscope, UserRound,
+  ChevronRight, Home, IndianRupee, LayoutDashboard, LifeBuoy, LogOut, PanelLeft, Stethoscope, UserRound,
 } from "lucide-react";
 import doctyliaLogo from "@/assets/doctylia-logo-mr.webp";
 import MrLogoutDialog from "@/components/mr/MrLogoutDialog";
 import ThemeToggle from "@/components/ThemeToggle";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useMrProfile } from "@/hooks/useMrProfile";
 import { usePanelTheme } from "@/hooks/usePanelTheme";
 import { cn } from "@/lib/utils";
@@ -18,19 +14,14 @@ const TABS = [
   { to: "/mr", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/mr/doctors", label: "My Doctors", icon: Stethoscope, end: false },
   { to: "/mr/money", label: "Money", icon: IndianRupee, end: false },
-  { to: "/mr/plans", label: "Plans", icon: Layers, end: false },
   { to: "/mr/profile", label: "Profile", icon: UserRound, end: false },
   { to: "/mr/support", label: "Contact Support", icon: LifeBuoy, end: false },
 ] as const;
-
-// The phone bar keeps the five main tabs; Support and Log out live under "More" so six tabs never crowd it.
-const MOBILE_TABS = TABS.slice(0, 5);
 
 // Breadcrumb titles, matched by path prefix (so /mr/doctors/:id is still "My Doctors").
 const TITLES: Array<[string, string]> = [
   ["/mr/doctors", "My Doctors"],
   ["/mr/money", "Money"],
-  ["/mr/plans", "Plans"],
   ["/mr/profile", "Profile"],
   ["/mr/support", "Support"],
 ];
@@ -80,10 +71,8 @@ const MrLayout = () => {
   const [collapsed, setCollapsed] = useState(() => {
     try { return window.localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; }
   });
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const title = titleFor(pathname);
-  const onSupport = pathname.startsWith("/mr/support");
   const name = profile?.full_name ?? "";
 
   useEffect(() => {
@@ -187,9 +176,9 @@ const MrLayout = () => {
 
       <nav
         aria-label="MR dashboard"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-[#E2E8F0] bg-white dark:border-border dark:bg-card md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#E2E8F0] bg-white dark:border-border dark:bg-card md:hidden"
       >
-        {MOBILE_TABS.map(({ to, label, icon: Icon, end }) => (
+        {TABS.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -202,29 +191,9 @@ const MrLayout = () => {
             }
           >
             <Icon className="h-5 w-5" aria-hidden="true" />
-            <span className="whitespace-nowrap">{label}</span>
+            <span className="whitespace-nowrap">{label === "Contact Support" ? "Support" : label}</span>
           </NavLink>
         ))}
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className={cn(
-              "flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              onSupport ? "text-[#1565C0] dark:text-royal" : "text-slate-600 dark:text-muted-foreground",
-            )}
-          >
-            <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-            More
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side="top" className="min-w-[180px]">
-            <DropdownMenuItem onSelect={() => navigate("/mr/support")} className="gap-2 py-2.5">
-              <LifeBuoy className="h-4 w-4" aria-hidden="true" /> Contact Support
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setLogoutOpen(true)} className="gap-2 py-2.5 text-destructive focus:text-destructive">
-              <LogOut className="h-4 w-4" aria-hidden="true" /> Log out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </nav>
 
       <MrLogoutDialog open={logoutOpen} onOpenChange={setLogoutOpen} />

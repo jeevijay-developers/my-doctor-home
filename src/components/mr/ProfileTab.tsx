@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Loader2, Pencil } from "lucide-react";
+import { Loader2, LogOut, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import {
   type MrProfileValues,
 } from "@/lib/mrProfile";
 import { cn } from "@/lib/utils";
+import MrLogoutDialog from "./MrLogoutDialog";
 import MrReferralCards from "./MrReferralCards";
 
 const toValues = (p: MrProfile): MrProfileValues => ({
@@ -47,6 +48,7 @@ const ProfileTab = () => {
   const [values, setValues] = useState<MrProfileValues | null>(null);
   const [errors, setErrors] = useState<MrProfileErrors>({});
   const [saving, setSaving] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
 
   if (loading) {
     return (
@@ -232,6 +234,18 @@ const ProfileTab = () => {
           )
         )}
       </div>
+
+      {/* On a phone the bottom bar has no Log out; the desktop sidebar has its own button. */}
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setLogoutOpen(true)}
+        className="w-full gap-2 text-destructive hover:text-destructive md:hidden"
+      >
+        <LogOut className="h-4 w-4" aria-hidden="true" />
+        Log out
+      </Button>
+      <MrLogoutDialog open={logoutOpen} onOpenChange={setLogoutOpen} />
     </div>
   );
 };
