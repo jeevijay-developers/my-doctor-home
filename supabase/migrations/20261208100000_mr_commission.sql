@@ -44,7 +44,8 @@ END $$;
 CREATE TABLE IF NOT EXISTS public.mr_commission_settings (
   key text PRIMARY KEY CHECK (key IN (
     'mr_commission_tier1_cycles', 'mr_commission_tier1_percent', 'mr_commission_tier2_percent',
-    'mr_commission_max_cycles', 'mr_commission_gst_percent', 'mr_annual_split_months')),
+    'mr_commission_max_cycles', 'mr_commission_gst_percent', 'mr_annual_split_months',
+    'mr_doctor_discount_percent', 'mr_doctor_discount_payments')),
   value numeric NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by uuid
@@ -65,7 +66,9 @@ VALUES
   ('mr_commission_tier2_percent', 8.2),   -- cycles N+1..max use the tier 2 rate
   ('mr_commission_max_cycles',    5),     -- nothing is earned after this cycle
   ('mr_commission_gst_percent',   0),     -- % backed out of the payment before commission (0 = amount as paid)
-  ('mr_annual_split_months',      12)     -- an annual payment is split into this many slices
+  ('mr_annual_split_months',      12),    -- an annual payment is split into this many slices
+  ('mr_doctor_discount_percent',   5),     -- % off for a doctor linked to an MR (applied in plan_discount_quote)
+  ('mr_doctor_discount_payments',  5)      -- ... on the doctor's first N real (non-mock) captured plan payments; 0 = off
 ON CONFLICT (key) DO NOTHING;
 
 CREATE OR REPLACE FUNCTION public.validate_mr_commission_setting()
@@ -80,6 +83,10 @@ BEGIN
     IF NEW.value < 0 OR NEW.value > 50 THEN RAISE EXCEPTION '% must be between 0 and 50', NEW.key USING ERRCODE = '22023'; END IF;
   ELSIF NEW.key IN ('mr_commission_tier1_cycles', 'mr_commission_max_cycles') THEN
     IF NEW.value < 1 OR NEW.value > 60 OR NEW.value <> trunc(NEW.value) THEN RAISE EXCEPTION '% must be a whole number from 1 to 60', NEW.key USING ERRCODE = '22023'; END IF;
+  ELSIF NEW.key = 'mr_doctor_discount_percent' THEN
+    IF NEW.value < 0 OR NEW.value > 50 THEN RAISE EXCEPTION '% must be between 0 and 50', NEW.key USING ERRCODE = '22023'; END IF;
+  ELSIF NEW.key = 'mr_doctor_discount_payments' THEN
+    IF NEW.value < 0 OR NEW.value > 60 OR NEW.value <> trunc(NEW.value) THEN RAISE EXCEPTION '% must be a whole number from 0 to 60', NEW.key USING ERRCODE = '22023'; END IF;
   ELSIF NEW.key = 'mr_annual_split_months' THEN
     IF NEW.value < 1 OR NEW.value > 36 OR NEW.value <> trunc(NEW.value) THEN RAISE EXCEPTION '% must be a whole number from 1 to 36', NEW.key USING ERRCODE = '22023'; END IF;
   END IF;
@@ -160,7 +167,7 @@ $$;
 REVOKE ALL ON FUNCTION public.get_my_commission_rates() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_my_commission_rates() TO authenticated;
 
--- Super Admin saves any subset of the six keys in one all-or-nothing call, audit-logged (old -> new).
+-- Super Admin saves any subset of the eight keys (commission rates and the doctor MR discount) in one all-or-nothing call, audit-logged (old -> new).
 CREATE OR REPLACE FUNCTION public.set_mr_commission_settings(_values jsonb)
 RETURNS void
 LANGUAGE plpgsql
@@ -804,6 +811,70 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.get_my_mr_doctor_detail(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_my_mr_doctor_detail(uuid) TO authenticated;
+
+-- The MR's doctor list for the dashboard: the same columns as get_my_mr_doctors (which is already live and stays
+-- as it is) plus the doctor id (so a row can open the doctor's detail page), how many commission cycles are done
+-- and what the doctor has earned this MR so far. Still nothing about patients, appointments, invoices or Razorpay.
+CREATE OR REPLACE FUNCTION public.get_my_mr_doctor_list()
+RETURNS TABLE (
+  doctor_id uuid,
+  full_name text,
+  specialization text,
+  city text,
+  clinic_name text,
+  phone text,
+  signed_up_at timestamptz,
+  onboarding_status text,
+  plan_status text,
+  cycles_done integer,
+  max_cycles integer,
+  earned numeric
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  uid uuid := auth.uid();
+  v_max integer;
+BEGIN
+  IF uid IS NULL THEN
+    RAISE EXCEPTION 'NOT_AUTHENTICATED' USING ERRCODE = '28000';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.mr_profiles WHERE id = uid) THEN
+    RAISE EXCEPTION 'NOT_AN_MR' USING ERRCODE = '42501';
+  END IF;
+  SELECT r.max_cycles INTO v_max FROM public.effective_mr_rates(uid) r;
+
+  RETURN QUERY
+  SELECT
+    p.id,
+    p.full_name::text,
+    p.specialization::text,
+    p.city::text,
+    p.clinic_name::text,
+    COALESCE(NULLIF(btrim(p.phone), ''), NULLIF(btrim(u.phone), ''), NULLIF(btrim(u.raw_user_meta_data->>'phone'), ''))::text,
+    p.created_at,
+    CASE WHEN COALESCE(p.onboarding_completed, false) THEN 'live' ELSE 'onboarding' END,
+    CASE
+      WHEN p.plan_tier IN ('pro', 'premium') AND p.plan_status = 'active' AND p.plan_end > now() THEN 'paying'
+      WHEN p.plan_status = 'trial' AND (p.trial_end IS NULL OR p.trial_end > now()) THEN 'trial'
+      ELSE 'expired'
+    END,
+    (SELECT count(*)::integer FROM public.mr_commissions c WHERE c.mr_id = uid AND c.doctor_id = p.id AND c.status <> 'reversed'),
+    v_max,
+    COALESCE((SELECT sum(c.commission) FROM public.mr_commissions c
+               WHERE c.mr_id = uid AND c.doctor_id = p.id AND c.status IN ('pending', 'approved', 'paid')), 0)
+  FROM public.profiles p
+  LEFT JOIN auth.users u ON u.id = p.id
+  WHERE p.referred_by_mr_id = uid
+  ORDER BY p.created_at DESC
+  LIMIT 1000;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_my_mr_doctor_list() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_my_mr_doctor_list() TO authenticated;
 
 -- =====================================================================================================
 -- 7. THE HOOK: apply_plan_upgrade_payment wrapper

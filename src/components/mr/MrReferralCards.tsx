@@ -4,8 +4,10 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useMrEarnings, type MrCommissionRates } from "@/hooks/useMrEarnings";
+import type { MrCommissionRates } from "@/hooks/useMrEarnings";
 import { useMrReferral } from "@/hooks/useMrReferral";
+import { useMrRates } from "@/hooks/useMrRates";
+import { mrTermsLine } from "@/lib/mrDiscountApi";
 
 // Same look as the doctor referral page (components/admin/ReferralPage.tsx): copied classes, no shared code, so that
 // page stays untouched.
@@ -61,7 +63,8 @@ const QrDialog = ({ link, open, onOpenChange }: { link: string; open: boolean; o
 /** The MR's two referral cards: "Your referral code" and "How it works". Used on Home and Profile. */
 const MrReferralCards = () => {
   const { code, link, loading } = useMrReferral();
-  const { rates } = useMrEarnings();
+  const { rates, discount } = useMrRates();
+  const terms = mrTermsLine(rates, discount);
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const ready = Boolean(code && link);
@@ -119,6 +122,7 @@ const MrReferralCards = () => {
             <li>You earn a commission when they subscribe to a paid plan.</li>
           </ol>
           <p className="mt-2 text-xs text-muted-foreground">{commissionLine(rates)}</p>
+          {terms && <p className="mt-1 text-xs font-medium text-navy">{terms}</p>}
         </CardContent>
       </Card>
     </div>

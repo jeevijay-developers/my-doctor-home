@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatInr } from "@/hooks/useMrEarnings";
 import { formatDoctorPhone, useMrDoctors, type MrDoctor, type MrDoctorPlan } from "@/hooks/useMrDoctors";
 import { formatIstDate } from "@/lib/istDate";
 import StatusPill from "./StatusPill";
@@ -89,14 +90,18 @@ const MyDoctorsTab = () => {
                 <TableRow>
                   <TableHead>Doctor</TableHead><TableHead>City</TableHead><TableHead>Clinic</TableHead>
                   <TableHead>Phone</TableHead><TableHead>Signed up</TableHead>
-                  <TableHead>Onboarding</TableHead><TableHead>Plan</TableHead>
+                  <TableHead>Onboarding</TableHead><TableHead>Plan</TableHead><TableHead className="text-right">Earned</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((d, i) => (
                   <TableRow key={`${d.signed_up_at}-${i}`}>
                     <TableCell>
-                      <div className="font-medium text-navy">{dash(d.full_name)}</div>
+                      {d.doctor_id ? (
+                        <Link to={`/mr/doctors/${d.doctor_id}`} className="font-medium text-royal hover:underline">{dash(d.full_name)}</Link>
+                      ) : (
+                        <div className="font-medium text-navy">{dash(d.full_name)}</div>
+                      )}
                       <div className="text-xs text-muted-foreground">{dash(d.specialization)}</div>
                     </TableCell>
                     <TableCell>{dash(d.city)}</TableCell>
@@ -105,6 +110,7 @@ const MyDoctorsTab = () => {
                     <TableCell className="whitespace-nowrap">{formatIstDate(d.signed_up_at)}</TableCell>
                     <TableCell><StatusPill status={d.onboarding_status} /></TableCell>
                     <TableCell><StatusPill status={d.plan_status} /></TableCell>
+                    <TableCell className="whitespace-nowrap text-right">{d.earned !== undefined ? formatInr(d.earned) : "—"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -116,7 +122,11 @@ const MyDoctorsTab = () => {
               <Card key={`${d.signed_up_at}-${i}`} className="p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-heading font-bold text-navy">{dash(d.full_name)}</div>
+                    {d.doctor_id ? (
+                      <Link to={`/mr/doctors/${d.doctor_id}`} className="font-heading font-bold text-royal hover:underline">{dash(d.full_name)}</Link>
+                    ) : (
+                      <div className="font-heading font-bold text-navy">{dash(d.full_name)}</div>
+                    )}
                     <div className="text-xs text-muted-foreground">{dash(d.specialization)} · {dash(d.city)}</div>
                     {d.clinic_name && <div className="text-xs text-muted-foreground">{d.clinic_name}</div>}
                   </div>
@@ -124,7 +134,7 @@ const MyDoctorsTab = () => {
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                   <span>{formatDoctorPhone(d.phone)}</span>
-                  <span>Signed up {formatIstDate(d.signed_up_at)}</span>
+                  <span>Signed up {formatIstDate(d.signed_up_at)}{d.earned !== undefined ? ` · Earned ${formatInr(d.earned)}` : ""}</span>
                 </div>
               </Card>
             ))}

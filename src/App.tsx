@@ -53,7 +53,8 @@ const SAAuditLog = lazy(() => import("./components/superadmin/SAAuditLog"));
 const SANotificationTesting = lazy(() => import("./components/superadmin/SANotificationTesting"));
 const SATeam = lazy(() => import("./components/superadmin/SATeam"));
 const SAPlanRequests = lazy(() => import("./components/superadmin/SAPlanRequests"));
-const SAMrReview = lazy(() => import("./components/superadmin/SAMrReview"));
+const SAMrProgram = lazy(() => import("./components/superadmin/SAMrProgram"));
+const SAMrDetail = lazy(() => import("./components/superadmin/SAMrDetail"));
 const SAReferrals = lazy(() => import("./components/superadmin/SAReferrals"));
 const SADiscounts = lazy(() => import("./components/superadmin/SADiscounts"));
 const SAPermissionGate = lazy(() => import("./components/superadmin/SAPermissionGate"));
@@ -142,7 +143,8 @@ const App = () => (
                 <Route path="leads" element={<SAPermissionGate permission={"leads.view"}><SALeads /></SAPermissionGate>} />
                 <Route path="subscriptions" element={<SAPermissionGate permission={"subscriptions.view"}><SASubscriptions /></SAPermissionGate>} />
                 <Route path="plan-requests" element={<SAPermissionGate permission={"plan_requests.view"}><SAPlanRequests /></SAPermissionGate>} />
-                <Route path="mr-program" element={<SAPermissionGate permission={"mr.view"}><SAMrReview /></SAPermissionGate>} />
+                <Route path="mr-program" element={<SAPermissionGate permission={"mr.view"}><SAMrProgram /></SAPermissionGate>} />
+                <Route path="mr-program/:id" element={<SAPermissionGate permission={"mr.view"}><SAMrDetail /></SAPermissionGate>} />
                 <Route path="referrals" element={<SAPermissionGate permission={"referrals.view"}><SAReferrals /></SAPermissionGate>} />
                 <Route path="discounts" element={<SAPermissionGate permission={"discounts.view"}><SADiscounts /></SAPermissionGate>} />
                 <Route path="tickets" element={<SAPermissionGate permission={"tickets.view"}><SATickets /></SAPermissionGate>} />
