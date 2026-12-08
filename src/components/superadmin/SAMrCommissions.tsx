@@ -199,7 +199,7 @@ const SAMrCommissions = ({ canManage, mrId }: Props) => {
                   {visible.map((r) => (
                     <tr key={r.id} className="border-t align-top">
                       <td className="p-3">{selectable(r) && <Checkbox aria-label={`Select ${r.doctorLabel}`} checked={selected.has(r.id)} onCheckedChange={() => toggle(r.id)} />}</td>
-                      {!mrId && <td className="p-3"><div className="font-medium">{r.mrName}</div><div className="text-xs text-muted-foreground">{r.mrCode}</div></td>}
+                      {!mrId && <td className="p-3"><div className="font-medium">{r.mrName}</div><div className="text-xs text-muted-foreground">{r.mrCode}{r.mrDeleted ? " · deleted MR" : ""}</div></td>}
                       <td className="p-3">{r.doctorLabel}</td>
                       <td className="whitespace-nowrap p-3">{label(r)}</td>
                       <td className="whitespace-nowrap p-3 text-xs">{day(r.dueAt)}</td>
@@ -229,7 +229,7 @@ const SAMrCommissions = ({ canManage, mrId }: Props) => {
                     {selectable(r) && <Checkbox className="mt-1" aria-label={`Select ${r.doctorLabel}`} checked={selected.has(r.id)} onCheckedChange={() => toggle(r.id)} />}
                     <div className="min-w-0">
                       <div className="truncate font-medium">{r.doctorLabel}</div>
-                      <div className="text-xs text-muted-foreground">{mrId ? "" : `${r.mrName} · `}{label(r)} · due {day(r.dueAt)}</div>
+                      <div className="text-xs text-muted-foreground">{mrId ? "" : `${r.mrName}${r.mrDeleted ? " (deleted MR)" : ""} · `}{label(r)} · due {day(r.dueAt)}</div>
                     </div>
                   </div>
                   <Badge className={`border-0 text-[10px] capitalize hover:bg-transparent ${TONE[r.status] ?? ""}`}>{r.status}</Badge>
