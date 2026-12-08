@@ -261,6 +261,7 @@ const MESSAGES: Record<string, string> = {
   PO_NOT_FOUND: "That purchase order was not found.",
   PO_NOT_DRAFT: "Only a draft order can be edited.",
   PO_CLOSED: "This order was closed short and cannot receive more stock.",
+  PO_NOT_SENT: "Mark this order as sent before receiving stock against it.",
   PO_CANCELLED: "This order is cancelled.",
   PO_ALREADY_FULLY_RECEIVED: "This order is already fully received.",
   INVALID_TRANSITION: "That change is not allowed for this order's status.",

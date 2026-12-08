@@ -89,7 +89,7 @@ export default function PoDetailDialog({
 
   const clinic = { name: profile?.clinic_name ?? null, address: [profile?.address, profile?.city, profile?.pincode].filter(Boolean).join(", ") || null, gstin: profile?.gstin ?? null, licenceNo, pharmacistReg };
   const doc = () => (po ? buildPoHtml(po, clinic) : "");
-  const waHref = po && canWrite && ["draft", "sent", "partially_received"].includes(po.status) ? poWhatsAppHref(po, clinic.name) : null;
+  const waHref = po && canWrite && ["draft", "sent"].includes(po.status) ? poWhatsAppHref(po, clinic.name) : null;
 
   const status = po?.status;
   const canEditDraft = canWrite && status === "draft";
