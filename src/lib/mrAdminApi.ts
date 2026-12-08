@@ -4,7 +4,11 @@
 import { supabase } from "@/integrations/supabase/client";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const db = supabase as any;
+// Resolved at call time (not import time), so a test can swap the client after this module is loaded.
+const db = {
+  from: (...args: [string]) => (supabase as any).from(...args),
+  rpc: (...args: [string, Record<string, unknown>?]) => (supabase as any).rpc(...args),
+};
 
 export interface SettingField {
   key: string;
@@ -77,9 +81,11 @@ export type CommissionStatus = "scheduled" | "pending" | "approved" | "paid" | "
 
 export interface AdminCommissionRow {
   id: string;
-  mrId: string;
+  mrId: string | null;
   mrName: string;
   mrCode: string | null;
+  /** the MR's account was deleted; name and code come from the snapshot on the row */
+  mrDeleted: boolean;
   doctorLabel: string;
   paymentId: string | null;
   cycleNo: number;
@@ -100,7 +106,7 @@ export const COMMISSION_LIMIT = 500;
 /** @param month "YYYY-MM" (IST, by due date) */
 export async function fetchAdminCommissions(f: { mrId?: string; status?: string; month?: string }): Promise<AdminCommissionRow[]> {
   let q = db.from("mr_commissions")
-    .select("id, mr_id, doctor_label, payment_id, cycle_no, slice_no, slices_total, gross_amount, rate, commission, status, due_at, paid_at, payment_reference, reverse_reason, mr:mr_profiles(full_name, mr_code)")
+    .select("id, mr_id, doctor_label, payment_id, cycle_no, slice_no, slices_total, gross_amount, rate, commission, status, due_at, paid_at, payment_reference, reverse_reason, mr_name_snapshot, mr_code_snapshot, mr:mr_profiles(full_name, mr_code)")
     .order("due_at", { ascending: false })
     .limit(COMMISSION_LIMIT);
   if (f.mrId) q = q.eq("mr_id", f.mrId);
@@ -115,8 +121,10 @@ export async function fetchAdminCommissions(f: { mrId?: string; status?: string;
   return ((data ?? []) as Record<string, any>[]).map((r) => ({
     id: r.id,
     mrId: r.mr_id,
-    mrName: r.mr?.full_name ?? "MR",
-    mrCode: r.mr?.mr_code ?? null,
+    // A deleted MR leaves mr empty; the snapshot on the row keeps their name and code.
+    mrName: r.mr?.full_name ?? r.mr_name_snapshot ?? "MR",
+    mrCode: r.mr?.mr_code ?? r.mr_code_snapshot ?? null,
+    mrDeleted: !r.mr_id,
     doctorLabel: r.doctor_label ?? "Doctor",
     paymentId: r.payment_id ?? null,
     cycleNo: Number(r.cycle_no),
@@ -149,4 +157,87 @@ export async function reverseCommission(paymentId: string, reason: string): Prom
   const { data, error } = await db.rpc("reverse_mr_commission", { _payment_id: paymentId, _reason: reason });
   if (error) throw new Error(error.message);
   return Number(data ?? 0);
+}
+
+// ---- MRs list summary, an MR's doctors, regenerate code, reassign doctor (migration 20261209120000) ----
+
+export interface MrSummary {
+  mrId: string;
+  doctorsLinked: number;
+  paidDoctors: number;
+  earned: number;
+  pending: number;
+  paidOut: number;
+}
+
+/** One call for every MR (needs mr.view). */
+export async function fetchMrSummaries(): Promise<Record<string, MrSummary>> {
+  const { data, error } = await db.rpc("admin_mr_summary");
+  if (error) throw new Error(error.message);
+  const out: Record<string, MrSummary> = {};
+  for (const r of (data ?? []) as Record<string, any>[]) {
+    out[r.mr_id] = {
+      mrId: r.mr_id,
+      doctorsLinked: Number(r.doctors_linked),
+      paidDoctors: Number(r.paid_doctors),
+      earned: Number(r.earned),
+      pending: Number(r.pending),
+      paidOut: Number(r.paid_out),
+    };
+  }
+  return out;
+}
+
+export interface MrDoctorRow {
+  doctorId: string;
+  fullName: string;
+  clinicName: string | null;
+  city: string | null;
+  planTier: string | null;
+  planStatus: string | null;
+  onboarded: boolean;
+  signedUpAt: string;
+}
+
+export async function fetchMrDoctors(mrId: string): Promise<MrDoctorRow[]> {
+  const { data, error } = await db.rpc("admin_get_mr_doctors", { _mr_id: mrId });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, any>[]).map((r) => ({
+    doctorId: r.doctor_id,
+    fullName: r.full_name ?? "Doctor",
+    clinicName: r.clinic_name ?? null,
+    city: r.city ?? null,
+    planTier: r.plan_tier ?? null,
+    planStatus: r.plan_status ?? null,
+    onboarded: !!r.onboarded,
+    signedUpAt: r.signed_up_at,
+  }));
+}
+
+/** Returns the new MR code. */
+export async function regenerateMrCode(mrId: string, reason: string): Promise<string> {
+  const { data, error } = await db.rpc("admin_regenerate_mr_code", { _mr_id: mrId, _reason: reason });
+  if (error) throw new Error(error.message);
+  return String(data);
+}
+
+/** mrId null = unlink the doctor from any MR. */
+export async function setDoctorMr(doctorId: string, mrId: string | null, reason: string): Promise<void> {
+  const { error } = await db.rpc("admin_set_doctor_mr", { _doctor_id: doctorId, _mr_id: mrId, _reason: reason });
+  if (error) throw new Error(error.message);
+}
+
+export interface MrPick { id: string; fullName: string; phone: string; mrCode: string | null; city: string | null; state: string | null }
+
+/** Approved MRs matching a name, phone or MR code (for the Reassign picker). */
+export async function searchApprovedMrs(term: string, excludeId?: string | null): Promise<MrPick[]> {
+  const t = term.trim().replace(/[%,()*]/g, "");
+  let q = db.from("mr_profiles").select("id, full_name, phone, mr_code, city, state").eq("status", "approved").limit(20).order("full_name");
+  if (t) q = q.or(`full_name.ilike.%${t}%,phone.ilike.%${t}%,mr_code.ilike.%${t}%`);
+  if (excludeId) q = q.neq("id", excludeId);
+  const { data, error } = await q;
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, any>[]).map((r) => ({
+    id: r.id, fullName: r.full_name, phone: r.phone, mrCode: r.mr_code ?? null, city: r.city ?? null, state: r.state ?? null,
+  }));
 }

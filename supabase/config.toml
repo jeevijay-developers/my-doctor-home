@@ -72,5 +72,8 @@ verify_jwt = false
 [functions.admin-delete-doctors]
 verify_jwt = false
 
+[functions.admin-delete-mr]
+verify_jwt = false
+
 [functions.indexnow-worker]
 verify_jwt = false

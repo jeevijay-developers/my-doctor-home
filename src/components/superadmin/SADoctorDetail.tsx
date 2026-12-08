@@ -17,6 +17,7 @@ import SAFeatureAccess from "./SAFeatureAccess";
 import SAImportAccessCard from "./SAImportAccessCard";
 import SADoctorLimitCard from "./SADoctorLimitCard";
 import SADoctorVerification from "./SADoctorVerification";
+import SADoctorMrCard from "./SADoctorMrCard";
 import { useSuperAdminAccess } from "@/contexts/SuperAdminAccessContext";
 
 const TIER_LABELS: Record<string, string> = { free: "Free", pro: "Pro", premium: "Premium" };
@@ -152,6 +153,10 @@ const SADoctorDetail = () => {
         <Card><CardContent className="p-4"><div className="text-xs text-muted-foreground">Revenue processed</div><div className="text-xl font-bold">₹{stats.revenue.toLocaleString("en-IN")}</div></CardContent></Card>
         <Card><CardContent className="p-4"><div className="text-xs text-muted-foreground">Last activity</div><div className="text-sm font-medium">{stats.last ? new Date(stats.last).toLocaleDateString() : "—"}</div></CardContent></Card>
       </div>
+
+      {can("mr.view") && (
+        <SADoctorMrCard doctorId={id!} doctorName={p.full_name || "this doctor"} mrId={p.referred_by_mr_id ?? null} canManage={can("mr.manage")} onChanged={load} />
+      )}
 
       <Card>
         <CardHeader><CardTitle className="text-base">Admin actions</CardTitle></CardHeader>
