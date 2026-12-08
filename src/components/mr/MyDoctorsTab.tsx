@@ -7,42 +7,28 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatInr } from "@/hooks/useMrEarnings";
-import { formatDoctorPhone, useMrDoctors, type MrDoctor, type MrDoctorPlan } from "@/hooks/useMrDoctors";
+import { formatDoctorPhone, useMrDoctors } from "@/hooks/useMrDoctors";
 import { formatIstDate } from "@/lib/istDate";
-import StatusPill from "./StatusPill";
-
-type PlanFilter = "all" | MrDoctorPlan;
-const PLAN_FILTERS: { value: PlanFilter; label: string }[] = [
-  { value: "all", label: "All plans" },
-  { value: "trial", label: "Trial" },
-  { value: "paying", label: "Paying" },
-  { value: "expired", label: "Expired" },
-];
+import { resolveStatus, STATUS_FILTERS, type MrStatusFilter } from "@/lib/mrDoctorStatus";
+import DoctorStatusBadge from "./DoctorStatusBadge";
 
 const dash = (v: string | null | undefined) => (v && v.trim() ? v : "—");
 
 // Doctors who signed up with this MR's referral code. Read-only: name, specialty, city, clinic, phone, signup date,
-// onboarding and plan status. Nothing about their patients, appointments or money.
+// and one status (Onboarding / Unpaid / Paid / Expired). Nothing about their patients, appointments or money.
 const MyDoctorsTab = () => {
   const { doctors, loading, error, refetch } = useMrDoctors();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<PlanFilter>("all");
+  const [filter, setFilter] = useState<MrStatusFilter>("all");
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return doctors.filter((d) => {
-      if (filter !== "all" && d.plan_status !== filter) return false;
+      if (filter !== "all" && resolveStatus(d) !== filter) return false;
       if (!q) return true;
       return [d.full_name, d.specialization ?? "", d.city ?? "", d.clinic_name ?? ""].some((x) => x.toLowerCase().includes(q));
     });
   }, [doctors, search, filter]);
-
-  const statusPills = (d: MrDoctor) => (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <StatusPill status={d.onboarding_status} />
-      <StatusPill status={d.plan_status} />
-    </div>
-  );
 
   return (
     <div className="space-y-4">
@@ -55,10 +41,10 @@ const MyDoctorsTab = () => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name, specialty, city or clinic"
             aria-label="Search doctors" className="h-10 bg-white pl-9" />
         </div>
-        <Select value={filter} onValueChange={(v) => setFilter(v as PlanFilter)}>
-          <SelectTrigger className="h-10 bg-white sm:w-44" aria-label="Filter by plan"><SelectValue /></SelectTrigger>
+        <Select value={filter} onValueChange={(v) => setFilter(v as MrStatusFilter)}>
+          <SelectTrigger className="h-10 bg-white sm:w-44" aria-label="Filter by status"><SelectValue /></SelectTrigger>
           <SelectContent>
-            {PLAN_FILTERS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}
+            {STATUS_FILTERS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
@@ -90,7 +76,7 @@ const MyDoctorsTab = () => {
                 <TableRow>
                   <TableHead>Doctor</TableHead><TableHead>City</TableHead><TableHead>Clinic</TableHead>
                   <TableHead>Phone</TableHead><TableHead>Signed up</TableHead>
-                  <TableHead>Onboarding</TableHead><TableHead>Plan</TableHead><TableHead className="text-right">Earned</TableHead>
+                  <TableHead>Status</TableHead><TableHead className="text-right">Earned</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -108,8 +94,7 @@ const MyDoctorsTab = () => {
                     <TableCell>{dash(d.clinic_name)}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatDoctorPhone(d.phone)}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatIstDate(d.signed_up_at)}</TableCell>
-                    <TableCell><StatusPill status={d.onboarding_status} /></TableCell>
-                    <TableCell><StatusPill status={d.plan_status} /></TableCell>
+                    <TableCell><DoctorStatusBadge doctor={d} /></TableCell>
                     <TableCell className="whitespace-nowrap text-right">{d.earned !== undefined ? formatInr(d.earned) : "—"}</TableCell>
                   </TableRow>
                 ))}
@@ -130,7 +115,7 @@ const MyDoctorsTab = () => {
                     <div className="text-xs text-muted-foreground">{dash(d.specialization)} · {dash(d.city)}</div>
                     {d.clinic_name && <div className="text-xs text-muted-foreground">{d.clinic_name}</div>}
                   </div>
-                  {statusPills(d)}
+                  <DoctorStatusBadge doctor={d} />
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                   <span>{formatDoctorPhone(d.phone)}</span>

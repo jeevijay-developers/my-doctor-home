@@ -6,7 +6,6 @@ export interface MrProfile {
   id: string;
   full_name: string;
   phone: string;
-  email: string;
   state: string;
   city: string | null;
   company: string | null;
@@ -26,7 +25,7 @@ export function useMrProfile() {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) return null;
       const { data, error } = await (supabase.from("mr_profiles" as any) as any)
-        .select("id, full_name, phone, email, state, city, company, status, created_at")
+        .select("id, full_name, phone, state, city, company, status, created_at")
         .eq("id", auth.user.id)
         .maybeSingle();
       if (error) throw error;
@@ -39,7 +38,6 @@ export function useMrProfile() {
   const save = async (v: MrProfileValues, onboarding = false): Promise<{ ok: boolean; code: string }> => {
     const { error } = await supabase.rpc((onboarding ? "complete_mr_onboarding" : "update_my_mr_profile") as any, {
       _full_name: v.fullName,
-      _email: v.email,
       _state: v.state,
       _city: v.city,
       _company: v.company,

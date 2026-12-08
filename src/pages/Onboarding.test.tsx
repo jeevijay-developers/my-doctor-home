@@ -214,7 +214,8 @@ describe("Onboarding", () => {
     await toStep3();
     fireEvent.click(screen.getByRole("button", { name: /Go Live/ }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Your clinic website is now live!"));
-    const upd = mock.current.queries.find((q: any) => q.table === "profiles" && q.ops.some((o: any[]) => o[0] === "update"));
+    // the last update is Go Live; earlier ones are the per-step draft saves
+    const upd = mock.current.queries.filter((q: any) => q.table === "profiles" && q.ops.some((o: any[]) => o[0] === "update")).pop();
     const payload = upd.ops.find((o: any[]) => o[0] === "update")[1];
     expect(payload).toMatchObject({
       full_name: "Dr. Asha Rao",
@@ -241,20 +242,22 @@ describe("Onboarding", () => {
     renderPage();
     await toStep3();
     fireEvent.click(screen.getByRole("button", { name: /Go Live/ }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    const upd = mock.current.queries.find((q: any) => q.ops.some((o: any[]) => o[0] === "update"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Your clinic website is now live!"));
+    const upd = mock.current.queries.filter((q: any) => q.ops.some((o: any[]) => o[0] === "update")).pop();
     expect(upd.ops.find((o: any[]) => o[0] === "update")[1].slug).toMatch(/^dr-asha-rao-[a-z0-9]{1,4}$/);
   });
 
   it("a save error is shown and the wizard does not advance to the success step", async () => {
     mock.current.tables.profiles = (ops: any[]) =>
-      ops.some((o) => o[0] === "update") ? { data: null, error: { message: "db down" } }
+      // only the final Go Live write fails; the per-step draft saves succeed
+      ops.some((o) => o[0] === "update" && o[1]?.onboarding_completed === true) ? { data: null, error: { message: "db down" } }
+        : ops.some((o) => o[0] === "update") ? { data: null, error: null }
         : ops.some((o) => o[0] === "maybeSingle") ? { data: { onboarding_completed: false } } : { data: [] };
     renderPage();
     await toStep3();
     fireEvent.click(screen.getByRole("button", { name: /Go Live/ }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("db down"));
-    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalledWith("Your clinic website is now live!");
     expect(screen.getByRole("button", { name: /Go Live/ })).toBeEnabled();
   });
 
@@ -268,8 +271,8 @@ describe("Onboarding", () => {
     renderPage();
     await toStep3();
     fireEvent.click(screen.getByRole("button", { name: /Go Live/ }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    const upd = mock.current.queries.find((q: any) => q.ops.some((o: any[]) => o[0] === "update"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Your clinic website is now live!"));
+    const upd = mock.current.queries.filter((q: any) => q.ops.some((o: any[]) => o[0] === "update")).pop();
     const payload = upd.ops.find((o: any[]) => o[0] === "update")[1];
     expect(payload.consultation_fee).toBe(600);
     // profiles.bio exists since 20261102100000_db_security_fixes.sql
