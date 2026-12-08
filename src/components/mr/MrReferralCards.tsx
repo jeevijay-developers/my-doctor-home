@@ -91,13 +91,13 @@ const MrReferralCards = ({ stacked = false }: { stacked?: boolean }) => {
         <CardContent className="space-y-3">
           {ready && code && link ? (
             <>
-              <p className="font-mono text-2xl font-bold tracking-widest text-navy" data-testid="mr-referral-code">{code}</p>
+              <p className="font-mono text-2xl font-bold tracking-widest text-navy dark:text-foreground" data-testid="mr-referral-code">{code}</p>
               <p className="break-all rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{link}</p>
               <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 <Button onClick={copy} variant="outline" className="gap-2">
                   {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? "Copied" : "Copy link"}
                 </Button>
-                <Button asChild className="gap-2 bg-royal text-white hover:bg-royal/90">
+                <Button asChild className="gap-2 bg-royal dark:bg-primary text-white hover:bg-royal/90 dark:hover:bg-primary/90">
                   <a href={`https://wa.me/?text=${encodeURIComponent(whatsAppMessage(link, code))}`} target="_blank" rel="noopener noreferrer">
                     <MessageCircle className="h-4 w-4" /> Share on WhatsApp
                   </a>
@@ -124,7 +124,7 @@ const MrReferralCards = ({ stacked = false }: { stacked?: boolean }) => {
           </ol>
           {/* One line only: the terms line already carries the discount and both commission rates. */}
           {terms ? (
-            <p className="mt-2 text-xs font-medium text-navy">{terms}</p>
+            <p className="mt-2 text-xs font-medium text-navy dark:text-foreground">{terms}</p>
           ) : (
             <p className="mt-2 text-xs text-muted-foreground">{commissionLine(rates)}</p>
           )}

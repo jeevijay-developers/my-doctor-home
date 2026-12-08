@@ -71,13 +71,13 @@ const MrDoctorDetail = () => {
   );
 
   if (isLoading) {
-    return <div className="space-y-4">{back}<div className="rounded-xl border border-border bg-white p-8 text-center text-sm text-muted-foreground shadow-sm">Loading…</div></div>;
+    return <div className="space-y-4">{back}<div className="rounded-xl border border-border bg-white dark:bg-card p-8 text-center text-sm text-muted-foreground shadow-sm">Loading…</div></div>;
   }
   if (isError || !data) {
     return (
       <div className="space-y-4">
         {back}
-        <div className="rounded-xl border border-border bg-white p-8 text-center shadow-sm">
+        <div className="rounded-xl border border-border bg-white dark:bg-card p-8 text-center shadow-sm">
           <p className="text-sm text-destructive">Couldn't load this doctor.</p>
           <Button type="button" variant="outline" className="mt-3" onClick={() => refetch()}>Retry</Button>
         </div>
@@ -102,10 +102,10 @@ const MrDoctorDetail = () => {
     <div className="space-y-5">
       {back}
 
-      <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
+      <div className="rounded-xl border border-border bg-white dark:bg-card p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <h1 className="font-heading text-xl font-bold text-navy">{dash(doctor.fullName)}</h1>
+            <h1 className="font-heading text-xl font-bold text-navy dark:text-foreground">{dash(doctor.fullName)}</h1>
             <p className="text-sm text-muted-foreground">{dash(doctor.specialization)} · {dash(doctor.city)}</p>
             {doctor.clinicName && <p className="text-xs text-muted-foreground">{doctor.clinicName}</p>}
           </div>
@@ -119,24 +119,24 @@ const MrDoctorDetail = () => {
           )}
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-          <div><dt className="text-xs text-muted-foreground">Plan</dt><dd className="font-medium text-navy">{plan}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Payments counted</dt><dd className="font-medium text-navy">{data.cyclesDone} of {data.maxCycles}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Earned from this doctor</dt><dd className="font-medium text-navy">{formatInr(earned)}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Plan</dt><dd className="font-medium text-navy dark:text-foreground">{plan}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Payments counted</dt><dd className="font-medium text-navy dark:text-foreground">{data.cyclesDone} of {data.maxCycles}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">Earned from this doctor</dt><dd className="font-medium text-navy dark:text-foreground">{formatInr(earned)}</dd></div>
         </dl>
       </div>
 
-      <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
-        <h2 className="font-heading text-base font-bold text-navy">Timeline</h2>
+      <div className="rounded-xl border border-border bg-white dark:bg-card p-5 shadow-sm">
+        <h2 className="font-heading text-base font-bold text-navy dark:text-foreground">Timeline</h2>
         <ol className="mt-3 space-y-0">
           {steps.map((s, i) => (
             <li key={s.label} className="relative flex gap-3 pb-4 last:pb-0">
               {i < steps.length - 1 && <span className="absolute left-[11px] top-6 h-full w-px bg-border" aria-hidden="true" />}
               <span className={cn("relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full",
-                s.done ? "bg-success text-white" : "border border-border bg-white text-muted-foreground")}>
+                s.done ? "bg-success text-white" : "border border-border bg-white dark:bg-card text-muted-foreground")}>
                 {s.done ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Circle className="h-2.5 w-2.5" aria-hidden="true" />}
               </span>
               <div>
-                <div className="text-sm font-medium text-navy">{s.label}</div>
+                <div className="text-sm font-medium text-navy dark:text-foreground">{s.label}</div>
                 {s.detail && <div className="text-xs text-muted-foreground">{s.detail}</div>}
               </div>
             </li>
@@ -145,9 +145,9 @@ const MrDoctorDetail = () => {
       </div>
 
       <div className="space-y-2">
-        <h2 className="font-heading text-base font-bold text-navy">Your commission on each payment</h2>
+        <h2 className="font-heading text-base font-bold text-navy dark:text-foreground">Your commission on each payment</h2>
         {data.lines.length === 0 ? (
-          <div className="rounded-xl border border-border bg-white p-6 text-center text-sm text-muted-foreground shadow-sm">
+          <div className="rounded-xl border border-border bg-white dark:bg-card p-6 text-center text-sm text-muted-foreground shadow-sm">
             No commission yet. It appears here after this doctor's first paid plan payment.
           </div>
         ) : (
@@ -160,7 +160,7 @@ const MrDoctorDetail = () => {
                 <tbody className="divide-y divide-border">
                   {data.lines.map((l) => (
                     <tr key={`${l.cycleNo}-${l.sliceNo}-${l.estimated ? "e" : "s"}`} className={l.estimated ? "text-muted-foreground" : ""}>
-                      <td className="px-4 py-2 font-medium text-navy">{lineName(l)}</td>
+                      <td className="px-4 py-2 font-medium text-navy dark:text-foreground">{lineName(l)}</td>
                       <td className="px-4 py-2">{lineWhen(l)}</td>
                       <td className="px-4 py-2 text-right">{formatInr(l.amountPaid)}</td>
                       <td className="px-4 py-2 text-right">{l.rate}%</td>
@@ -176,14 +176,14 @@ const MrDoctorDetail = () => {
                 <Card key={`${l.cycleNo}-${l.sliceNo}-${l.estimated ? "e" : "s"}`} className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="font-medium text-navy">{lineName(l)}</div>
+                      <div className="font-medium text-navy dark:text-foreground">{lineName(l)}</div>
                       <div className="text-xs text-muted-foreground">{lineWhen(l)}</div>
                     </div>
                     <Badge variant="secondary" className={LINE_TONE[l.status]}>{LINE_LABEL[l.status] ?? l.status}</Badge>
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                     <span>Doctor paid {formatInr(l.amountPaid)} × {l.rate}%</span>
-                    <span className="font-semibold text-navy">{l.estimated ? "≈ " : ""}{formatInr(l.commission)}</span>
+                    <span className="font-semibold text-navy dark:text-foreground">{l.estimated ? "≈ " : ""}{formatInr(l.commission)}</span>
                   </div>
                 </Card>
               ))}

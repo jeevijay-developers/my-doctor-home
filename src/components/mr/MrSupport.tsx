@@ -83,10 +83,10 @@ const MrSupport = () => {
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="flex items-center gap-2 font-heading text-2xl font-bold text-[#0D1B6E]">
-            <LifeBuoy className="h-6 w-6 text-[#1565C0]" aria-hidden="true" /> Support
+          <h1 className="flex items-center gap-2 font-heading text-2xl font-bold text-[#0D1B6E] dark:text-foreground">
+            <LifeBuoy className="h-6 w-6 text-[#1565C0] dark:text-royal" aria-hidden="true" /> Support
           </h1>
-          <p className="mt-0.5 text-sm text-slate-600">Your support requests and Doctylia's replies.</p>
+          <p className="mt-0.5 text-sm text-slate-600 dark:text-muted-foreground">Your support requests and Doctylia's replies.</p>
         </div>
         <Button onClick={() => setFormOpen(true)} className="gap-2 bg-[#1565C0] text-white hover:bg-[#1565C0]/90">
           <Plus className="h-4 w-4" aria-hidden="true" /> New Request
@@ -98,13 +98,13 @@ const MrSupport = () => {
       ) : error ? (
         <Card>
           <CardContent className="space-y-3 p-6 text-center">
-            <p className="text-sm text-slate-600">We couldn't load your requests.</p>
+            <p className="text-sm text-slate-600 dark:text-muted-foreground">We couldn't load your requests.</p>
             <Button variant="outline" onClick={() => refetch()}>Try again</Button>
           </CardContent>
         </Card>
       ) : !tickets || tickets.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center gap-2 p-10 text-slate-600">
+          <CardContent className="flex flex-col items-center gap-2 p-10 text-slate-600 dark:text-muted-foreground">
             <LifeBuoy className="h-8 w-8" aria-hidden="true" />
             <p className="text-sm">No requests yet.</p>
           </CardContent>
@@ -118,7 +118,7 @@ const MrSupport = () => {
               tabIndex={0}
               onClick={() => setSelected(t)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(t); } }}
-              className="cursor-pointer transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <CardContent className="space-y-2 p-4">
                 <div className="truncate font-medium text-foreground">{t.subject}</div>
@@ -126,7 +126,7 @@ const MrSupport = () => {
                   {t.category && <Badge variant="outline" className="text-[10px]">{MR_CATEGORY_LABEL[t.category] ?? t.category}</Badge>}
                   <Badge className="text-[10px]">{STATUS_LABEL[t.status] ?? t.status}</Badge>
                   {t.reply && <span className="text-xs font-medium text-success"><span aria-hidden="true">● </span>Replied</span>}
-                  <span className="text-xs text-slate-600">{formatIstDate(t.created_at)}</span>
+                  <span className="text-xs text-slate-600 dark:text-muted-foreground">{formatIstDate(t.created_at)}</span>
                 </div>
               </CardContent>
             </Card>
@@ -201,17 +201,17 @@ const MrSupport = () => {
               <div className="flex flex-wrap items-center gap-2">
                 {selected.category && <Badge variant="outline" className="text-xs">{MR_CATEGORY_LABEL[selected.category] ?? selected.category}</Badge>}
                 <Badge className="text-xs">{STATUS_LABEL[selected.status] ?? selected.status}</Badge>
-                <span className="text-xs text-slate-600">Sent {formatIstDate(selected.created_at)}</span>
+                <span className="text-xs text-slate-600 dark:text-muted-foreground">Sent {formatIstDate(selected.created_at)}</span>
               </div>
               <p className="whitespace-pre-wrap break-words text-sm text-foreground">{selected.description || "No message."}</p>
               {selected.reply ? (
                 <div className="rounded-lg border border-success/30 bg-success/10 p-3">
                   <div className="mb-1 text-xs font-semibold text-success">Reply from Doctylia</div>
                   <p className="whitespace-pre-wrap break-words text-sm text-foreground">{selected.reply}</p>
-                  {selected.replied_at && <p className="mt-1.5 text-[11px] text-slate-600">{formatIstDate(selected.replied_at)}</p>}
+                  {selected.replied_at && <p className="mt-1.5 text-[11px] text-slate-600 dark:text-muted-foreground">{formatIstDate(selected.replied_at)}</p>}
                 </div>
               ) : (
-                <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">No reply yet. We'll respond here as soon as we can.</p>
+                <p className="rounded-lg bg-slate-50 dark:bg-muted/40 p-3 text-sm text-slate-600 dark:text-muted-foreground">No reply yet. We'll respond here as soon as we can.</p>
               )}
             </>
           )}

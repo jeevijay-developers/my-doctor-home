@@ -37,7 +37,7 @@ const SERVER_FIELD: Record<string, keyof MrProfileValues> = {
 const Row = ({ label, value }: { label: string; value: string }) => (
   <div className="grid grid-cols-3 gap-3 border-b border-border/60 py-3 last:border-0">
     <dt className="text-sm text-muted-foreground">{label}</dt>
-    <dd className="col-span-2 break-words text-sm font-medium text-navy">{value || "—"}</dd>
+    <dd className="col-span-2 break-words text-sm font-medium text-navy dark:text-foreground">{value || "—"}</dd>
   </div>
 );
 
@@ -57,7 +57,7 @@ const ProfileTab = () => {
   }
   if (error || !profile) {
     return (
-      <div className="rounded-xl border border-border bg-white p-6 text-sm text-muted-foreground">
+      <div className="rounded-xl border border-border bg-white dark:bg-card p-6 text-sm text-muted-foreground">
         We couldn't load your profile. Please refresh the page.
       </div>
     );
@@ -108,9 +108,9 @@ const ProfileTab = () => {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="font-heading text-xl font-bold text-navy">Profile</h1>
+        <h1 className="font-heading text-xl font-bold text-navy dark:text-foreground">Profile</h1>
         {!editing && (
-          <Button onClick={startEdit} className="gap-1.5 bg-royal text-white hover:bg-royal/90">
+          <Button onClick={startEdit} className="gap-1.5 bg-royal dark:bg-primary text-white hover:bg-royal/90 dark:hover:bg-primary/90">
             <Pencil className="h-4 w-4" aria-hidden="true" />
             Edit profile
           </Button>
@@ -119,11 +119,11 @@ const ProfileTab = () => {
 
       <MrReferralCards />
 
-      <div className="rounded-xl border border-border bg-white p-5 shadow-sm">
+      <div className="rounded-xl border border-border bg-white dark:bg-card p-5 shadow-sm">
         {!editing ? (
           <>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="truncate font-heading text-lg font-bold text-navy">{profile.full_name}</h2>
+              <h2 className="truncate font-heading text-lg font-bold text-navy dark:text-foreground">{profile.full_name}</h2>
               <Badge
                 className={cn(
                   "border-0 hover:bg-transparent",
@@ -220,7 +220,7 @@ const ProfileTab = () => {
               </div>
 
               <div className="flex gap-2 pt-1">
-                <Button type="submit" disabled={saving} className="bg-royal text-white hover:bg-royal/90">
+                <Button type="submit" disabled={saving} className="bg-royal dark:bg-primary text-white hover:bg-royal/90 dark:hover:bg-primary/90">
                   {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   Save
                 </Button>

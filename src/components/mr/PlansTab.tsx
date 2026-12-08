@@ -21,7 +21,7 @@ const PlansTab = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-heading text-xl font-bold text-navy">Plans</h1>
+        <h1 className="font-heading text-xl font-bold text-navy dark:text-foreground">Plans</h1>
         <p className="mt-1 text-sm text-muted-foreground">Share these plans with doctors. Doctors choose and pay themselves.</p>
       </div>
 
@@ -30,16 +30,16 @@ const PlansTab = () => {
           const saving = p.annual > 0 ? annualSavings(p.price, p.annual).amount : 0;
           return (
             <div key={p.key}
-              className={`relative rounded-xl border bg-white p-5 shadow-sm ${p.popular ? "border-royal" : "border-border"}`}>
+              className={`relative rounded-xl border bg-white dark:bg-card p-5 shadow-sm ${p.popular ? "border-royal" : "border-border"}`}>
               {p.popular && (
-                <span className="absolute -top-3 left-5 inline-flex items-center gap-1 rounded-full bg-royal px-3 py-1 text-xs font-semibold text-white">
+                <span className="absolute -top-3 left-5 inline-flex items-center gap-1 rounded-full bg-royal dark:bg-primary px-3 py-1 text-xs font-semibold text-white">
                   <Star className="h-3 w-3" aria-hidden="true" /> Most popular
                 </span>
               )}
-              <h2 className="font-heading text-lg font-bold text-navy">{TIER_LABELS[p.key]}</h2>
+              <h2 className="font-heading text-lg font-bold text-navy dark:text-foreground">{TIER_LABELS[p.key]}</h2>
               <p className="text-sm text-muted-foreground">{TIER_TAGLINES[p.key]}</p>
               <div className="mt-3">
-                <span className="font-heading text-3xl font-bold text-navy">{inr(p.price)}</span>
+                <span className="font-heading text-3xl font-bold text-navy dark:text-foreground">{inr(p.price)}</span>
                 <span className="text-sm text-muted-foreground"> / month</span>
               </div>
               {p.annual > 0 && (
@@ -50,7 +50,7 @@ const PlansTab = () => {
               )}
               <ul className="mt-4 space-y-2">
                 {getTierFeatures(p.key, cap).map((f) => (
-                  <li key={f} className="flex items-start gap-2 text-sm text-navy">
+                  <li key={f} className="flex items-start gap-2 text-sm text-navy dark:text-foreground">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden="true" />
                     <span>{f}</span>
                   </li>
