@@ -102,6 +102,7 @@ export function describeAppointmentsLimit(limit: number | null | undefined, stan
 export const FEATURE_BULLETS: Record<string, string> = {
   [FEATURE_KEYS.AI_BLOG_WRITER]: "AI blog writer",
   [FEATURE_KEYS.BILLING_INVOICES]: "Billing & invoices",
+  [FEATURE_KEYS.PHARMACY]: "Pharmacy management system",
   [FEATURE_KEYS.ONLINE_CONSULTATION]: "Video consultations (patients see you online)",
   [FEATURE_KEYS.PATIENT_RECORDS]: "Patient medical records & checkup reminders",
   [FEATURE_KEYS.STAFF_MANAGEMENT]: "Staff roles & access",

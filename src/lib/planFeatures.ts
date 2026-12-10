@@ -50,7 +50,7 @@ export function hasNoActivePlan(planStatus: string): boolean {
 // default_min_tier there (a test pins this list to the migrations). The label of each line is the
 // one in FEATURE_BULLETS, so a custom plan that removes a feature removes exactly that line.
 export const TIER_FEATURE_KEYS: Record<"pro" | "premium", string[]> = {
-  pro: [FEATURE_KEYS.AI_BLOG_WRITER, FEATURE_KEYS.BILLING_INVOICES],
+  pro: [FEATURE_KEYS.AI_BLOG_WRITER, FEATURE_KEYS.BILLING_INVOICES, FEATURE_KEYS.PHARMACY],
   premium: [FEATURE_KEYS.ONLINE_CONSULTATION, FEATURE_KEYS.PATIENT_RECORDS, FEATURE_KEYS.STAFF_MANAGEMENT],
 };
 
@@ -119,6 +119,7 @@ export function getPlanComparison(cap: number, maxDoctors?: number | null): { gr
         gated(FEATURE_KEYS.AI_BLOG_WRITER, "pro"),
         gated(FEATURE_KEYS.ONLINE_CONSULTATION, "premium"),
         gated(FEATURE_KEYS.PATIENT_RECORDS, "premium"),
+        gated(FEATURE_KEYS.PHARMACY, "pro"),
       ],
     },
     {
