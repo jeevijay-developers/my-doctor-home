@@ -1,7 +1,7 @@
 # Doctylia: Master Context for AI Agents
 
 > **Purpose:** This file gives any AI agent (sales, marketing, support, research, writing, or engineering) the full business and product context of Doctylia in one place, so it does not have to rediscover it or guess.
-> **Snapshot date:** 28 November 2026 (updated from the 16 Nov 2026 snapshot to add multi-doctor clinics, prescription templates, the clinic-first public site, custom-plan seats and the social media marketing add-on). Facts about the product were read from the repository at that date.
+> **Snapshot date:** 9 December 2026 (updated from the 28 Nov 2026 snapshot to add the **Pharmacy module**, the **MR (Medical Representative) program**, referrals and discounts, annual billing, manual doctor verification, WhatsApp patient notifications, removal of the platform commission, the admin-panel speed overhaul and the SEO/directory growth work; earlier updates added multi-doctor clinics, prescription templates, the clinic-first public site, custom-plan seats and the social media marketing add-on). Facts about the product were read from the repository at that date.
 > **Not a source of truth for code.** For engineering rules read `CLAUDE.md`, `AGENTS.md`, `CONTEXT.md` and `docs/` in the repo. This file points to them and does not duplicate their detail.
 > **File name note:** it began as a note defining "SMB SaaS" (Section 2) and was expanded into the master context. Rename it (e.g. `AGENT_CONTEXT.md`) if you prefer.
 
@@ -30,7 +30,7 @@
 | Support | support@doctylia.com **[code]** |
 | What it is | A multi-tenant SaaS: each doctor/clinic gets a **branded booking website** (`/dr/<slug>`) plus a **practice-management admin panel** (appointments, live queue, patients and records, prescriptions, billing, staff, blog, video consults, analytics), on a Supabase backend **[code]** |
 | Customer | Doctors and small clinics in India (the buyer is the doctor or clinic owner; the patient is the doctor's customer, not ours) |
-| Business model | Monthly **subscription**: Pro Rs 1,499, Premium Rs 3,999, custom plans on request; **7-day free trial, no card** **[code]** (see Section 5.3 for an open question about a platform charge on online payments) |
+| Business model | **Subscription**: Pro Rs 1,499/month, Premium Rs 3,999/month (annual Rs 18,000 / Rs 25,000), custom plans on request; **7-day free trial, no card** **[code]**. Doctylia takes **no commission** on patient payments in the code since 1 Dec 2026 (see Section 5.3). Extra revenue levers built: paid doctor seats, the Pharmacy module (Pro and above), the MR referral program (acquisition channel) |
 | Stage | **Launched.** Many leads exist; conversion to paying customers is weak; marketing reach is low **[user]** |
 | The core business problem | Not finding leads. **Converting existing leads into paying doctors** and getting doctors to use the product successfully **[user]** |
 | Repo is synced with | Lovable (pushes to `main` sync into the Lovable editor) **[code: CLAUDE.md]** |
@@ -99,13 +99,14 @@ These three are separate; mixing them was a source of confusion in the sales tea
 
 ---
 
-## 5. Product reference (as of 16 Nov 2026)
+## 5. Product reference (as of 9 Dec 2026)
 
 ### 5.1 Four app surfaces **[code]**
 1. **Marketing site** (`/`, `/features`, `/pricing`, `/about`, legal pages). Enquiries go to Super Admin > Leads (new, contacted, converted, lost).
 2. **Doctor/clinic public site** (`/dr/<slug>`, `/dr/<slug>/blog`, `/dr/<slug>/manage`, `/dr/<slug>/queue`): profile, services and fees, gallery, map link, reviews, contact form, WhatsApp button, 5-step booking widget, patient manage-booking page, live queue screen (token numbers only). **A clinic with 2+ active doctors gets a clinic-first layout** (team hero, doctor cards, a full-page profile per doctor) instead of the single-doctor layout — see "Multi-doctor clinics" below; this redesign was still partly uncommitted at snapshot date and must be re-checked.
-3. **Doctor/staff admin panel** (`/admin`): Dashboard, My Website, Appointments, Live Queue, Patients and medical records, Prescriptions (incl. Templates), Doctors (practitioners, multi-doctor clinics only), Reviews, Inquiries, Blog, Billing, Staff, Settings, Support.
-4. **Super Admin** (`/superadmin`): Overview, Doctors, Leads, Subscriptions, Plan Requests (custom plans, incl. doctor-seat and social-media-marketing requests), Tickets, Moderation, Billing, Payments, Flags (incl. the multi-doctor launch switch), Audit log, Notifications, Team (permission-scoped team accounts).
+3. **Doctor/staff admin panel** (`/admin`): Dashboard, My Website, Appointments, Live Queue, Patients and medical records, Prescriptions (incl. Templates and **Dispense**), **Pharmacy** (catalog, suppliers, purchase orders, inventory, sales, compliance, reports, recall), Doctors (practitioners, multi-doctor clinics only), Reviews, Inquiries, Blog, Billing, Revenue, Staff, Referral, Settings (incl. Subscription, custom plan and Search-visibility score), Support.
+4. **Super Admin** (`/superadmin`): Overview, Doctors (incl. manual **doctor verification**), Leads, Subscriptions, Plan Requests (custom plans, incl. doctor-seat and social-media-marketing requests, patient-import limit requests), Tickets, Moderation, Billing, Payments, Flags (plan pricing monthly + annual, the multi-doctor launch switch), **Referrals**, **Discounts** (coupon codes and sales), **MR Program** (MRs, commissions, rates, payouts), Audit log, Notifications, Team (permission-scoped team accounts).
+5. **MR dashboard** (`/mr`, `/mr/onboarding`): a separate login-and-dashboard surface for Medical Representatives who refer doctors and earn commission (see 5.2d). MRs are never doctors and never get a clinic record.
 Also: **Doctor directory** (`/doctors`, `/doctors/<city>/<specialty>`; search incl. pincode; ranking never paid; doctors can opt out; a clinic with 2+ active doctors can get a per-doctor directory row) and **Health Articles hub** (`/health-articles[/category]`; index of doctors' published articles; canonical stays on the doctor's page; AI-assisted articles carry a disclosure).
 
 ### 5.2 Features **[code unless noted]**
@@ -130,9 +131,17 @@ Also: **Doctor directory** (`/doctors`, `/doctors/<city>/<specialty>`; search in
 | Social media marketing | A superadmin-run add-on (posting, reporting, ad spend) recorded against a doctor's custom plan; **the team delivers it manually, the app only tracks scope/status/fee** — do not describe it as a self-serve platform feature |
 | Custom plans | Doctor requests a feature set and price on top of Pro/Premium; can include a custom monthly appointment limit and/or the social media marketing add-on |
 | Support tickets | In-app tickets by category with replies |
+| **Pharmacy management** | Full in-app pharmacy for a clinic: drug catalog, suppliers, purchase orders and goods receipt, batch/expiry inventory, GST billing, sales and returns, dispense straight from a prescription, statutory registers, reports, recall. Pro and above; see 5.2c |
+| **MR (Medical Representative) program** | Pharma sales reps sign up, share a personal code, and earn tiered commission on the plan payments of doctors they bring; their doctors get a discount; Super Admin runs rates and payouts. See 5.2d |
+| **Referrals and discounts** | Doctor-to-doctor referral (both sides rewarded), coupon codes and sales, one discount per payment, all superadmin-controlled; **off until Super Admin enables it**. See 5.2e |
+| Annual billing | Pro Rs 18,000/yr and Premium Rs 25,000/yr alongside monthly; edited in Flags > Plan Pricing |
+| Doctor verification | Manual: Super Admin reviews the registration number, council and certificate and records the result; nothing claims government verification. See 5.2e |
+| WhatsApp patient notifications | Meta Cloud API, 14 approved templates plus pharmacy templates: booking confirmed/requested, reminders (24 h, 2 h), queue-turn alerts, missed visit, review request, prescription ready, pharmacy bills/payments/returns/recall. Queue-based with retry; mock mode for testing |
+| Prescription sharing | Doctor clicks Share; patient opens a link and enters the last 4 digits of their phone; link lasts 30 days, one active link per prescription |
+| Admin panel speed | Dashboard/billing/appointments load through server-side summary calls, lazy chunks and skeleton loading; large-clinic reads measured 10-90x faster (see 5.2f) |
 | Custom domain | **[user]** reported live; **not seen in code at last review**; demo before quoting |
 | WhatsApp appointment reminders | **[user]** reported live; check-up reminders are confirmed in code; demo before quoting |
-| Patient data import | CSV import exists for Pro/Premium clinics (import_patients RPC, rate-limited, no medical history/reports); confirm current limits before quoting a number |
+| Patient data import | CSV import for Pro/Premium clinics, **also usable during the free trial** (migration 30 Nov 2026); atomic, rate-limited (5 imports and 2,000 rows per day), no medical history/reports; clinics needing more can request a higher limit. Confirm current limits before quoting a number |
 
 ### 5.2b Multi-doctor clinics **[code / user, snapshot 2026-11-27/28 — re-check before quoting]**
 A clinic can now have more than one doctor under one subscription instead of one doctor = one account:
@@ -143,18 +152,69 @@ A clinic can now have more than one doctor under one subscription instead of one
 - Doctor logins (separate from staff) can view their own prescriptions/revenue but do not book appointments; only reception/owner books.
 - Full design: `docs/superpowers/specs/2026-11-25-multi-doctor-clinic-design.md` and the "Multi-doctor clinics" section of `CLAUDE.md`.
 
+### 5.2c Pharmacy module **[code, snapshot 2026-12-09 — built and applied to production; not yet browser-verified end to end]**
+A clinic can run its dispensary or in-house pharmacy inside Doctylia, tied to the same patient and prescription records. It is the feature flag `pharmacy` (**Pro and above** by default; Super Admin can override per doctor). Reached at `/admin/pharmacy`; staff get four permission keys (`pharmacy.view`, `.manage`, `.purchase`, `.dispense`) and a ready-made **pharmacist** staff preset. Design and positioning: `docs/pharmacy-module-proposal.md` and `docs/superpowers/specs/2026-12-02-pharmacy-*`.
+
+| Area | What it does |
+|---|---|
+| **Dashboard (Overview)** | Headline counts, trends and mix cards; prompts the owner to pick a dispensing mode |
+| **Catalog** | Drugs/products with generic and brand, strength, form, HSN, manufacturer, pack size, barcode, max stock level, Schedule H/H1/X/NDPS flags; **effective-dated GST rate slabs** (prices are GST-inclusive, GST is extracted); bulk GST and activate/deactivate; **CSV import** tolerant of Marg/Busy/Tally exports |
+| **Suppliers** | Terms, credit days, price history |
+| **Purchase orders and goods receipt** | Draft, send (PDF with drug licence and pharmacist registration, or WhatsApp), receive stock against a PO or without one, supplier invoice number with duplicate guard, batch, expiry, MRP, shelf; close short; receipts tab. Receiving needs a sent PO (rule added 8 Dec). Barcode scan on PO/receipt lines |
+| **Inventory** | Stock, Batches and Reorder tabs; FEFO (first-expire-first-out); expired batches blocked from sale in the database; min/max levels and reorder alerts that prefill a PO; adjust stock with history; write off expired stock |
+| **Sales** | New sale (barcode scan), recent sales, bill printing, returns, **Pay later** ledger with customer ageing, collection and WhatsApp reminders; payment by cash/UPI/card |
+| **Dispense from a prescription** | On the Prescriptions page the doctor/pharmacist dispenses straight from the prescription: matches prescribed medicines to stock, suggests substitutes if out of stock, shows live price, takes payment, prints the bill; partial dispensing tracked; a database guard blocks accidental repeat dispensing; status chip "Not dispensed / Partly dispensed / Dispensed" |
+| **Prescribing with stock** | While writing a prescription the doctor sees stock chips and substitutes |
+| **Compliance** | Two modes: **licensed pharmacy** and **doctor dispensary** (patient and numbered label required; Schedule K register). Schedule H1, Schedule X, **NDPS Forms 3D/3E/3H** with day close, append-only audit trail, mode-change log, licence details on bills, one-click **inspection pack** export |
+| **Reports** | Sales, stock, expiry, GST and outstanding reports |
+| **Batch recall** | Trace one bad batch to every sale and patient, notify by WhatsApp, permanent recall history |
+| **Migration tool** | Import from an old pharmacy package with control totals, reconciliation and a compare-with-old-software view |
+| **WhatsApp for pharmacy** | Bill generated, payment received, return processed, payment due (7/30 days), batch recall. Only named patients with a phone are messaged; no medicine, batch or diagnosis goes into the message. **The recall template needed Meta approval at last review; confirm status** |
+
+**Say carefully:**
+- It is a strong fit for **doctor-run dispensaries** and small pharmacies; it is not built to replace large retail chains.
+- Statutory registers and forms are built from public rules (NDPS, Schedule H1/K/X); **never say "inspection-proof", "legally compliant" or "approved by the Drug Controller"**. Say "designed to produce the registers an inspector asks for; your pharmacist and counsel confirm local rules".
+- Migration from Marg/Busy/Tally is built but **has not been tested against a real customer file**; do not promise zero data loss. Offer a supervised trial import.
+- **Not built (do not promise):** AI invoice or prescription OCR, drug-interaction checking (needs a licensed database), distributor price comparison (Pharmarack/Retailio/ONDC), supplier ledger of outstanding payables, credit notes for returns on issued invoices, ABDM integration, e-invoicing.
+- Market context (**[research]**, vendor-declared): the incumbent Marg is strong on features but poorly rated on support; Doctylia's pitch is the unified clinic-to-pharmacy workflow, published pricing and help with migration, not a feature race.
+
+### 5.2d MR (Medical Representative) program **[code, snapshot 2026-12-09]**
+MRs are pharma/medical sales representatives who introduce doctors to Doctylia and are paid commission when those doctors pay for a plan. It is a **referral channel, not a product the doctor buys.**
+- **Signup and onboarding:** an MR signs up on the same phone + OTP form (account type "MR"), then completes a short onboarding (name, state, city, email, company). MRs are **active immediately** (no approval gate); Super Admin can suspend or reactivate. An MR never gets a clinic profile or doctor role.
+- **Personal code and link:** every MR has one permanent code (`MR` + 6 characters, e.g. `MR7K2QPX`) and a share link (`?mr=`). Same code for any number of doctors; only Super Admin can regenerate it (audit-logged).
+- **Attribution:** a doctor is linked to an MR once, either at signup from the link or during onboarding by entering a code (one field accepts an MR code or a doctor referral code). Never to two MRs, never to an MR and a doctor.
+- **MR dashboard** (`/mr`): Home (stats, action-needed card, recent doctors), **My Doctors** (name, specialty, city, clinic, phone, signup date, onboarding and plan status only; **never patients, appointments, revenue, invoices or prescriptions**), **Money** (earned, paid out, pending, reversed), **Plans** (current plan prices and commission rates), **Profile**.
+- **Commission rules (defaults, all editable by Super Admin):** on each **plan payment** (not seat payments) of a linked doctor the MR earns a percentage of the amount actually paid: **15% for the first 3 payment cycles, 8.2% for cycles 4-5, nothing after cycle 5**; GST backing-out is off by default. An annual payment is split into 12 monthly slices released month by month. Status flow: scheduled, pending, approved, paid, or reversed. A refunded payment reverses its commission. Super Admin approves and marks paid with a UTR; **the app moves no money** and payouts are manual. A per-MR rate override exists. A suspended MR keeps earning on doctors already linked.
+- **Doctor benefit:** a doctor linked to an MR gets **5% off their first 5 real plan payments** (editable; one discount per payment, the biggest saving wins, no stacking).
+- **Super Admin side:** MR Program list and detail, commission settings, commission approvals/payouts, manual reversal with a reason. Permission keys `mr.view` / `mr.manage`.
+- **Not built / say carefully:** payout KYC is a flag only (`payout_verified`), no automated payout. The older "invite a doctor by phone" lead feature (`mr_invites`) still exists in the database but is no longer used by the MR screens. Commission percentages are business settings that can change; **quote them only as "currently" and confirm with Super Admin first**, and do not promise earnings. MR marketing to pharma staff must also follow the compliance rules in Section 8.
+
+### 5.2e Referrals, discounts, annual billing, verification **[code, snapshot 2026-12-09]**
+- **Doctor referrals:** both sides are rewarded. The referrer gets a one-time % off their next plan payment when the invited doctor's first paid plan payment is at least 50% of list price; the invited doctor gets a one-time welcome % off their first payment. **The whole programme is OFF until Super Admin switches it on** (Referrals page). Percentages are settings (referrer default and welcome 0-50%).
+- **Discounts:** coupon codes, scheduled sales and the above rewards; **only one discount applies per payment** (the largest saving), capped by a platform maximum percent and a minimum charge; custom-plan prices are never discounted. Super Admin manages codes in Discounts. Prices are decided in the database, never by the browser.
+- **Annual billing:** monthly and annual choices at checkout; annual is offered only at standard prices (not on custom plans). Savings badges are computed from live prices.
+- **Doctor verification (manual):** a doctor submits registration number, council and optional certificate; Super Admin reviews and sets unverified, pending, verified or rejected. There is **no government or NMC API check**, so say "reviewed by the Doctylia team", never "NMC verified". The earlier statement that verification "does not exist" is outdated; whether the public site shows a badge should be confirmed in the live product before quoting.
+- **Login:** phone registration is checked before OTP is sent; per-field signup validation; a superadmin team can log in by phone + OTP.
+
+### 5.2f Speed, SEO and discovery work **[code, snapshot 2026-12-09]**
+- **Admin panel overhaul (4 Dec 2026):** summary numbers come from fast server-side calls instead of loading rows; skeleton loading, lazy pages and accessibility fixes; measured roughly 1,000 ms to 45 ms for owner invoice reads and 4,300 ms to 45 ms for reception per 100,000 rows. Verified by type-check, lint and build, **not by the full automated test suite**.
+- **Public site and first load:** the code every page loads shrank from about 256 kB to about 138 kB (compressed); homepage mobile load measured about 2.9 s to 1.3 s in a throttled local test. Doctor pages load in one call and are server-rendered with embedded data.
+- **SEO and discovery:** about 43 marketing/landing pages, per-specialty and city directory pages, Health Articles hub, answer-engine friendly content, structured data, automatic IndexNow pings after publishing, a **Search visibility score** card in doctor Settings, a clinic website address that switches automatically to the clinic-name slug when a clinic grows to 2+ doctors (old addresses redirect), and crawler HTML that includes every listed doctor and full article text. These support doctors' visibility; **never promise rankings or traffic**.
+
 ### 5.3 Plans and pricing **[code defaults; editable in Super Admin]**
 | | Pro | Premium |
 |---|---|---|
 | Price | Rs 1,499/month | Rs 3,999/month |
 | Positioning | Solo doctors going digital | Growing practices |
 | Included | Website, online booking, billing and invoices, AI blog writer, basic analytics | Everything in Pro plus unlimited appointments, online consultation, patient records, check-up alerts, staff roles |
-| Annual option | Rs 18,000/year | Rs 25,000/year |
-| Monthly appointments | Standard limit (default 300, platform setting) | Unlimited |
+| Annual option | Rs 18,000/year | Rs 25,000/year (both editable in Flags) |
+| Pharmacy module | Included (feature flag `pharmacy`, Pro and above) | Included |
+| Extra doctor seats | Not available | First extra seat included; more are a paid add-on once a price is set |
+| Monthly appointments | Standard limit (default **300**, platform setting) | Unlimited |
 | Trial | 7 days, no card; the trial unlocks Premium features | |
 Custom plans exist for special needs. Prices and trial length can change in Super Admin; check the live pricing page. Whether list prices include 18% GST has **not** been confirmed.
 
-> **Open payment-economics question (read carefully).** In the code and legal pages as of 16 Nov 2026, online patient payments **deduct a platform service charge** (default 10%, overridable per doctor; see `docs/adr/0001-razorpay-route-commission-split.md`, `CONTEXT.md`, the Pricing page FAQ and Terms). Management said it intends to **remove** this **[user]**. Until that is confirmed in the live product and legal pages, **agents must not say "no commission" or "you keep the full fee"** and must not state a specific percentage as permanent. Pay-at-clinic bookings carry no platform charge.
+> **Platform commission: decided removed (1 Dec 2026) [code, user].** Per `CLAUDE.md`, Doctylia no longer deducts any charge from patient payments: the doctor share equals the gross amount, new payments record 0% commission, and the default-percent setting, per-doctor override and `docs/adr/0001-razorpay-route-commission-split.md` are superseded (old payments keep the commission recorded at the time). **Remaining risk:** the Pricing page FAQ, Terms and older Desktop playbooks may still mention a 10% charge, and a Razorpay gateway fee still applies. Before writing "no commission" in customer material, check the live Pricing FAQ and Terms and say "Doctylia does not take a cut of your consultation fees; the payment gateway charges its own fee".
 
 ### 5.4 Trust and security facts that are safe to say **[code]**
 - Each doctor's data is separated; staff see only what the doctor allows, enforced on the server.
@@ -164,13 +224,16 @@ Custom plans exist for special needs. Prices and trial length can change in Supe
 - Do **not** claim: "100% secure", specific certifications, "NMC approved", "DPDP compliant". Say "designed to keep data separated and access-controlled".
 
 ### 5.5 Known gaps and risks in the product **[code review]**
-- **No medical-registration verification** of doctors yet (a written plan exists: `Doctylia_Doctor_Verification_Implementation_Plan.md`). So never write "verified doctor" on materials.
+- **Doctor verification is manual only** (Super Admin review, see 5.2e). There is no automatic registry check. Do not write "verified doctor" or "NMC verified" on materials unless the doctor has actually been marked verified and counsel agrees with the wording. A fuller plan exists in `Doctylia_Doctor_Verification_Implementation_Plan.md`.
 - A doctor could historically edit any column of their own profile under the profile RLS policy; sensitive columns (plan, payment flags) should be locked. Public profile reads were being narrowed (`publicProfileColumns`, anon column-grant migrations in Nov 2026); re-check before relying on it.
 - Legal pages (Terms, Privacy, Refund) were drafts with placeholders at last review; they must match what sales says.
 - Landing/features page claims that were unsupported at last review: "10,000+ doctors", "2,847 doctors", "Rs 2.4 Cr revenue", "98% satisfaction", "India's #1", "30-Day Money Back" (contradicts the Refund Policy), and percentage outcome claims. Some may have been removed since; check the live pages.
 - No separate evidence of Hindi UI; support language coverage should be confirmed.
 - **Multi-doctor clinics** (Section 5.2b) are built but the platform launch switch was off at last review, no clinic had piloted it, and part of the clinic-first public-site redesign was uncommitted. Treat as not generally available until confirmed live.
 - **Doctor-seat pricing** was unset/hidden for most of the product's life; a price being present in `platform_settings` does not by itself mean sales may quote it — confirm it is the intended, final price.
+- **Pharmacy module** was built over 3-8 Dec 2026 and applied to production but not verified in a browser end to end (print layouts, camera barcode scan, PDF purchase orders); NDPS forms leave some statutory fields "Not recorded" (authorised limit, supplier invoice, registration numbers); Marg/Busy/Tally import untested on a real customer file. Pilot with one friendly clinic before selling hard.
+- **MR program:** commission rates and payouts are manual and editable; legal/tax treatment of MR payouts (TDS, contract type, independent-agent status) is not defined in the product and needs counsel and finance sign-off before real payouts at scale.
+- **Referrals/discounts** are off until Super Admin enables them; plan receipts have no GST lines.
 - **Social media marketing add-on**: the app only records scope, status and fee for a service the team delivers by hand; it is not a self-serve feature and its fee sits outside the subscription and outside any Razorpay order.
 
 ---
@@ -256,25 +319,31 @@ Key facts **[code]**:
 | Sales & Marketing PRD (English) | Desktop | Lead-to-customer system: diagnosis, scoring, cadence, playbooks, tools, research agenda, experiments, automations |
 | Doctor Verification Implementation Plan | Repo folder | Registration verification design, phases, vendors, data model |
 | project_doctylia.md | Repo folder | Portfolio-style project write-up (counts from the repo, no business results) |
+| Pharmacy module proposal and specs | `docs/pharmacy-module-proposal.md`, `docs/superpowers/specs/2026-12-02-pharmacy-*` | Market research, feature tiers, compliance notes (proposal is a discussion draft; the specs reflect what was built) |
+| Multi-doctor clinic overview | `docs/multi-doctor-clinic-overview.md` | Plain-language overview |
+| Referrals and discounts design | `docs/superpowers/specs/2026-12-04-referrals-and-discounts-design.md` | Rules for referral and coupon discounts |
+| Prescription dispensing flow | `docs/superpowers/specs/2026-12-08-prescription-dispensing-flow-design.md` | How a prescription is dispensed from the pharmacy |
 | This file (smb-saas.md) | Repo folder | Master agent context |
-If two documents disagree, **this file and the live product win**, and the Desktop playbooks that mention "no commission" are out of date until regenerated.
+If two documents disagree, **this file and the live product win**; the Desktop playbooks that discuss a platform charge or the absence of doctor verification are out of date until regenerated.
 
 ---
 
 ## 11. Claims and wording rules (must follow before customer-facing output)
 
-**Safe to say [code]:** 7-day free trial, no card; Pro Rs 1,499 / Premium Rs 3,999 per month (check live page and GST status); branded website; online booking; live queue; billing and invoices; patient records and prescriptions (Premium); video consults (Premium); staff roles (Premium); AI blog writer with doctor review; directory and articles hub with unpaid ranking; per-doctor data separation and server-enforced staff permissions.
+**Safe to say [code]:** 7-day free trial, no card; Pro Rs 1,499 / Premium Rs 3,999 per month (check live page and GST status); branded website; online booking; live queue; billing and invoices; patient records and prescriptions (Premium); video consults (Premium); staff roles (Premium); AI blog writer with doctor review; directory and articles hub with unpaid ranking; annual plans (Rs 18,000 / Rs 25,000); referral and MR programmes **as programmes that exist** (not guaranteed earnings); per-doctor data separation and server-enforced staff permissions.
 
-**Say only after demo-testing or confirmation:** custom domain; WhatsApp appointment reminders; patient data import limits; "GST invoices", "dynamic UPI QR", "in-call Rx" (features-page wording); **multi-doctor clinics and any doctor-seat price** (confirm the launch flag is on and a seat price is live for that clinic); **prescription templates** (confirm which blocks/fields are available on the doctor's plan).
+**Say only after demo-testing or confirmation:** custom domain; WhatsApp appointment reminders; patient data import limits; "GST invoices", "dynamic UPI QR", "in-call Rx" (features-page wording); **multi-doctor clinics and any doctor-seat price** (confirm the launch flag is on and a seat price is live for that clinic); **prescription templates** (confirm which blocks/fields are available on the doctor's plan); **pharmacy module** (demo it first; confirm the clinic's plan includes it and which dispensing mode applies); **MR commission percentages** and the doctor MR discount (confirm current settings); **referral rewards** (programme must be switched on); **WhatsApp patient notifications** (confirm live mode vs mock and template approval); **doctor verification badge**.
 
 **Do not say (unsupported or risky):**
-- "No commission" / "you keep the full fee" (until the platform charge is confirmed removed)
+- "No commission" / "you keep the full fee" before checking the live Pricing FAQ and Terms (the code removed the charge on 1 Dec 2026; the gateway fee still applies)
 - "10,000+ doctors", "2,847 doctors", "Rs 2.4 Cr", "98% satisfaction", per-specialty doctor counts
 - "India's #1", "best", "guaranteed", "3x patients", "no-shows down 70%", "Google #1"
 - "30-day money back" (conflicts with the Refund Policy)
 - "NMC approved", "DPDP compliant", "100% secure", "enterprise-grade" without proof
 - Patient testimonials, before/after, patient photos or names in any marketing
-- "Verified doctor" (verification does not exist yet)
+- "Verified doctor" / "NMC verified" (verification is a manual team review only)
+- "Inspection-proof", "fully legally compliant", "Drug Controller approved" for the pharmacy registers
+- "Earn Rs X per month" or any income promise to MRs; "guaranteed zero data loss" for pharmacy migration
 - Any competitor claim that is not factual, dated and sourced
 **Real numbers only,** with a date and source (Super Admin data), and written permission for any named doctor or case study.
 
@@ -287,12 +356,17 @@ If two documents disagree, **this file and the live product win**, and the Deskt
 - Commission/service-charge wording removed from the Marketing Guide v2; management intends to remove the charge from the product (not yet confirmed in code).
 - Custom domain and WhatsApp appointment reminders are described as implemented.
 - The goal now is converting existing leads, not generating new ones.
+- **No platform commission** on patient payments (decision 1 Dec 2026, in code). Pharmacy module is a Pro-and-above feature (decision 3 Dec 2026). Pharmacy sale prices are GST-inclusive; returns lower sale totals but no credit notes yet. Doctor and MR referral both reward both sides (5 Dec 2026). MRs are active immediately with no approval gate; commission 15% x 3 cycles then 8.2% to cycle 5, MR-linked doctors get 5% off their first 5 payments (defaults).
 - Multi-doctor clinics, prescription templates, patient CSV import and per-doctor revenue are built and merged into the codebase (2026-11-27/28); the multi-doctor platform launch switch and a confirmed live seat price are still a human/owner step, not yet flipped at last review.
 
 **Open (needs a human decision)**
 10. Pilot and launch multi-doctor clinics (one real clinic, confirm a live Razorpay seat payment, then flip the superadmin launch switch) and confirm the public per-doctor site redesign is fully shipped.
 11. Confirm and announce the doctor-seat price once set, and decide whether/how to market multi-doctor and prescription templates to new and existing leads.
-1. Is the platform service charge removed, and where (pricing page FAQ, Terms, code)?
+12. Pharmacy: pilot with one real clinic, get one real Marg/Busy/Tally export to test migration, confirm Meta approval for the batch-recall WhatsApp template, and decide pricing/positioning (add-on vs included in Pro).
+13. MR program: decide payout process, contract type and tax handling (TDS/GST), whether to keep or cut the 15/8.2% rates, and how MRs may market under NMC/pharma rules; then recruit a pilot group of MRs.
+14. Referrals and discounts: decide when to switch the programme on and at what percentages; confirm no clash between MR discount, coupons and doctor referral rewards in sales messaging.
+15. Confirm whether the verification badge is shown publicly and the wording for it.
+1. The charge is removed in code; confirm the Pricing page FAQ, Terms and Refund Policy say the same.
 2. Does the list price include GST?
 3. Confirmed status of patient data import, custom domain and WhatsApp appointment reminders (plan, setup steps, limits).
 4. Who is the onboarding specialist and support owner; support hours and SLAs.
@@ -355,4 +429,4 @@ If two documents disagree, **this file and the live product win**, and the Deskt
 - **Repository** (routes, admin and super-admin modules, plan features, pricing page, migrations up to Nov 2026, `CLAUDE.md`, `AGENTS.md`, `CONTEXT.md`, docs): primary for product facts.
 - **Founder/team statements** during the working sessions: used for intent and decisions; marked **[user]**.
 - **Web research** (speed-to-lead, calling benchmarks, TRAI rules, CRM/telephony/WhatsApp tool pricing, lead scoring, demo show rates, reactivation, doctor technology adoption, NMC advertising and DPDP coverage): mostly vendor blogs, agency pages, press and law-firm summaries. Treat as directional. Primary texts (NMC notice, TRAI regulation, DPDP Rules, Meta pricing page) have not been read.
-- **Staleness:** this is a snapshot of 16 Nov 2026. Update the snapshot date and the changed sections whenever pricing, features, compliance rules or team structure change.
+- **Staleness:** this is a snapshot of 9 Dec 2026 (the product sections were refreshed from the repository on that date; sections 6-8 are unchanged from earlier snapshots). Update the snapshot date and the changed sections whenever pricing, features, compliance rules or team structure change.

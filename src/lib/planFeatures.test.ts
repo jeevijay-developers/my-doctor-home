@@ -111,9 +111,12 @@ describe("plan lists match what the database gates", () => {
   for (const m of seeded.matchAll(/\('([a-z_]+)',\s*'[^']*',\s*'(?:[^']|'')*',\s*'(pro|premium)',\s*\d+\)/g)) tierOf[m[1]] = m[2];
   const moved = sql("20260820151000_pro_plan_ai_blog_billing.sql").match(/key IN \(([^)]*)\)/)?.[1] ?? "";
   for (const k of moved.match(/'([a-z_]+)'/g) ?? []) tierOf[k.replace(/'/g, "")] = "pro";
+  // Pharmacy was added later, as a Pro+ feature.
+  const pharmacySeed = sql("20261203085000_pharmacy_feature_flag.sql").match(/\('pharmacy',\s*'[^']*',\s*'(?:[^']|'')*',\s*'(pro|premium)',/)?.[1];
+  if (pharmacySeed) tierOf.pharmacy = pharmacySeed;
 
   it("lists exactly the features the table puts at each tier", () => {
-    const gatedKeys = [FEATURE_KEYS.AI_BLOG_WRITER, FEATURE_KEYS.BILLING_INVOICES, FEATURE_KEYS.ONLINE_CONSULTATION, FEATURE_KEYS.PATIENT_RECORDS, FEATURE_KEYS.STAFF_MANAGEMENT];
+    const gatedKeys = [FEATURE_KEYS.AI_BLOG_WRITER, FEATURE_KEYS.BILLING_INVOICES, FEATURE_KEYS.ONLINE_CONSULTATION, FEATURE_KEYS.PATIENT_RECORDS, FEATURE_KEYS.STAFF_MANAGEMENT, FEATURE_KEYS.PHARMACY];
     for (const k of gatedKeys) expect(tierOf[k], k).toBeDefined();
     expect([...TIER_FEATURE_KEYS.pro].sort()).toEqual(gatedKeys.filter((k) => tierOf[k] === "pro").sort());
     expect([...TIER_FEATURE_KEYS.premium].sort()).toEqual(gatedKeys.filter((k) => tierOf[k] === "premium").sort());
