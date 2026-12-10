@@ -109,7 +109,7 @@ const LandingNavbar = () => {
           off-screen panel from causing horizontal overflow. */}
       <div
         ref={mobileMenuRef}
-        className={`fixed right-0 top-16 z-50 max-h-[calc(100vh-4rem)] w-3/4 max-w-xs space-y-3 overflow-y-auto border-l border-border bg-white px-4 pb-10 pt-4 shadow-lg transition-transform duration-300 ease-in-out lg:hidden ${
+        className={`pointer-events-auto fixed right-0 top-16 z-50max-h-[calc(100vh-4rem)] w-3/4 max-w-xs space-y-3 overflow-y-auto border-l border-border bg-white px-4 pb-10 pt-4 shadow-lg transition-transform duration-300 ease-in-out lg:hidden ${
           mobileOpen ? "translate-x-0" : "translate-x-full"
         }`}
         aria-hidden={!mobileOpen}
