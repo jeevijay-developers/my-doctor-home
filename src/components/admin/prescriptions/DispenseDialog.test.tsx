@@ -9,7 +9,8 @@ vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (t: string) => {
       const chain: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "neq", "order", "limit"]) chain[m] = () => chain;
+      for (const m of ["eq", "neq", "order", "limit"]) chain[m] = () => chain;
+      chain.select = (cols: string) => { if (t === "pharmacy_items") selects.calls.push(cols); return chain; };
       chain.then = (res: (v: unknown) => unknown) => Promise.resolve(tables[t]).then(res);
       return chain;
     },
@@ -41,6 +42,9 @@ vi.mock("@/lib/pharmacy/sales", async (orig) => {
 });
 vi.mock("@/hooks/usePharmacyLicence", () => ({ usePharmacyLicence: () => ({ licenceNo: null, pharmacistReg: null }) }));
 vi.mock("@/hooks/useProfile", () => ({ useProfile: () => ({ profile: { id: "clinic-1" }, can: () => true }) }));
+const erxState = vi.hoisted(() => ({ value: { enabled: false, loading: false } }));
+vi.mock("@/hooks/useErxAccess", () => ({ useErxAccess: () => erxState.value }));
+const selects = vi.hoisted(() => ({ calls: [] as string[] }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const meds = [
@@ -55,8 +59,8 @@ const okPreview = (total = 120) => ({
   lines: [{ item_id: "i1", name: "Crocin", ok: true, error: null, amount: total, gst_amount: 6, nearest_expiry: "2027-05-01", schedule_class: null, batches: [] }],
 });
 
-function setup(opts: { stock?: number; status?: unknown; medicines?: typeof meds } = {}) {
-  tables.pharmacy_items = { error: null, data: [
+function setup(opts: { stock?: number; status?: unknown; medicines?: Array<(typeof meds)[number] & { drug_id?: string }>; items?: unknown[] } = {}) {
+  tables.pharmacy_items = { error: null, data: opts.items ?? [
     { id: "i1", name: "Crocin", brand_name: null, generic_name: "Paracetamol", strength: "650mg", unit_of_measure: "tablet" },
     { id: "i2", name: "Calpol", brand_name: null, generic_name: "Paracetamol", strength: "650mg", unit_of_measure: "tablet" },
   ] };
@@ -77,6 +81,79 @@ describe("DispenseDialog", () => {
     sales.preview.mockResolvedValue(okPreview());
     sales.detail.mockResolvedValue({ id: "sale-12345678", total_amount: 120, gst_amount: 6, payment_status: "paid", payment_method: "cash", invoice_number: "INV-1", label_number: null, lines: [], created_at: "2026-12-08T10:00:00Z" });
     localStorage.clear();
+    erxState.value = { enabled: false, loading: false };
+    selects.calls = [];
+  });
+
+  describe("drug id", () => {
+    const DRUG = "22222222-2222-4222-8222-222222222222";
+    const linkedItems = [
+      { id: "i1", name: "Crocin", brand_name: null, generic_name: "Paracetamol", strength: "650mg", unit_of_measure: "tablet", master_drug_id: null },
+      { id: "i9", name: "Zedex Pharma 650", brand_name: null, generic_name: null, strength: "650mg", unit_of_measure: "tablet", master_drug_id: DRUG },
+    ];
+    const drugMeds = [{ ...meds[0], drug_id: DRUG }];
+
+    it("with smart prescribing on, a line with a drug id preselects the item linked to that drug", async () => {
+      erxState.value = { enabled: true, loading: false };
+      setup({ items: linkedItems, medicines: drugMeds });
+      await screen.findByLabelText(/quantity for/i);
+      expect(selects.calls[0]).toContain("master_drug_id");
+      await waitFor(() => expect(sales.preview).toHaveBeenCalled());
+      expect(sales.preview.mock.calls[0][1]).toEqual([{ itemId: "i9", qty: 6 }]);
+    });
+
+    it("with smart prescribing off, the drug id is ignored and the old select and match are used", async () => {
+      setup({ items: linkedItems, medicines: drugMeds });
+      await screen.findByLabelText(/quantity for/i);
+      expect(selects.calls[0]).not.toContain("master_drug_id");
+      await waitFor(() => expect(sales.preview).toHaveBeenCalled());
+      expect(sales.preview.mock.calls[0][1]).toEqual([{ itemId: "i1", qty: 6 }]);
+    });
+
+    it("a remembered item linked to the same drug still wins over the drug id", async () => {
+      erxState.value = { enabled: true, loading: false };
+      localStorage.setItem("pharmacy.dispenseMatch.clinic-1", JSON.stringify({ crocin: "i8" }));
+      const items = [
+        ...linkedItems,
+        { id: "i8", name: "Crocin Advance", brand_name: null, generic_name: null, strength: "650mg", unit_of_measure: "tablet", master_drug_id: DRUG },
+      ];
+      setup({ items, medicines: drugMeds });
+      await screen.findByLabelText(/quantity for/i);
+      await waitFor(() => expect(sales.preview).toHaveBeenCalled());
+      expect(sales.preview.mock.calls[0][1]).toEqual([{ itemId: "i8", qty: 6 }]);
+    });
+
+    it("an unlinked remembered item does not override an item linked to the line's drug", async () => {
+      erxState.value = { enabled: true, loading: false };
+      localStorage.setItem("pharmacy.dispenseMatch.clinic-1", JSON.stringify({ crocin: "i1" }));
+      setup({ items: linkedItems, medicines: drugMeds });
+      await screen.findByLabelText(/quantity for/i);
+      await waitFor(() => expect(sales.preview).toHaveBeenCalled());
+      expect(sales.preview.mock.calls[0][1]).toEqual([{ itemId: "i9", qty: 6 }]);
+    });
+
+    it("with smart prescribing off, a remembered match is used as before", async () => {
+      localStorage.setItem("pharmacy.dispenseMatch.clinic-1", JSON.stringify({ crocin: "i1" }));
+      setup({ items: linkedItems, medicines: drugMeds });
+      await screen.findByLabelText(/quantity for/i);
+      await waitFor(() => expect(sales.preview).toHaveBeenCalled());
+      expect(sales.preview.mock.calls[0][1]).toEqual([{ itemId: "i1", qty: 6 }]);
+    });
+  });
+
+  it("a remembered item linked to another drug does not override the line's drug id", async () => {
+    const D500 = "11111111-1111-4111-8111-111111111111";
+    const D650 = "22222222-2222-4222-8222-222222222222";
+    erxState.value = { enabled: true, loading: false };
+    localStorage.setItem("pharmacy.dispenseMatch.clinic-1", JSON.stringify({ dolo: "d500" }));
+    const items = [
+      { id: "d500", name: "Dolo 500", brand_name: null, generic_name: null, strength: "500mg", unit_of_measure: "tablet", master_drug_id: D500 },
+      { id: "d650", name: "Dolo 650", brand_name: null, generic_name: null, strength: "650mg", unit_of_measure: "tablet", master_drug_id: D650 },
+    ];
+    setup({ items, medicines: [{ ...meds[0], name: "Tab Dolo 650", drug_id: D650 }] });
+    await screen.findByLabelText(/quantity for/i);
+    await waitFor(() => expect(sales.preview).toHaveBeenCalled());
+    expect(sales.preview.mock.calls[0][1]).toEqual([{ itemId: "d650", qty: 6 }]);
   });
 
   it("auto-matches, shows the live price, and dispenses with cash and the prescribed name", async () => {

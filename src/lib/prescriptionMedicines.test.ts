@@ -45,3 +45,39 @@ describe("parseMedicineItems", () => {
     expect(parseMedicineItems([{ name: " Dolo " }])[0].name).toBe(" Dolo ");
   });
 });
+
+describe("parseMedicineItems v2 keys", () => {
+  const legacy = { name: "X", strength: "1 mg", morning: 1, afternoon: 0, evening: 0, durationDays: 2, food: "after" };
+  const parse = (o: object) => parseMedicineItems([{ ...legacy, ...o }])[0];
+  const step = { days: 2, morning: 1, afternoon: 0, evening: 1 };
+
+  it("adds no key to a legacy row", () => {
+    expect(parse({})).toStrictEqual(legacy);
+  });
+  it("keeps valid values", () => {
+    const extra = {
+      drug_id: "3f0c1c52-7d6f-4d5b-9c0a-2f6f3a1b9e10", generic: "Paracetamol", route: "oral", unit: "tablet", dose_amount: 0.5,
+      every_hours: 8, sos: true, max_per_day: 3, stat: true, instruction: "With water", taper: [step, { ...step, dose_amount: 2 }],
+    };
+    expect(parse(extra)).toStrictEqual({ ...legacy, ...extra });
+    expect(parse({ instruction: "  With water " }).instruction).toBe("With water");
+  });
+  it.each<[string, unknown[]]>([
+    ["drug_id", ["", "abc", 5, null]],
+    ["generic", ["", "  ", "x".repeat(161), 5]],
+    ["route", ["", "mouth", "toString", 1]],
+    ["unit", ["", "pill", null]],
+    ["dose_amount", [0, -1, 1001, NaN, Infinity, "2", null]],
+    ["every_hours", [0, 73, 1.5, "8"]],
+    ["sos", [false, 1, "true"]],
+    ["max_per_day", [3]], // only with sos
+    ["stat", [false, 1]],
+    ["instruction", ["", " ", "x".repeat(201), 5]],
+    ["taper", [[], {}, "x", [null], Array(7).fill(step), [{ ...step, days: 0 }], [{ ...step, days: 366 }], [{ ...step, morning: true }], [step, { ...step, dose_amount: -1 }]]],
+  ])("drops an invalid %s", (key, values) => {
+    for (const v of values) expect(parse({ [key]: v })).toStrictEqual(legacy);
+  });
+  it("drops an out-of-range max_per_day but keeps sos", () => {
+    for (const v of [0, 25, "3"]) expect(parse({ sos: true, max_per_day: v })).toStrictEqual({ ...legacy, sos: true });
+  });
+});

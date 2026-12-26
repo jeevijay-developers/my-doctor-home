@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AdminDashboard from "./AdminDashboard";
+
+// AdminDashboard reads the MR link with react-query, so every render needs a provider.
+const withQuery = (ui: React.ReactElement) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>
+);
 
 const useProfileMock = vi.hoisted(() => vi.fn());
 
@@ -25,9 +31,11 @@ vi.mock("@/components/admin/SupportPage", () => stub("support"));
 
 const at = (path: string) =>
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <AdminDashboard />
-    </MemoryRouter>,
+    withQuery(
+      <MemoryRouter initialEntries={[path]}>
+        <AdminDashboard />
+      </MemoryRouter>,
+    ),
   );
 
 const doctor = { isStaff: false, loading: false, can: () => true };
@@ -85,11 +93,13 @@ describe("AdminDashboard route gating", () => {
   it("unknown paths fall back to the dashboard route (which is itself gated)", async () => {
     useProfileMock.mockReturnValue(staffWith());
     render(
-      <MemoryRouter initialEntries={["/admin/nonsense"]}>
-        <Routes>
-          <Route path="/admin/*" element={<AdminDashboard />} />
-        </Routes>
-      </MemoryRouter>,
+      withQuery(
+        <MemoryRouter initialEntries={["/admin/nonsense"]}>
+          <Routes>
+            <Route path="/admin/*" element={<AdminDashboard />} />
+          </Routes>
+        </MemoryRouter>,
+      ),
     );
     expect(await screen.findByText("Access Denied")).toBeInTheDocument();
   });

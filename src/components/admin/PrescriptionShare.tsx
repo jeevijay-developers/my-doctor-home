@@ -7,6 +7,8 @@ import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import {
   buildShareMessage, buildWhatsAppUrl, prescriptionShareUrl, whatsappNumber,
 } from "@/lib/prescriptionShare";
+import { useProfile } from "@/hooks/useProfile";
+import { issueIfErxOn } from "@/lib/rx/issue";
 import { announcePrescriptionSend, sendPrescriptionOnWhatsApp } from "@/lib/prescriptionWhatsApp";
 
 type ShareRow = {
@@ -40,6 +42,7 @@ const statusText = (s: ShareRow | null): string | null => {
 const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorName }: Props) => {
   const [latest, setLatest] = useState<ShareRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const { profile } = useProfile(); // the clinic, also for a staff login
 
   const loadStatus = useCallback(async () => {
     const { data } = await supabase
@@ -74,6 +77,7 @@ const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorNa
     try {
       const token = await createToken();
       if (!token) return;
+      void issueIfErxOn(profile?.id, prescriptionId); // the link exists, so the prescription is out
       const link = prescriptionShareUrl(window.location.origin, token);
       const manualUrl = buildWhatsAppUrl(patientPhone, buildShareMessage({ patientName, doctorName, link }));
       announcePrescriptionSend(await sendPrescriptionOnWhatsApp(prescriptionId, token), manualUrl);

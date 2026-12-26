@@ -14,6 +14,7 @@ vi.mock("@/hooks/useProfile", () => {
   const profile = { id: "doc-1", full_name: "Dr Test", clinic_name: "Test Clinic" };
   return { useProfile: () => ({ profile, can: () => true, isStaff: false, role: "owner", myPractitionerId: null }) };
 });
+vi.mock("@/hooks/useErxAccess", () => ({ useErxAccess: () => ({ enabled: false, loading: false }) }));
 vi.mock("@/hooks/usePharmacyAccess", () => ({ usePharmacyAccess: () => ({ visible: pharm.visible, loading: false }) }));
 vi.mock("@/hooks/usePractitioners", () => ({
   usePractitioners: () => ({ isMulti: false, active: [], bookable: [], practitioners: [], byId: () => undefined }),

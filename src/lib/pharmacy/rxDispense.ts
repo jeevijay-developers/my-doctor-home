@@ -3,6 +3,7 @@
 // guard, these only let the screen show the same numbers before the person presses the button.
 import { supabase } from "@/integrations/supabase/client";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
+import { lineQuantity, type DoseFields } from "@/lib/rx/medicineLine";
 
 /** Same as SQL rx_norm: lower case, collapsed spaces. */
 export const rxNorm = (s: string | null | undefined): string => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -13,10 +14,9 @@ export const prescribedLabel = (m: Pick<MedicineItem, "name" | "strength">): str
 
 export const medicineKey = (m: Pick<MedicineItem, "name" | "strength">): string => rxNorm(prescribedLabel(m));
 
-/** Doses per day x days, or null when either is missing (same as SQL rx_prescribed_qty). */
-export function prescribedQty(m: Pick<MedicineItem, "morning" | "afternoon" | "evening" | "durationDays">): number | null {
-  const perDay = (m.morning || 0) + (m.afternoon || 0) + (m.evening || 0);
-  return perDay > 0 && m.durationDays > 0 ? perDay * m.durationDays : null;
+/** Units in the full course, or null when it is unknown (same as SQL rx_prescribed_qty). */
+export function prescribedQty(m: DoseFields): number | null {
+  return lineQuantity(m);
 }
 
 /** Same as SQL rx_medicine_done: course covered, or (unknown course) anything given. */

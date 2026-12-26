@@ -114,9 +114,12 @@ describe("plan lists match what the database gates", () => {
   // Pharmacy was added later, as a Pro+ feature.
   const pharmacySeed = sql("20261203085000_pharmacy_feature_flag.sql").match(/\('pharmacy',\s*'[^']*',\s*'(?:[^']|'')*',\s*'(pro|premium)',/)?.[1];
   if (pharmacySeed) tierOf.pharmacy = pharmacySeed;
+  // Smart prescribing was added later, as a Pro+ feature.
+  const erxSeed = sql("20261224133900_erx_feature_flag.sql").match(/\('erx_smart',\s*'[^']*',\s*'(?:[^']|'')*',\s*'(pro|premium)',/)?.[1];
+  if (erxSeed) tierOf.erx_smart = erxSeed;
 
   it("lists exactly the features the table puts at each tier", () => {
-    const gatedKeys = [FEATURE_KEYS.AI_BLOG_WRITER, FEATURE_KEYS.BILLING_INVOICES, FEATURE_KEYS.ONLINE_CONSULTATION, FEATURE_KEYS.PATIENT_RECORDS, FEATURE_KEYS.STAFF_MANAGEMENT, FEATURE_KEYS.PHARMACY];
+    const gatedKeys = [FEATURE_KEYS.AI_BLOG_WRITER, FEATURE_KEYS.BILLING_INVOICES, FEATURE_KEYS.ONLINE_CONSULTATION, FEATURE_KEYS.PATIENT_RECORDS, FEATURE_KEYS.STAFF_MANAGEMENT, FEATURE_KEYS.PHARMACY, FEATURE_KEYS.ERX_SMART];
     for (const k of gatedKeys) expect(tierOf[k], k).toBeDefined();
     expect([...TIER_FEATURE_KEYS.pro].sort()).toEqual(gatedKeys.filter((k) => tierOf[k] === "pro").sort());
     expect([...TIER_FEATURE_KEYS.premium].sort()).toEqual(gatedKeys.filter((k) => tierOf[k] === "premium").sort());

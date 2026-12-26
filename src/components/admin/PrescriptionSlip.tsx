@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Phone, Mail, Download, Printer, X } from "lucide-react";
 import doctyliaLogo from "@/assets/doctylia-logo.webp";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
+import { doseText } from "@/lib/rx/medicineLine";
 import { parseTemplateConfig } from "@/lib/prescriptionTemplate/config";
 import { vitalsForSlip } from "@/lib/prescriptionTemplate/vitals";
 import { formatExtraValue, isEmptyValue, parseExtra } from "@/lib/prescriptionTemplate/extra";
@@ -15,6 +16,16 @@ import {
 } from "@/lib/prescriptionTemplate/types";
 import ToothChartView from "./prescription-slip/ToothChartView";
 import PainScaleView from "./prescription-slip/PainScaleView";
+
+/** First line of a medicine: the generic in capitals with the brand in brackets, else the name as always printed. */
+export function medicineTitle(m: MedicineItem): string {
+  const generic = m.generic?.trim();
+  const name = m.name.trim();
+  const strength = m.strength ? ` — ${m.strength}` : "";
+  if (!generic) return `${m.name}${strength}`;
+  const caps = generic.toUpperCase();
+  return `${caps}${name && name.toUpperCase() !== caps ? ` (${name})` : ""}${strength}`;
+}
 
 export type VisitSummary = {
   visit_date: string;
@@ -57,6 +68,8 @@ export type PrescriptionSlipData = {
   extra?: Record<string, unknown> | null;
   /** The template this prescription was issued with; absent = the built-in standard slip. */
   template_snapshot?: unknown;
+  /** Smart prescribing: the public verification code; the footer prints a check line only when it is set. */
+  verifyCode?: string | null;
 };
 
 type Props = {
@@ -65,6 +78,8 @@ type Props = {
   profile: any;
   prescription: PrescriptionSlipData | null;
   onDownload: () => void;
+  /** Awaited before Print opens the browser's print dialog (e.g. to get the verification code onto the slip). */
+  onBeforePrint?: () => Promise<void>;
   /** Optional extra action (e.g. the Share button) shown beside Print / Download. */
   shareSlot?: ReactNode;
   /** Hides `shareSlot` for callers where sharing already lives elsewhere (e.g. the Prescriptions page's own side panel). */
@@ -283,25 +298,17 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
               {(prescription.medicines?.length ?? 0) > 0 ? (
                 <div className="space-y-4">
                   {prescription.medicines.map((m, i) => {
-                    // Readable words, never the raw 0/1 timing code, for
-                    // the patient-facing invoice.
-                    const timingLabel = [
-                      m.morning === 1 && "Morning",
-                      m.afternoon === 1 && "Afternoon",
-                      m.evening === 1 && "Evening/Night",
-                    ].filter(Boolean).join(", ");
                     return (
                       <div key={i} data-prescription-slip-row>
                         <div className="text-[14px] font-semibold text-gray-900">
-                          {i + 1}. {m.name}{m.strength ? ` — ${m.strength}` : ""}
+                          {i + 1}. {medicineTitle(m)}
                         </div>
                         <div className="text-[12px] text-gray-600 pl-4 mt-0.5 break-words">
-                          {[
-                            timingLabel,
-                            m.durationDays > 0 && `${m.durationDays} day${m.durationDays === 1 ? "" : "s"}`,
-                            m.food === "before" ? "Before Food" : "After Food",
-                          ].filter(Boolean).join("  ·  ")}
+                          {doseText(m)}
                         </div>
+                        {m.instruction ? (
+                          <div className="text-[11px] text-gray-500 pl-4 mt-0.5 break-words">{m.instruction}</div>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -365,7 +372,9 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
 
   // Blocks are rendered in the template's order; switched-off ones are skipped.
   const enabledBlocks = config.blocks.filter((b) => b.enabled);
-  const hasFooter = preprinted ? config.preprintedBottomMm > 0 : config.footer.address || config.footer.qr;
+  const verifyCode = prescription.verifyCode || null;
+  const verifyUrl = verifyCode && typeof window !== "undefined" ? `${window.location.origin}/rx-verify/${verifyCode}` : null;
+  const hasFooter = preprinted ? config.preprintedBottomMm > 0 : config.footer.address || config.footer.qr || !!verifyUrl;
 
   return (
     <div className="slip-card bg-white border border-gray-200">
@@ -416,6 +425,12 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
           <p className="text-center text-[13px] font-bold tracking-[0.2em] uppercase pt-3 break-words" style={{ color: accent }}>{config.title}</p>
         )}
         {enabledBlocks.map((b, i) => renderBlock(b, i, enabledBlocks))}
+        {/* On the clinic's own stationery the line goes at the end of the body, above the reserved blank space. */}
+        {preprinted && verifyUrl && (
+          <p data-prescription-slip-verify data-prescription-slip-row className="mt-4 pb-3 text-[10.5px] text-gray-500 text-center break-all">
+            Verify this prescription: {verifyUrl}
+          </p>
+        )}
       </div>
 
       {preprinted ? (
@@ -423,9 +438,10 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
           <div data-prescription-slip-footer aria-hidden style={{ width: "100%", aspectRatio: `${A4_CONTENT_MM} / ${config.preprintedBottomMm}` }} />
         )
       ) : (
-        (config.footer.address || config.footer.qr) && (
+        (config.footer.address || config.footer.qr || verifyUrl) && (
           <div data-prescription-slip-footer className="px-6 sm:px-8 pb-6 sm:pb-8">
             {/* Footer */}
+            {(config.footer.address || config.footer.qr) && (
             <div
               className={`rounded-xl border-2 mt-6 grid grid-cols-1 ${config.footer.address && config.footer.qr ? "sm:grid-cols-2" : ""}`}
               style={{ borderColor: accent }}
@@ -453,6 +469,12 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
                 </div>
               )}
             </div>
+            )}
+            {verifyUrl && (
+              <p data-prescription-slip-verify className="mt-2 text-[10.5px] text-gray-500 text-center break-all">
+                Verify this prescription: {verifyUrl}
+              </p>
+            )}
           </div>
         )
       )}
@@ -460,10 +482,10 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
   );
 };
 
-const PrescriptionSlip = ({ open, onClose, profile, prescription, onDownload, shareSlot, hideShare }: Props) => {
+const PrescriptionSlip = ({ open, onClose, profile, prescription, onDownload, shareSlot, hideShare, onBeforePrint }: Props) => {
   if (!prescription) return null;
 
-  const handlePrint = () => {
+  const startPrint = () => {
     document.body.classList.add("printing-prescription-slip");
     const cleanup = () => {
       document.body.classList.remove("printing-prescription-slip");
@@ -471,6 +493,11 @@ const PrescriptionSlip = ({ open, onClose, profile, prescription, onDownload, sh
     };
     window.addEventListener("afterprint", cleanup);
     setTimeout(() => window.print(), 100);
+  };
+  // With a pre-print step the print waits for it; a failed step still prints.
+  const handlePrint = () => {
+    if (!onBeforePrint) return startPrint();
+    void onBeforePrint().catch(() => undefined).then(startPrint);
   };
 
   return (

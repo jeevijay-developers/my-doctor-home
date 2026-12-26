@@ -31,8 +31,12 @@ describe("ROUTE_PERMISSIONS", () => {
       expect(p.endsWith("/")).toBe(false);
     }
   });
-  it("every route is gated on a .view permission (entering a page needs only view)", () => {
-    for (const r of ROUTE_PERMISSIONS) expect(r.permission.endsWith(".view")).toBe(true);
+  it("every route is gated on a .view permission (entering a page needs only view), except the named exceptions", () => {
+    // prescriptions.insights is a read-only report with its own key, narrower than prescriptions.view.
+    const EXCEPTIONS: PermissionKey[] = ["prescriptions.insights" as PermissionKey];
+    for (const r of ROUTE_PERMISSIONS) {
+      expect(r.permission.endsWith(".view") || EXCEPTIONS.includes(r.permission)).toBe(true);
+    }
   });
 });
 
@@ -123,5 +127,19 @@ describe("pharmacy module", () => {
     "/admin/pharmacy/inventory", "/admin/pharmacy/sales", "/admin/pharmacy/compliance", "/admin/pharmacy/reports",
   ])("%s resolves to pharmacy.view", (path) => {
     expect(permissionForPath(path)).toBe("pharmacy.view");
+  });
+});
+
+// The key arrives through the merge-time hot patch of staffPermissions.ts; these checks bite as soon as it is there.
+describe.runIf(ALL_KEYS.includes("prescriptions.insights" as PermissionKey))("prescribing insights permission", () => {
+  it("only the doctor preset has it", () => {
+    for (const [name, keys] of Object.entries(PERMISSION_PRESETS)) {
+      expect(keys.includes("prescriptions.insights" as PermissionKey), name).toBe(name === "doctor");
+    }
+  });
+  it("the insights route resolves to it, ahead of the bare prescriptions prefix", () => {
+    expect(permissionForPath("/admin/prescriptions/insights")).toBe("prescriptions.insights");
+    expect(permissionForPath("/admin/prescriptions/insights/")).toBe("prescriptions.insights");
+    expect(permissionForPath("/admin/prescriptions")).toBe("prescriptions.view");
   });
 });

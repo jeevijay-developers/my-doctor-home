@@ -31,6 +31,11 @@ describe("aiDailyLimits", () => {
     env.AI_LIMIT_BANNER_GLOBAL_DAILY = "50";
     expect(aiDailyLimits("banner")).toEqual({ doctor: 25, global: 50 });
   });
+  it("has a budget for the prescribing helper", () => {
+    expect(aiDailyLimits("erx")).toEqual({ doctor: 60, global: 1500 });
+    env.AI_LIMIT_ERX_GLOBAL_DAILY = "0";
+    expect(aiDailyLimits("erx")).toEqual({ doctor: 60, global: 0 });
+  });
   it("ignores junk values and keeps 0 (off switch)", () => {
     env.AI_LIMIT_BLOG_DOCTOR_DAILY = "abc";
     env.AI_LIMIT_BLOG_GLOBAL_DAILY = "0";
@@ -71,6 +76,16 @@ describe("enforceAiDailyBudget", () => {
     env.AI_LIMIT_BIO_GLOBAL_DAILY = "0";
     const res = await enforceAiDailyBudget(fakeAdmin({}), "doc-1", "bio");
     expect(res?.status).toBe(429);
+  });
+
+  it("limits the prescribing helper with its own counters and a message that fits it", async () => {
+    env.AI_LIMIT_ERX_GLOBAL_DAILY = "1";
+    const admin = fakeAdmin({});
+    expect(await enforceAiDailyBudget(admin, "clinic-1", "erx")).toBeNull();
+    expect(admin.calls.map((c) => c.key)).toEqual(["ai-erx:day:doctor:clinic-1", "ai-erx:day:global"]);
+    const body = await (await enforceAiDailyBudget(admin, "clinic-2", "erx"))!.json();
+    expect(body.code).toBe("AI_PLATFORM_LIMIT");
+    expect(body.error).not.toContain("article");
   });
 
   it("keeps features separate", async () => {

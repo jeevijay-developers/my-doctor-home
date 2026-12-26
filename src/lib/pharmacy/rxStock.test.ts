@@ -6,6 +6,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 
 import {
   stockBand, medicineNameFor, fetchRxStock, clearRxStockCache, useRxStock, stockKey, getPharmacySubstitutes,
+  fetchRxStockByDrugs, drugStockKey, rxLineStockKey,
 } from "./rxStock";
 
 const row = (input_name: string, match_kind: string, qty: number | null = 20) => ({
@@ -110,5 +111,69 @@ describe("useRxStock", () => {
     renderHook(() => useRxStock("d1", ["", "  "], true));
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("stock by drug id", () => {
+  const drugRow = (drug_id: string, item_id: string, qty: number) => ({ drug_id, item_id, name: `item-${item_id}`, sellable_qty: qty });
+
+  it("sums a drug stocked under two items, keeps the item with most stock and caches", async () => {
+    rpc.mockResolvedValue({ data: [drugRow("d1", "i1", 8), drugRow("d1", "i2", 5)], error: null });
+    const m = await fetchRxStockByDrugs("c1", ["d1", "d1", "", "d2"]);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("get_pharmacy_stock_for_drugs", { _doctor_id: "c1", _drug_ids: ["d1", "d2"] });
+    expect(m.get(drugStockKey("d1"))).toMatchObject({ itemId: "i1", sellableQty: 13, matchKind: "exact" });
+    expect(m.get(drugStockKey("d2"))?.matchKind).toBe("none");
+    await fetchRxStockByDrugs("c1", ["d1", "d2"]);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("a drug id key never collides with a typed name key", () => {
+    expect(drugStockKey("d1")).not.toBe(stockKey("d1"));
+    expect(rxLineStockKey("Dolo", "d1")).toBe(drugStockKey("d1"));
+    expect(rxLineStockKey(" Dolo ", "")).toBe("dolo");
+    expect(rxLineStockKey("Dolo")).toBe("dolo");
+  });
+
+  describe("useRxStock with drug ids", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("looks lines with an id up by id and the others by text, in separate calls", async () => {
+      rpc.mockImplementation((fn: string) =>
+        Promise.resolve(fn === "get_pharmacy_stock_for_drugs"
+          ? { data: [drugRow("d1", "i1", 3)], error: null }
+          : { data: [row("crocin", "exact", 40)], error: null }));
+      const { result } = renderHook(() => useRxStock("c1", ["Crocin"], true, ["d1"]));
+      await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+      expect(rpc.mock.calls.map((c) => c[0]).sort()).toEqual(["get_pharmacy_stock_for_drugs", "get_pharmacy_stock_for_names"]);
+      expect((rpc.mock.calls.find((c) => c[0] === "get_pharmacy_stock_for_names")![1] as { _names: string[] })._names).toEqual(["crocin"]);
+      expect(result.current.get(drugStockKey("d1"))?.sellableQty).toBe(3);
+      expect(result.current.get(stockKey("Crocin"))?.sellableQty).toBe(40);
+    });
+
+    it("a failing id lookup still shows the text chip (and the other way round)", async () => {
+      rpc.mockImplementation((fn: string) =>
+        fn === "get_pharmacy_stock_for_drugs"
+          ? Promise.resolve({ data: null, error: { message: "boom" } })
+          : Promise.resolve({ data: [row("crocin", "exact", 40)], error: null }));
+      const { result } = renderHook(() => useRxStock("c1", ["Crocin"], true, ["d1"]));
+      await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+      expect(result.current.get(stockKey("Crocin"))?.sellableQty).toBe(40);
+      expect(result.current.get(drugStockKey("d1"))).toBeUndefined();
+    });
+
+    it("makes no id call without ids, so the text path is unchanged", async () => {
+      rpc.mockResolvedValue({ data: [row("crocin", "exact")], error: null });
+      renderHook(() => useRxStock("c1", ["crocin"], true));
+      await act(async () => { await vi.advanceTimersByTimeAsync(450); });
+      expect(rpc.mock.calls.map((c) => c[0])).toEqual(["get_pharmacy_stock_for_names"]);
+    });
+
+    it("makes no call at all when disabled", async () => {
+      renderHook(() => useRxStock("c1", [], false, ["d1"]));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(rpc).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileUp, Plus, Search } from "lucide-react";
+import { FileUp, Link2, Plus, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from "@/hooks/use-toast";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useProfile } from "@/hooks/useProfile";
+import { useErxAccess } from "@/hooks/useErxAccess";
 import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
 import {
   BULK_LIMIT, CATALOG_PAGE_SIZE, catalogErrorMessage, DEFAULT_FILTERS, fetchCatalogIds, fetchCatalogPage,
@@ -29,11 +30,34 @@ import { GstBadge, ScheduleBadge, StockCell } from "./catalog/CatalogBadges";
 import CatalogItemDialog from "./catalog/CatalogItemDialog";
 import MigrationTools from "./migration/MigrationTools";
 
+interface MasterLinkCounts { matched: number; ambiguous: number; unmatched: number }
+const MASTER_LINK_ERRORS: Record<string, string> = {
+  FORBIDDEN: "You do not have permission to change the catalog.",
+  FEATURE_OFF: "Smart prescribing is not enabled for this clinic.",
+};
+function masterLinkError(e: unknown): string {
+  const raw = e instanceof Error ? e.message : "";
+  const code = Object.keys(MASTER_LINK_ERRORS).find((c) => raw.includes(c));
+  return code ? MASTER_LINK_ERRORS[code] : catalogErrorMessage(e);
+}
+type UntypedRpc = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message?: string } | null }> };
+
+// types.ts lags new RPCs, so the call is cast. Anything odd in the answer is treated as an error.
+async function linkToMaster(dryRun: boolean): Promise<MasterLinkCounts & { linked: number }> {
+  const { data, error } = await (supabase as unknown as UntypedRpc).rpc("link_pharmacy_items_to_master", { _dry_run: dryRun });
+  const d = data as Record<string, unknown> | null;
+  if (error || !d || typeof d.matched !== "number" || typeof d.ambiguous !== "number" || typeof d.unmatched !== "number") {
+    throw new Error(error?.message ?? "BAD_ANSWER");
+  }
+  return { matched: d.matched, ambiguous: d.ambiguous, unmatched: d.unmatched, linked: typeof d.linked === "number" ? d.linked : 0 };
+}
+
 const PharmacyCatalogPage = () => {
   const { visible, loading: accessLoading } = usePharmacyAccess();
   const { profile, isStaff, can } = useProfile();
   const { toast } = useToast();
   const canManage = !isStaff || can("pharmacy.manage");
+  const { enabled: erxEnabled } = useErxAccess();
 
   // ---- filters, paging, selection (paging and selection belong to the filters that produced them) ----
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS);
@@ -90,6 +114,28 @@ const PharmacyCatalogPage = () => {
   const [bulkGstOpen, setBulkGstOpen] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [masterPreview, setMasterPreview] = useState<MasterLinkCounts | null>(null);
+
+  const previewMasterMatch = async () => {
+    setBusy(true);
+    try {
+      const { matched, ambiguous, unmatched } = await linkToMaster(true);
+      setMasterPreview({ matched, ambiguous, unmatched });
+    } catch (e) {
+      toast({ title: "Could not check the drug master", description: masterLinkError(e), variant: "destructive" });
+    } finally { setBusy(false); }
+  };
+  const runMasterMatch = async () => {
+    setBusy(true);
+    try {
+      const { linked } = await linkToMaster(false);
+      toast({ title: `${linked} medicine${linked === 1 ? "" : "s"} linked to the drug master` });
+      setMasterPreview(null);
+      refresh();
+    } catch (e) {
+      toast({ title: "Could not link to the drug master", description: masterLinkError(e), variant: "destructive" });
+    } finally { setBusy(false); }
+  };
 
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
   const patchFilters = (patch: Partial<CatalogFilters>) => setFilters((f) => ({ ...f, ...patch }));
@@ -183,7 +229,12 @@ const PharmacyCatalogPage = () => {
           </p>
         </div>
         {canManage && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {erxEnabled && (
+              <Button variant="outline" size="sm" disabled={busy} onClick={previewMasterMatch}>
+                <Link2 className="h-4 w-4 mr-1.5" /> Match to drug master
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
               <FileUp className="h-4 w-4 mr-1.5" /> Import from CSV
             </Button>
@@ -424,6 +475,31 @@ const PharmacyCatalogPage = () => {
               refresh();
             }}
           />
+          <AlertDialog open={masterPreview !== null} onOpenChange={(o) => { if (!o && !busy) setMasterPreview(null); }}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Match your catalog to the drug master</AlertDialogTitle>
+                <AlertDialogDescription asChild>
+                  <div className="space-y-2" aria-live="polite">
+                    <p>Nothing has changed yet. This is what would happen to medicines not linked so far:</p>
+                    <ul className="list-disc pl-5">
+                      <li><strong>{masterPreview?.matched ?? 0}</strong> matched and will be linked</li>
+                      <li><strong>{masterPreview?.ambiguous ?? 0}</strong> ambiguous (more than one drug fits) and left alone</li>
+                      <li><strong>{masterPreview?.unmatched ?? 0}</strong> unmatched and left alone</li>
+                    </ul>
+                  </div>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+                {(masterPreview?.matched ?? 0) > 0 && (
+                  <AlertDialogAction disabled={busy} onClick={(e) => { e.preventDefault(); void runMasterMatch(); }}>
+                    Link {masterPreview?.matched} medicine{masterPreview?.matched === 1 ? "" : "s"}
+                  </AlertDialogAction>
+                )}
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
           <AlertDialog open={confirmDeactivate} onOpenChange={setConfirmDeactivate}>
             <AlertDialogContent>
               <AlertDialogHeader>

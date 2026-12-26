@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAdminQuery, medicalRecordKey } from "@/lib/adminQuery";
+import ClinicalFlagsCard from "@/components/admin/prescriptions/erx/ClinicalFlagsCard";
 
 type Row = Record<string, unknown>;
 
@@ -92,6 +93,7 @@ const OverviewTab = ({ patientId, onNavigate }: {
         <CardTitle className="text-lg font-heading">Overview</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        <ClinicalFlagsCard patientId={patientId} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <SubCard title="Medical History" icon={Stethoscope} iconClass="text-royal" onClick={go("history")}>
             {conditions.length === 0 ? (
