@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createTableMock } from "@/test/tableMock";
 import { emptyMedicineItem, type MedicineItem } from "@/lib/prescriptionMedicines";
-import { draftInstructions, fetchAiAccess, linesForAssist } from "./aiAssist";
+import { draftInstructions, fetchAiAccess, fetchAiClinicSwitch, linesForAssist } from "./aiAssist";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
@@ -71,6 +71,30 @@ describe("fetchAiAccess", () => {
     await expect(fetchAiAccess()).resolves.toBe(false);
     mock.current.rpcs.clinic_erx_ai_enabled = () => { throw new Error("down"); };
     await expect(fetchAiAccess()).resolves.toBe(false);
+  });
+});
+
+describe("fetchAiClinicSwitch", () => {
+  it("reads enabled of the caller's clinic row", async () => {
+    mock.current.tables.erx_ai_clinic_settings = { data: [{ enabled: true }], error: null };
+    await expect(fetchAiClinicSwitch("doc-1")).resolves.toBe(true);
+    const [q] = mock.current.opsOf("erx_ai_clinic_settings");
+    expect(mock.current.hasOp(q, "select", "enabled")).toBe(true);
+    expect(mock.current.hasOp(q, "eq", "doctor_id", "doc-1")).toBe(true);
+    mock.current.tables.erx_ai_clinic_settings = { data: [{ enabled: false }], error: null };
+    await expect(fetchAiClinicSwitch("doc-1")).resolves.toBe(false);
+  });
+
+  it("is false when there is no row", async () => {
+    mock.current.tables.erx_ai_clinic_settings = { data: [], error: null };
+    await expect(fetchAiClinicSwitch("doc-1")).resolves.toBe(false);
+  });
+
+  it("is null on error", async () => {
+    mock.current.tables.erx_ai_clinic_settings = { data: null, error: { message: "x" } };
+    await expect(fetchAiClinicSwitch("doc-1")).resolves.toBeNull();
+    mock.current.tables.erx_ai_clinic_settings = () => { throw new Error("down"); };
+    await expect(fetchAiClinicSwitch("doc-1")).resolves.toBeNull();
   });
 });
 

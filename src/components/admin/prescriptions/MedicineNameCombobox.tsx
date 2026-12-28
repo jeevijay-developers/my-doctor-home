@@ -29,6 +29,9 @@ const drugLabel = (d: DrugRow) => [d.brandName || d.genericName, d.strength].fil
 
 const alnumLen = (s: string) => s.replace(/[^a-z0-9]/gi, "").length;
 const SEARCH_DEBOUNCE_MS = 250;
+// Licence notice for the imported national drug list. search_drug_master does not return a row's source, so the line
+// is shown whenever the drug-list group has rows.
+export const DRUG_DATA_ATTRIBUTION = "Drug data: NRCeS Common Drug Codes for India (CC BY 4.0)";
 
 /**
  * Medicine name input with an optional pharmacy suggestion list (ARIA combobox, listbox popup).
@@ -98,6 +101,7 @@ export function MedicineNameCombobox({ value, onChange, doctorId, enabled, erx =
   const firstItem = results.findIndex((o) => o.kind === "item");
   const optionId = (i: number) => `${listId}-opt-${i}`;
   const expanded = open && results.length > 0;
+  const showAttribution = masterOn && firstDrug >= 0;
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
@@ -172,6 +176,9 @@ export function MedicineNameCombobox({ value, onChange, doctorId, enabled, erx =
               </li>
             </Fragment>
           ))}
+          {showAttribution && (
+            <li role="presentation" className="px-2 pb-1 pt-1.5 text-[11px] text-muted-foreground">{DRUG_DATA_ATTRIBUTION}</li>
+          )}
         </ul>
       )}
     </div>

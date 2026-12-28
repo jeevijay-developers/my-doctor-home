@@ -114,7 +114,7 @@ const FollowUpsDue = ({ practitionerId, refreshKey, today }: Props) => {
               const noNumberTitle = canPatients ? "No valid WhatsApp number saved" : "You do not have access to patient phone numbers";
               return (
                 <li key={r.prescription_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2 text-sm">
-                  <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="min-w-0 flex-1 basis-full space-y-0.5 sm:basis-0">
                     <p className="font-medium">{r.patient_name}</p>
                     <p className={overdue ? "text-destructive" : "text-muted-foreground"}>
                       {overdue && <span className="font-medium">Overdue</span>}

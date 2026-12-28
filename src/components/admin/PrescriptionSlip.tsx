@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Phone, Mail, Download, Printer, X } from "lucide-react";
 import doctyliaLogo from "@/assets/doctylia-logo.webp";
@@ -502,7 +502,8 @@ const PrescriptionSlip = ({ open, onClose, profile, prescription, onDownload, sh
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-[720px] p-0 gap-0 max-h-[95vh] overflow-y-auto print:max-h-none print:overflow-visible print:shadow-none print:border-0 bg-white">
+      <DialogContent aria-describedby={undefined} className="max-w-[720px] p-0 gap-0 max-h-[95vh] overflow-y-auto print:max-h-none print:overflow-visible print:shadow-none print:border-0 bg-white">
+        <DialogTitle className="sr-only">Prescription preview</DialogTitle>
         <style>{`
           @media print {
             @page { size: A4 portrait; margin: 10mm; }

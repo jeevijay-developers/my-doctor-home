@@ -10,7 +10,8 @@ import type { Alert, AlertTier } from "./safety";
 export type SafetyAlert = Alert & { rule_id?: string };
 /** What the server looked at: the number of enabled rules, the kinds of check, and a number that changes with the rules. */
 export type SafetyChecked = { rules: number; kinds: string[]; version: number };
-export type SafetyResult = { ok: true; checked: SafetyChecked; alerts: SafetyAlert[] } | { ok: false; error: string };
+/** `scheduleUnknownLines` (indexes of lines whose schedule the server could not know) is absent in older answers. */
+export type SafetyResult = { ok: true; checked: SafetyChecked; alerts: SafetyAlert[]; scheduleUnknownLines?: number[] } | { ok: false; error: string };
 
 type CheckInput = { clinicId: string; patientId: string; medicines: MedicineItem[]; consultMode: string };
 type Answer = { data: unknown; error: { message: string } | null };
@@ -30,13 +31,19 @@ const isAlert = (v: unknown): v is SafetyAlert => {
 
 // An answer that cannot be read in full is no answer: a dropped alert would look like a clean check.
 const parse = (data: unknown): SafetyResult => {
-  const d = data as { ok?: unknown; error?: unknown; checked?: Partial<SafetyChecked>; alerts?: unknown } | null;
+  const d = data as {
+    ok?: unknown; error?: unknown; checked?: Partial<SafetyChecked> & { schedule_unknown_lines?: unknown }; alerts?: unknown; schedule_unknown_lines?: unknown;
+  } | null;
   if (d?.ok === false && typeof d.error === "string") return failed(d.error);
   const c = d?.checked;
   if (d?.ok !== true || typeof c?.rules !== "number" || !Array.isArray(c.kinds) || !Array.isArray(d.alerts) || !d.alerts.every(isAlert)) {
     return failed("BAD_ANSWER");
   }
-  return { ok: true, checked: { rules: c.rules, kinds: c.kinds.map(String), version: Number(c.version) || 0 }, alerts: d.alerts };
+  const out: SafetyResult = { ok: true, checked: { rules: c.rules, kinds: c.kinds.map(String), version: Number(c.version) || 0 }, alerts: d.alerts };
+  // The server puts the list next to `checked`; the inside is read too. Absent (older answer) stays absent.
+  const raw = Array.isArray(d.schedule_unknown_lines) ? d.schedule_unknown_lines : c.schedule_unknown_lines;
+  if (Array.isArray(raw)) out.scheduleUnknownLines = raw.filter((n): n is number => Number.isInteger(n) && n >= 0);
+  return out;
 };
 
 /** Never throws, and always answers within CHECK_TIMEOUT_MS. */
@@ -193,13 +200,17 @@ export function carryAlerts(known: KnownAlerts | null, patientId: string, consul
   });
 }
 
-/** What a reason is kept under: the alert and its medicine, not the row's position, which moves when a row is removed. */
+/**
+ * What a reason is kept under: the alert and its medicine (name and strength), not the row's position, which moves when
+ * a row is removed. Rows that read the same cannot be told apart, so their number is part of the key: removing or adding
+ * one asks for the reason again instead of handing it to another row.
+ */
 export function alertKeys(alerts: SafetyAlert[], lines: MedicineItem[]): string[] {
-  const names = lines.map((l) => l.name.toLowerCase());
+  const medicines = lines.map((l) => JSON.stringify([l.name.toLowerCase(), l.strength.trim().toLowerCase()]));
   return alerts.map((a) => {
-    const name = a.line === undefined ? undefined : names[a.line];
-    const nth = name === undefined ? 0 : names.slice(0, a.line).filter((n) => n === name).length;
-    return JSON.stringify([a.code, name ?? null, nth, a.message]);
+    const medicine = a.line === undefined ? undefined : medicines[a.line];
+    const same = (list: string[]) => (medicine === undefined ? 0 : list.filter((m) => m === medicine).length);
+    return JSON.stringify([a.code, medicine ?? null, same(medicines.slice(0, a.line)), same(medicines), a.message]);
   });
 }
 

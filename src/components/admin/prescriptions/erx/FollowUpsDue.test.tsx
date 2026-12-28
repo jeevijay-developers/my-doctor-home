@@ -90,6 +90,14 @@ describe("FollowUpsDue", () => {
     expect(screen.getByRole("link", { name: /open patient asha/i })).toHaveAttribute("href", "/admin/patients/p1");
   });
 
+  it("gives the name, date and doctor their own line on a phone, side by side from sm up", async () => {
+    renderPanel();
+    const block = (await screen.findByText("Asha")).parentElement as HTMLElement;
+    expect(block).toContainElement(screen.getByText("30/12/2026"));
+    expect(block).toContainElement(screen.getByText(/Dr\. Rao/));
+    expect(block).toHaveClass("basis-full", "sm:basis-0", "flex-1", "min-w-0");
+  });
+
   it("switches to the 30 day window", async () => {
     renderPanel();
     await screen.findByText("Asha");

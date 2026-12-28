@@ -184,6 +184,16 @@ describe("alertKeys", () => {
     const [, second] = alertKeys([alert(), alert({ line: 1 })], [line("Amoxil"), line("Augmentin")]);
     expect(alertKeys([alert({ line: 0 })], [line("Augmentin")])).toEqual([second]);
   });
+  it("keeps a key on its own strength when another row of the same name is removed", () => {
+    const rows = [line("Amoxil", { strength: "250 mg" }), line("Amoxil")];
+    const [first, second] = alertKeys([alert(), alert({ line: 1 })], rows);
+    expect(alertKeys([alert()], [rows[1]])).toEqual([second]);
+    expect(alertKeys([alert()], [rows[1]])).not.toEqual([first]);
+  });
+  it("gives no old key to a row that read the same as a removed one", () => {
+    const before = alertKeys([alert(), alert({ line: 1 })], [line("Amoxil"), line("Amoxil", { durationDays: 9 })]);
+    expect(before).not.toContain(alertKeys([alert()], [line("Amoxil", { durationDays: 9 })])[0]);
+  });
   it("tells two rows of the same medicine apart", () => {
     expect(new Set(alertKeys([alert(), alert({ line: 1 })], [line("Amoxil"), line("Amoxil")])).size).toBe(2);
   });

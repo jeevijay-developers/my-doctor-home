@@ -4,7 +4,7 @@ import { act, configure, render, screen, fireEvent, waitFor, within } from "@tes
 import { MemoryRouter } from "react-router-dom";
 import { createTableMock } from "@/test/tableMock";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
-import type { SafetyAlert } from "@/lib/rx/safetyApi";
+import { CHECK_TIMEOUT_MS, type SafetyAlert } from "@/lib/rx/safetyApi";
 import { fromMedicineItems } from "../rxShared";
 import SafetyPanel, { RECHECK_AFTER_MS, type SafetyState } from "./SafetyPanel";
 import PrescriptionsPage from "../../PrescriptionsPage";
@@ -273,6 +273,66 @@ describe("SafetyPanel - the server check", () => {
     expect(state).toMatchObject({ missing: 0, overrides: [{ code, line: 0, reason: "Tolerated before" }, { code, line: 1, reason: "No alternative" }] });
   });
 
+  it("does not say that saving is possible while a kept serious alert needs a reason", async () => {
+    doloIsAllergy();
+    const { rerender } = render(panel([dolo], { onState }));
+    await screen.findByText(/recorded allergy/);
+    mock.current.rpcs.check_prescription_safety = () => ({ data: null, error: { message: "timeout" } });
+    rerender(panel([dolo, pan], { onState }));
+    await screen.findByText(/Safety check unavailable/);
+    expect(region()).toHaveTextContent("The latest check failed. Earlier alerts are kept; write a reason for each serious one to save.");
+    expect(region()).not.toHaveTextContent(/You can still save/);
+  });
+
+  it("never moves a reason to the other row of the same medicine", async () => {
+    mock.current.rpcs.check_prescription_safety = (args: any) => ({ ok: true, checked, alerts: args._medicines.map((_: unknown, i: number) => allergy(i)) });
+    const other = { ...dolo, strength: "500 mg" };
+    const first = render(panel([dolo, other], { onState }));
+    await waitFor(() => expect(reasonBoxes()).toHaveLength(2));
+    fireEvent.change(reasonBoxes()[0], { target: { value: "Reason for the 650" } });
+    first.rerender(panel([other], { onState }));
+    await waitFor(() => expect(state).toMatchObject({ settled: true, missing: 1 }));
+    expect(reasonBoxes()[0]).toHaveValue("");
+    first.unmount();
+
+    // Two rows that read the same cannot be told apart: the reason is asked again, not handed on.
+    const second = render(panel([dolo, { ...dolo, durationDays: 9 }], { onState }));
+    await waitFor(() => expect(reasonBoxes()).toHaveLength(2));
+    fireEvent.change(reasonBoxes()[0], { target: { value: "Reason for row one" } });
+    second.rerender(panel([{ ...dolo, durationDays: 9 }], { onState }));
+    await waitFor(() => expect(state).toMatchObject({ settled: true, missing: 1 }));
+    expect(reasonBoxes()[0]).toHaveValue("");
+  });
+
+  it("does not let Save through before the patient's current medicines were read", async () => {
+    let answer: (v: unknown) => void = () => {};
+    const slow = new Promise((r) => { answer = r; });
+    mock.current.tables.patient_medications = () => ({ then: (res: any, rej: any) => slow.then(res, rej) }) as any;
+    serverSays([]);
+    render(panel([dolo], { onState }));
+    await screen.findByText(/3 clinical rules active/);
+    expect(state?.settled).toBe(false);
+    await act(async () => { answer({ data: [{ medicine_name: "Dolo 650 mg", status: "active", end_date: null }], error: null }); });
+    await waitFor(() => expect(state?.settled).toBe(true));
+    expect(state?.alerts.map((a) => a.code)).toEqual(["ALREADY_TAKING"]);
+  });
+
+  it("does not wait for ever for the current medicines", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mock.current.tables.patient_medications = () => ({ then: () => {} }) as any;
+      serverSays([]);
+      render(panel([dolo], { onState }));
+      await screen.findByText(/3 clinical rules active/);
+      expect(state?.settled).toBe(false);
+      await act(async () => { await vi.advanceTimersByTimeAsync(CHECK_TIMEOUT_MS); });
+      await waitFor(() => expect(state?.settled).toBe(true));
+      expect(region()).toHaveTextContent(/Loading current medicines/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks a reason of at least 5 characters for every serious alert, and only for those", async () => {
     doloIsAllergy();
     render(panel([dolo, dolo], { onState }));
@@ -490,6 +550,20 @@ describe("SafetyPanel - the server check", () => {
       expect(checkedNames()).toMatch(/medicine schedules, consultation type limits/);
     });
 
+    it("uses the server's list of lines with an unknown schedule, also for a linked imported drug", async () => {
+      mock.current.rpcs.check_prescription_safety = () => ({ ok: true, checked: { ...checked, kinds }, alerts: [], schedule_unknown_lines: [0] });
+      await show([linkedPan, dolo]);
+      // Pan is linked but its source gives no schedule; Dolo is not listed by the server, so it is not named.
+      expect(region()).toHaveTextContent("Schedule not known, so limits by schedule were not checked: Pan 40 mg.");
+      expect(region()).not.toHaveTextContent(/not checked: Pan 40 mg, Dolo/);
+    });
+
+    it("an empty server list names nobody; an answer without the list falls back to unlinked lines", async () => {
+      mock.current.rpcs.check_prescription_safety = () => ({ ok: true, checked: { ...checked, kinds }, alerts: [], schedule_unknown_lines: [] });
+      await show([linkedPan, linkedPan]);
+      expect(region()).not.toHaveTextContent(/Schedule not known/);
+    });
+
     it("does not claim the schedule checks when no medicine is linked", async () => {
       await show([dolo]);
       expect(checkedNames()).toBe("duplicate therapy, daily dose limits, interactions");
@@ -505,7 +579,7 @@ describe("SafetyPanel - the server check", () => {
 
     it("names the medicines whose daily dose cannot be worked out", async () => {
       await show([linkedPan, { ...linkedPan, name: "Calpol", strength: "125 mg/5 ml" }, { ...linkedPan, name: "Augmentin", strength: "500 mg + 125 mg" }]);
-      expect(region()).toHaveTextContent("Daily dose not known, so dose limits were not checked: Calpol 125 mg/5 ml, Augmentin 500 mg + 125 mg.");
+      expect(region()).toHaveTextContent("Daily dose not known, so dose limits not checked for 2 line(s): Calpol 125 mg/5 ml, Augmentin 500 mg + 125 mg.");
       expect(checkedNames()).toMatch(/daily dose limits/);
     });
 

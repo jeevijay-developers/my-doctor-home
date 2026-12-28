@@ -18,6 +18,7 @@ import { annualSavings } from "@/lib/planPrices";
 import SAMultiDoctorCard from "./SAMultiDoctorCard";
 import SAErxCard from "./SAErxCard";
 import SAErxRulesCard from "./SAErxRulesCard";
+import SAErxDrugSourceCard from "./SAErxDrugSourceCard";
 
 const SAFlags = () => {
   const [maintenance, setMaintenance] = useState(false);
@@ -273,6 +274,7 @@ const SAFlags = () => {
       <SAMultiDoctorCard />
       <SAErxCard />
       <SAErxRulesCard />
+      <SAErxDrugSourceCard />
 
       {/* ── Pricing confirmation dialog ───────────────────────────────────────── */}
       <AlertDialog open={pricingConfirmOpen} onOpenChange={(o) => !savingPricing && setPricingConfirmOpen(o)}>

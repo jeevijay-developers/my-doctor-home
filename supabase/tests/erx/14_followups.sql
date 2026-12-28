@@ -70,7 +70,7 @@ BEGIN
       (6, false,  -5, 5, 6),
       (7, true,  -10, 0, 3),      -- Seven: Dr B's patient, prescribed again by Dr A
       (7, false,  -1, 0, NULL),
-      (8, false, -10, 0, 12),     -- Eight: has been seen since
+      (8, false, -10, 0, 12),     -- Eight: has been seen since (a PAST visit is not "booked" since 20261224205200, see 18_followups_booked.sql)
       (9, false, -10, 0, 20),     -- Nine: booked online, not linked to the patient record yet
       (10, false, -10, 0, 25)     -- Ten: no phone on record
     ) AS x(p, b, on_day, mins, due);
@@ -116,7 +116,7 @@ BEGIN
   IF n <> 7 THEN RAISE EXCEPTION 'setup: % online bookings are unlinked', n; END IF;
   SELECT array_agg(p.id) INTO all_ids FROM public.prescriptions p WHERE p.doctor_id = d;
 
-  everyone := '[["Two",0,true],["Seven",3,true],["Six",6,false],["One",9,false],["Eight",12,true],["Nine",20,true],["Ten",25,false],["Three",30,true]]';
+  everyone := '[["Two",0,true],["Seven",3,true],["Six",6,false],["One",9,false],["Eight",12,false],["Nine",20,true],["Ten",25,false],["Three",30,true]]';
 
   -- ---- 1. The owner: window, order, one row per patient, booked flags ----
   PERFORM set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);

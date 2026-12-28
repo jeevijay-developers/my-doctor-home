@@ -978,14 +978,20 @@ export type Database = {
           created_at: string
           form: string
           generic_name: string
+          generic_popularity: number
           id: string
           is_active: boolean
+          is_jan_aushadhi: boolean
           is_nlem: boolean
           manufacturer: string | null
+          product_name: string | null
           route: string | null
           schedule_class: string
+          schedule_known: boolean
           search_text: string | null
           source: string
+          source_code: string | null
+          source_release: string | null
           strength: string | null
           therapeutic_class: string | null
           updated_at: string
@@ -998,14 +1004,20 @@ export type Database = {
           created_at?: string
           form: string
           generic_name: string
+          generic_popularity?: number
           id?: string
           is_active?: boolean
+          is_jan_aushadhi?: boolean
           is_nlem?: boolean
           manufacturer?: string | null
+          product_name?: string | null
           route?: string | null
           schedule_class?: string
+          schedule_known?: boolean
           search_text?: string | null
           source?: string
+          source_code?: string | null
+          source_release?: string | null
           strength?: string | null
           therapeutic_class?: string | null
           updated_at?: string
@@ -1017,18 +1029,67 @@ export type Database = {
           created_at?: string
           form?: string
           generic_name?: string
+          generic_popularity?: number
           id?: string
           is_active?: boolean
+          is_jan_aushadhi?: boolean
           is_nlem?: boolean
           manufacturer?: string | null
+          product_name?: string | null
           route?: string | null
           schedule_class?: string
+          schedule_known?: boolean
           search_text?: string | null
           source?: string
+          source_code?: string | null
+          source_release?: string | null
           strength?: string | null
           therapeutic_class?: string | null
           updated_at?: string
           verified?: boolean
+        }
+        Relationships: []
+      }
+      drug_master_releases: {
+        Row: {
+          deactivated: number
+          file_sha256: string | null
+          finished_at: string | null
+          inserted: number
+          notes: string | null
+          rejected: number
+          release: string
+          skipped: number
+          source: string
+          started_at: string
+          updated: number
+        }
+        ComputedFields: never
+        Insert: {
+          deactivated?: number
+          file_sha256?: string | null
+          finished_at?: string | null
+          inserted?: number
+          notes?: string | null
+          rejected?: number
+          release: string
+          skipped?: number
+          source: string
+          started_at?: string
+          updated?: number
+        }
+        Update: {
+          deactivated?: number
+          file_sha256?: string | null
+          finished_at?: string | null
+          inserted?: number
+          notes?: string | null
+          rejected?: number
+          release?: string
+          skipped?: number
+          source?: string
+          started_at?: string
+          updated?: number
         }
         Relationships: []
       }
@@ -7327,7 +7388,14 @@ export type Database = {
         Args: { _doctor_id: string; _feature_key: string }
         Returns: boolean
       }
+      drug_base_word: { Args: { _generic: string }; Returns: string }
       drug_import_row_error: { Args: { _r: Json }; Returns: string }
+      drug_source_import_allowed: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      drug_source_row_error: { Args: { _r: Json }; Returns: string }
+      drug_strength_mg_total: { Args: { _strength: string }; Returns: string }
       effective_mr_rates: {
         Args: { _mr_id: string }
         Returns: {
@@ -7454,6 +7522,10 @@ export type Database = {
       expire_trials: { Args: Record<PropertyKey, never>; Returns: number }
       find_my_appointments: {
         Args: { _doctor_id: string; _phone: string; _token: string }
+        Returns: Json
+      }
+      finish_drug_source_release: {
+        Args: { _release: string; _sha: string; _source: string }
         Returns: Json
       }
       flag_payment_needs_refund: {
@@ -8288,6 +8360,10 @@ export type Database = {
         Returns: boolean
       }
       import_drug_master: { Args: { _rows: Json }; Returns: Json }
+      import_drug_source_batch: {
+        Args: { _release: string; _rows: Json; _source: string }
+        Returns: Json
+      }
       import_erx_rules: { Args: { _rules: Json }; Returns: Json }
       import_patients: {
         Args: { _file_name?: string; _rows: Json }
@@ -8557,6 +8633,10 @@ export type Database = {
         Returns: string
       }
       record_mr_commission: { Args: { _payment_id: string }; Returns: number }
+      refresh_drug_popularity: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       reinvite_mr_invite: { Args: { _id: string }; Returns: Json }
       release_due_mr_commissions: {
         Args: Record<PropertyKey, never>

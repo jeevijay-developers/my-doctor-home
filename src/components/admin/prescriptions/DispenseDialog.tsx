@@ -203,7 +203,8 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
   // A serious alert on a medicine that is not being given now needs no tick.
   const needsTick = (a: SafetyAlert) =>
     a.tier === "block" && (a.line === undefined || !rows[a.line] || (!rows[a.line].skip && !!rows[a.line].itemId));
-  const safetyHolds = safety.checking || safety.alerts.some((a, i) => needsTick(a) && !safety.ticked[safety.keys[i]]);
+  const tickMissing = safety.alerts.some((a, i) => needsTick(a) && !safety.ticked[safety.keys[i]]);
+  const safetyHolds = safety.checking || tickMissing;
 
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
@@ -336,7 +337,12 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
                 ) : safety.failed ? (
                   <p className="flex flex-wrap items-center gap-1 rounded-md border border-warning/40 bg-warning/10 p-2 text-foreground">
                     <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden />
-                    <span><strong>Safety check unavailable.</strong> Allergies and clinical rules were not checked just now. You can still dispense.</span>
+                    <span>
+                      <strong>Safety check unavailable.</strong>{" "}
+                      {tickMissing
+                        ? "The latest check failed. Earlier alerts are kept; tick each serious one to dispense."
+                        : "Allergies and clinical rules were not checked just now. You can still dispense."}
+                    </span>
                     <button type="button" className="font-medium underline" onClick={safety.retry}>Check again</button>
                   </p>
                 ) : (

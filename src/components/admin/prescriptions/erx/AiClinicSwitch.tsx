@@ -1,20 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { checkAiAccess, fetchAiClinicSwitch } from "@/lib/rx/aiAssist";
 
-// types.ts lags the new table and function, so they are reached through a cast.
-type Untyped = {
-  from: (table: string) => {
-    select: (columns: string) => {
-      eq: (column: string, value: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: unknown }> };
-    };
-  };
-  rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
-};
-const db = () => supabase as unknown as Untyped;
+type UntypedRpc = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> };
 
 /** The clinic's own switch for the AI helper. Owner only; the database refuses everyone else too. */
 const AiClinicSwitch = () => {
@@ -23,37 +15,47 @@ const AiClinicSwitch = () => {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  // Only the answer to the newest request (toggle or clinic) may change the screen.
+  const request = useRef(0);
 
   useEffect(() => {
     if (!clinicId) return;
-    let live = true;
+    const mine = ++request.current;
     setEnabled(null);
     setFailed(false);
-    void (async () => {
-      try {
-        const { data, error } = await db().from("erx_ai_clinic_settings").select("enabled").eq("doctor_id", clinicId).maybeSingle();
-        if (error) throw error;
-        // No row means off.
-        if (live) setEnabled((data as { enabled?: boolean } | null)?.enabled === true);
-      } catch {
-        if (live) setFailed(true);
-      }
-    })();
-    return () => { live = false; };
+    setSaving(false);
+    setNote(null);
+    void fetchAiClinicSwitch(clinicId).then((on) => {
+      if (mine !== request.current) return;
+      if (on === null) setFailed(true);
+      else setEnabled(on);
+    });
+    return () => { request.current++; };
   }, [clinicId]);
 
   if (!clinicId) return null;
 
   const toggle = async (on: boolean) => {
+    const mine = ++request.current;
     setSaving(true);
+    setNote(null);
     try {
-      const { data, error } = await db().rpc("set_erx_ai_clinic", { _on: on });
+      // types.ts lags the new function, so it is called through a cast.
+      const { data, error } = await (supabase as unknown as UntypedRpc).rpc("set_erx_ai_clinic", { _on: on });
       if (error || (data as { ok?: boolean } | null)?.ok !== true) throw new Error("refused");
+      if (mine !== request.current) return;
       setEnabled(on);
+      if (on) {
+        const available = await checkAiAccess();
+        if (mine !== request.current) return;
+        if (available === null) setNote("Saved. Could not confirm whether the helper is available right now.");
+        else if (!available) setNote("Saved. The helper is switched off for all clinics at the moment.");
+      }
     } catch {
-      toast.error("Could not change the AI helper setting.");
+      if (mine === request.current) toast.error("Could not change the AI helper setting.");
     } finally {
-      setSaving(false);
+      if (mine === request.current) setSaving(false);
     }
   };
 
@@ -73,6 +75,7 @@ const AiClinicSwitch = () => {
           so do not type a patient's name in an instruction.
         </p>
         {failed && <p role="alert" className="text-xs text-destructive">Could not load the current setting. Reload the page.</p>}
+        {note && <p role="status" className="text-xs text-muted-foreground">{note}</p>}
       </div>
     </div>
   );

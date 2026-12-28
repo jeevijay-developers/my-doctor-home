@@ -94,3 +94,60 @@ export function drugToLinePatch(drug: Pick<DrugRow, "id" | "genericName" | "bran
   if (unit) patch.unit = unit;
   return patch;
 }
+
+export interface DrugSourceStatus {
+  source: string;
+  /** Release date (YYYY-MM-DD) of the newest release this source has loaded. */
+  release: string;
+  finished: boolean;
+  inserted: number;
+  updated: number;
+  skipped: number;
+  rejected: number;
+  deactivated: number;
+  /** Active rows of this source in the drug list; null when it could not be counted. */
+  activeRows: number | null;
+}
+
+type UntypedFrom = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0) || 0);
+
+/**
+ * Read-only: the newest release per source (drug_master_releases) and its active rows. Imports run from the CLI tool
+ * (tools/drug-import), never from the browser, so nothing here writes. Reads are limited by RLS to platform admins.
+ */
+export async function fetchDrugSourceStatus(): Promise<{ sources: DrugSourceStatus[] }> {
+  const db = supabase as unknown as UntypedFrom;
+  const { data, error } = await db
+    .from("drug_master_releases")
+    .select("source, release, finished_at, inserted, updated, skipped, rejected, deactivated")
+    .order("release", { ascending: false });
+  if (error) throw new Error(error.message);
+  const latest = new Map<string, Record<string, unknown>>();
+  for (const r of rows(data)) {
+    const s = String(r.source ?? "");
+    const seen = latest.get(s);
+    if (s && (!seen || String(r.release ?? "") > String(seen.release ?? ""))) latest.set(s, r);
+  }
+  const names = [...latest.keys()].sort();
+  const sources = await Promise.all(names.map(async (source): Promise<DrugSourceStatus> => {
+    const r = latest.get(source)!;
+    const { count, error: countError } = await db
+      .from("drug_master")
+      .select("id", { count: "exact", head: true })
+      .eq("source", source)
+      .eq("is_active", true);
+    return {
+      source,
+      release: String(r.release ?? ""),
+      finished: !!r.finished_at,
+      inserted: num(r.inserted),
+      updated: num(r.updated),
+      skipped: num(r.skipped),
+      rejected: num(r.rejected),
+      deactivated: num(r.deactivated),
+      activeRows: countError || typeof count !== "number" ? null : count,
+    };
+  }));
+  return { sources };
+}

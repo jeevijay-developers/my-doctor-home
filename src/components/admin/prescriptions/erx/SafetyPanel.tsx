@@ -10,7 +10,7 @@ import { logErxEvent } from "@/lib/rx/events";
 import { findLookAlikes } from "@/lib/rx/lookAlike";
 import { findDuplicateTherapy, type AlertTier, type CurrentMedicine } from "@/lib/rx/safety";
 import {
-  DETAIL_KINDS, alertKeys, carryAlerts, checkSafety, dailyDoseKnown, fetchPatientDetails, mergeAlerts,
+  CHECK_TIMEOUT_MS, DETAIL_KINDS, alertKeys, carryAlerts, checkSafety, dailyDoseKnown, fetchPatientDetails, mergeAlerts,
   type KnownAlerts, type PatientDetails, type Recorded, type SafetyAlert, type SafetyChecked, type SafetyOverride,
 } from "@/lib/rx/safetyApi";
 import { usualKey } from "@/lib/rx/usual";
@@ -82,16 +82,19 @@ const note = (start: string, list: string[]) => (list.length > 0 ? ` ${start}: $
 
 const checkedText = (
   checked: SafetyChecked | null, lines: MedicineItem[], hasPatient: boolean, consultMode: string, details: PatientDetails | null,
+  scheduleUnknown?: number[],
 ): string => {
   if (!checked) return "Checked: duplicate therapy.";
   const kinds = checked.kinds.filter((k) => hasPatient || !NEEDS_PATIENT.includes(k));
   // The server skips a rule without a word when the medicine itself does not say enough. A kind that could be checked
   // for none of the medicines is not named as checked.
-  const noSchedule = lines.filter((l) => !l.drug_id);
+  // The server lists the lines whose schedule it could not know (also imported drugs whose source gives none).
+  // An older answer has no list: fall back to the lines with no drug link.
+  const noSchedule = scheduleUnknown ? lines.filter((_, i) => scheduleUnknown.includes(i)) : lines.filter((l) => !l.drug_id);
   const noDose = kinds.includes("dose_limit") ? lines.filter((l) => !dailyDoseKnown(l)) : [];
   const all = (skipped: MedicineItem[]) => skipped.length > 0 && skipped.length === lines.length;
   const lineNotes = note("Schedule not known, so limits by schedule were not checked", noSchedule.map(medicineName))
-    + note("Daily dose not known, so dose limits were not checked", noDose.map(medicineName));
+    + note(`Daily dose not known, so dose limits not checked for ${noDose.length} line(s)`, noDose.map(medicineName));
   if (checked.rules === 0) {
     return `No clinical rules are active yet: only duplicate therapy${kinds.includes("allergy") ? ", allergy" : ""} and schedule checks ran.${lineNotes}`;
   }
@@ -159,7 +162,7 @@ export const SafetyAlertList = ({ alerts, keys, lines, id, serious }: AlertListP
 function useServerCheck(lines: MedicineItem[], patientId: string, consultMode: string, flush: boolean) {
   const clinicId = useProfile().profile?.id ?? "";
   const key = JSON.stringify([clinicId, patientId, consultMode, lines]);
-  const [answer, setAnswer] = useState<{ key: string; checked: SafetyChecked | null; old?: boolean } | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; checked: SafetyChecked | null; scheduleUnknown?: number[]; old?: boolean } | null>(null);
   const [known, setKnown] = useState<KnownAlerts | null>(null);
   const answered = useRef<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -173,7 +176,7 @@ function useServerCheck(lines: MedicineItem[], patientId: string, consultMode: s
       if (!live) return;
       answered.current = key;
       if (r.ok === true) setKnown({ patientId, consultMode, lines, alerts: r.alerts });
-      setAnswer({ key, checked: r.ok === true ? r.checked : null });
+      setAnswer({ key, checked: r.ok === true ? r.checked : null, scheduleUnknown: r.ok === true ? r.scheduleUnknownLines : undefined });
     }, flush ? 0 : 600);
     return () => { live = false; clearTimeout(timer); };
   }, [key, clinicId, patientId, consultMode, lines, flush, attempt]);
@@ -189,7 +192,7 @@ function useServerCheck(lines: MedicineItem[], patientId: string, consultMode: s
   }, [answer]);
 
   // `answered`: there is an answer to show. `fresh`: it is also recent enough to save on.
-  return { alerts, answered: !!current, fresh: !!current && !current.old, checked: current?.checked ?? null, retry, attempt };
+  return { alerts, answered: !!current, fresh: !!current && !current.old, checked: current?.checked ?? null, scheduleUnknown: current?.scheduleUnknown, retry, attempt };
 }
 
 /** Which details the active rules need are on the patient's record. Null while reading; asks nothing until a rule needs one. */
@@ -211,6 +214,20 @@ function usePatientDetails(patientId: string, checked: SafetyChecked | null, att
   return result?.patientId === patientId ? result.details : null;
 }
 
+/**
+ * Whether Save still has to wait for the first read of the patient's current medicines. Not for ever: after the same
+ * limit as the server check, a stalled read no longer holds it up, and the footer keeps saying they are loading.
+ */
+function useFirstLoadPending(patientId: string, loading: boolean): boolean {
+  const [gaveUp, setGaveUp] = useState<string | null>(null);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setGaveUp(patientId), CHECK_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [patientId, loading]);
+  return loading && gaveUp !== patientId;
+}
+
 const Panel = ({ patientId, medicines, consultMode = "", flush = false, onState, logged }: Props) => {
   const id = useId();
   const currentMeds = useCurrentMedicines(patientId);
@@ -220,6 +237,7 @@ const Panel = ({ patientId, medicines, consultMode = "", flush = false, onState,
     if (currentMeds.status === "ready") lastMeds.current = { patientId, medicines: currentMeds.medicines };
   }, [currentMeds.status, currentMeds.medicines, patientId]);
   const medsNow = currentMeds.status === "loading" && lastMeds.current?.patientId === patientId ? lastMeds.current.medicines : currentMeds.medicines;
+  const medsPending = useFirstLoadPending(patientId, currentMeds.status === "loading" && lastMeds.current?.patientId !== patientId);
   // The same array for as long as the content is the same (opening or collapsing a row changes nothing here).
   const linesKey = JSON.stringify(toMedicineItems(medicines));
   const lines = useMemo(() => JSON.parse(linesKey) as MedicineItem[], [linesKey]);
@@ -250,7 +268,7 @@ const Panel = ({ patientId, medicines, consultMode = "", flush = false, onState,
   const keys = useMemo(() => alertKeys(alerts, lines).map((k) => patientId + k), [alerts, lines, patientId]);
 
   // An empty prescription has nothing to wait for.
-  const settled = lines.length === 0 || (server.fresh && clientLines === lines);
+  const settled = lines.length === 0 || (server.fresh && clientLines === lines && !medsPending);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   // A reason goes with its alert. Not while a check is running: the alert may be back in a moment.
   useEffect(() => {
@@ -288,6 +306,7 @@ const Panel = ({ patientId, medicines, consultMode = "", flush = false, onState,
   }, [settled, alerts, keys, lines, log]);
 
   const unavailable = server.answered && !checked;
+  const serious = alerts.some((a) => a.tier === "block");
 
   return (
     <section aria-label="Safety checks" className="space-y-2 rounded-md border border-border/60 bg-secondary/30 p-3 text-xs">
@@ -311,13 +330,18 @@ const Panel = ({ patientId, medicines, consultMode = "", flush = false, onState,
         {unavailable && (
           <p className="flex flex-wrap items-center gap-1 rounded-md border border-warning/40 bg-warning/10 p-2 text-foreground">
             <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden />
-            <span><strong>Safety check unavailable.</strong> Allergies and clinical rules were not checked. You can still save.</span>
+            <span>
+              <strong>Safety check unavailable.</strong>{" "}
+              {serious
+                ? "The latest check failed. Earlier alerts are kept; write a reason for each serious one to save."
+                : "Allergies and clinical rules were not checked. You can still save."}
+            </span>
             <button type="button" className="font-medium underline" onClick={server.retry}>Check again</button>
           </p>
         )}
       </div>
       <p className="text-muted-foreground">
-        {checkedText(checked, lines, !!patientId, consultMode, details)}
+        {checkedText(checked, lines, !!patientId, consultMode, details, server.scheduleUnknown)}
         {!server.answered && " Checking allergies and clinical rules…"}
         {NOT_CHECKED[currentMeds.status] && ` ${NOT_CHECKED[currentMeds.status]}`}
         {currentMeds.status === "error" && (

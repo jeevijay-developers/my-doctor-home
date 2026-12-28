@@ -30,16 +30,38 @@ export function linesForAssist(medicines: MedicineItem[]): AssistLine[] {
   });
 }
 
-// types.ts lags the new function, so it is called through a cast.
-type UntypedRpc = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> };
+// types.ts lags the new table and function, so they are reached through a cast.
+type UntypedDb = {
+  from: (table: string) => {
+    select: (columns: string) => {
+      eq: (column: string, value: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: unknown }> };
+    };
+  };
+  rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+};
+const db = () => supabase as unknown as UntypedDb;
 
-/** True only when smart prescribing, the platform switch and this clinic's switch are all on. */
-export async function fetchAiAccess(): Promise<boolean> {
+/** True only when smart prescribing, the platform switch and this clinic's switch are all on; null if unknown. */
+export async function checkAiAccess(): Promise<boolean | null> {
   try {
-    const { data, error } = await (supabase as unknown as UntypedRpc).rpc("clinic_erx_ai_enabled", { _doctor_id: null });
-    return !error && data === true;
+    const { data, error } = await db().rpc("clinic_erx_ai_enabled", { _doctor_id: null });
+    return error ? null : data === true;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+export async function fetchAiAccess(): Promise<boolean> {
+  return (await checkAiAccess()) === true;
+}
+
+/** The clinic's own switch (no row means off); null when it could not be read. */
+export async function fetchAiClinicSwitch(clinicId: string): Promise<boolean | null> {
+  try {
+    const { data, error } = await db().from("erx_ai_clinic_settings").select("enabled").eq("doctor_id", clinicId).maybeSingle();
+    return error ? null : (data as { enabled?: boolean } | null)?.enabled === true;
+  } catch {
+    return null;
   }
 }
 

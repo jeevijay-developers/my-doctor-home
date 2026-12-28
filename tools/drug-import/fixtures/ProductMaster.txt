@@ -1,0 +1,9 @@
+Identifier	Product Name	
+2001	Dolo	
+2002	Augmentin Duo	
+2003	Estrabet	
+2004	Intacef	
+2005	Calpol	
+2006	Zerodol-D	
+2007	Durogesic	
+2008	Roferon-A	

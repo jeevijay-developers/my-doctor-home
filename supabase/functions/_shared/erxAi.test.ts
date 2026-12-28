@@ -115,6 +115,40 @@ describe("looksIdentifying", () => {
   ])("allows %s", (text) => expect(looksIdentifying(text)).toBe(false));
 });
 
+describe("looksIdentifying: labelled details in every typed form, ordinary medicine text left alone", () => {
+  it.each([
+    "Name- Asha", "Name-Asha", "Patient- Asha", "Pt-Asha", "Patient (Asha)", "Age- 45", "Age-45", "Address- Kota",
+    "मरीज- आशा", "नाम- आशा शर्मा", "मरीज आशा शर्मा", "12 May 1980", "DOB 12/05/1980", "OPD 1234", "UHID: 55",
+    "mother Sunita", "H/O Ramesh", "h/o Ramesh", "Shri Ramesh", "Master Rohan", "shree ramesh", "Patient aged 45",
+    "aged 45", "45 years", "Rabies vaccine, call 0 3 7 1 4 2 8", "9, 8, 7, 6, 5, 4, 3",
+  ])("refuses %s", (text) => expect(looksIdentifying(text)).toBe(true));
+
+  it.each([
+    "Rabies vaccine day 0, 3, 7, 14, 28", "Rabies vaccine on days 0, 3, 7, 14, 28", "Day 0, 3, 7, 14, 28", "For patient aged 12 or above",
+    "18 years and above", "18 years or above", "aged 12 and above", "Master Cough Syrup", "Shree Dhootapapeshwar",
+    "Shree Dhootapapeshwar Arogyavardhini", "H/O asthma, use inhaler", "h/o allergy to penicillin",
+  ])("allows %s", (text) => expect(looksIdentifying(text)).toBe(false));
+});
+
+describe("parseInstructionRequest: the refusal names the line without echoing it", () => {
+  it("names the medicine line and field and never repeats the text", () => {
+    const lines = [LINE, { ...LINE, instruction: "Name- Asha Sharma" }];
+    const r = parseInstructionRequest({ language: "en", lines });
+    expect(r).toMatchObject({ ok: false, code: "IDENTIFYING_TEXT" });
+    if (r.ok) return;
+    expect(r.error).toMatch(/medicine 2\b/);
+    expect(r.error).toContain("instruction");
+    expect(r.error).not.toMatch(/Asha|Sharma/);
+  });
+
+  it("accepts the ordinary medicine text listed", () => {
+    for (const instruction of ["Rabies vaccine day 0, 3, 7, 14, 28", "For patient aged 12 or above", "18 years and above"]) {
+      expect(parseInstructionRequest(withLine({ instruction })).ok).toBe(true);
+    }
+    for (const name of ["Master Cough Syrup", "Shree Dhootapapeshwar"]) expect(parseInstructionRequest(withLine({ name })).ok).toBe(true);
+  });
+});
+
 describe("buildInstructionPrompt", () => {
   const second = { name: "Pan 40", dose: "40 mg", frequency: "Morning", duration: "10 days", instruction: 'Before "breakfast"' };
   const prompt = buildInstructionPrompt(parsed({ language: "en", lines: [LINE, second] }));

@@ -1,0 +1,6 @@
+Identifier	Supplier Name	Country	
+3001	Micro Labs Ltd	India	
+3002	GlaxoSmithKline Pharmaceuticals Ltd	India	
+3003	Abbott India Ltd	India	
+3004	GSK Consumer Healthcare	India	
+3005	Unused Supplier	India	

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { DispenseButton } from "./DispenseButton";
+import PrescriptionShare from "../PrescriptionShare";
 import { parseMedicineItems, type MedicineItem } from "@/lib/prescriptionMedicines";
 import { doseKind, doseText } from "@/lib/rx/medicineLine";
 import { medicineTitle } from "../PrescriptionSlip";
@@ -44,7 +45,7 @@ type Props = {
   erxEnabled: boolean;
   onView: (rx: Prescription) => void;
   onDownload: (rx: Prescription) => void;
-  onWhatsApp: (rx: Prescription) => void;
+  onWhatsApp: (rx: Prescription) => void | Promise<unknown>;
   // Re-reads the open prescription.
   onReloadDetail: (id: string) => void;
   onReload: () => void;
@@ -70,6 +71,8 @@ const PrescriptionDetailSheet = ({
   // while `base` is still the current state.
   const [original, setOriginal] = useState<(RxEdit & { base: Prescription }) | null>(null);
   const [checking, setChecking] = useState(false);
+  // Bumped after a share from this panel, so the link status is read again.
+  const [shares, setShares] = useState(0);
   const [amending, setAmending] = useState<{ base: Prescription; patch: Record<string, unknown> } | null>(null);
   const issued = erxEnabled && !!viewing?.issued_at;
   // An edited prescription keeps the layout it was issued with.
@@ -138,6 +141,10 @@ const PrescriptionDetailSheet = ({
     }
     if (error) { toast.error(practitionerErrorMessage(error.message) ?? "Could not save changes"); return; }
     finishEdit(viewing.id, "Prescription updated");
+  };
+
+  const shareOnWhatsApp = async (rx: Prescription) => {
+    try { await onWhatsApp(rx); } finally { setShares((n) => n + 1); }
   };
 
   const startEdit = () => {
@@ -264,7 +271,7 @@ const PrescriptionDetailSheet = ({
                     <Button variant="outline" className="h-10 w-full md:w-auto px-2 md:px-3 whitespace-nowrap" onClick={() => onDownload(viewing)}>
                       <Download className="h-4 w-4 mr-1.5 flex-shrink-0" /> Download
                     </Button>
-                    <Button variant="outline" className="h-10 w-full md:w-auto px-2 md:px-3 whitespace-nowrap text-[#1ebe5b] border-[#25D366]/40 hover:bg-[#25D366]/10 hover:text-[#1ebe5b]" onClick={() => onWhatsApp(viewing)}>
+                    <Button variant="outline" className="h-10 w-full md:w-auto px-2 md:px-3 whitespace-nowrap text-[#1ebe5b] border-[#25D366]/40 hover:bg-[#25D366]/10 hover:text-[#1ebe5b]" onClick={() => void shareOnWhatsApp(viewing)}>
                       <MessageCircle className="h-4 w-4 mr-1.5 flex-shrink-0" /> WhatsApp
                     </Button>
                     <DispenseButton
@@ -273,6 +280,17 @@ const PrescriptionDetailSheet = ({
                       onDispensed={() => onDispensed?.()}
                     />
                   </div>
+                  {can("prescriptions.view") && (
+                    <PrescriptionShare
+                      key={viewing.id}
+                      statusOnly
+                      refreshKey={shares}
+                      prescriptionId={viewing.id}
+                      patientName={viewing.patient_name}
+                      patientPhone={null}
+                      doctorName=""
+                    />
+                  )}
                 </div>
               ) : (
                 <div className="mt-6 space-y-4">

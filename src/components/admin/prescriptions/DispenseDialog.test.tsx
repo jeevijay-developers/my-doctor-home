@@ -10,11 +10,16 @@ vi.mock("@/integrations/supabase/client", () => ({
     from: (t: string) => {
       const chain: Record<string, unknown> = {};
       for (const m of ["eq", "neq", "order", "limit"]) chain[m] = () => chain;
+      chain.maybeSingle = () => Promise.resolve({ data: { patient_id: "p1", consult_mode: null }, error: null });
       chain.select = (cols: string) => { if (t === "pharmacy_items") selects.calls.push(cols); return chain; };
       chain.then = (res: (v: unknown) => unknown) => Promise.resolve(tables[t]).then(res);
       return chain;
     },
   },
+}));
+const safetyCheck = vi.hoisted(() => ({ run: vi.fn() }));
+vi.mock("@/lib/rx/safetyApi", async (orig) => ({
+  ...(await orig<typeof import("@/lib/rx/safetyApi")>()), checkSafety: (...a: unknown[]) => safetyCheck.run(...a),
 }));
 vi.mock("@/lib/pharmacy/dispensing", async (orig) => {
   const actual = await orig<typeof import("@/lib/pharmacy/dispensing")>();
@@ -83,6 +88,25 @@ describe("DispenseDialog", () => {
     localStorage.clear();
     erxState.value = { enabled: false, loading: false };
     selects.calls = [];
+    safetyCheck.run.mockReset().mockResolvedValue({ ok: true, checked: { rules: 1, kinds: ["allergy"], version: 1 }, alerts: [] });
+  });
+
+  it("says dispensing is still possible after a failed check only when no serious alert needs its tick", async () => {
+    erxState.value = { enabled: true, loading: false };
+    safetyCheck.run.mockResolvedValue({
+      ok: true, checked: { rules: 1, kinds: ["allergy"], version: 1 },
+      alerts: [{ tier: "block", code: "ALLERGY_DIRECT", line: 0, message: "Recorded allergy", source: "s" }],
+    });
+    setup();
+    const tick = await screen.findByRole("checkbox", { name: /I have checked this alert/ });
+    safetyCheck.run.mockResolvedValue({ ok: false, error: "X" });
+    fireEvent.focus(window);
+    await screen.findByText(/Safety check unavailable/);
+    const panel = screen.getByRole("region", { name: "Safety checks" });
+    expect(panel).toHaveTextContent("The latest check failed. Earlier alerts are kept; tick each serious one to dispense.");
+    expect(panel).not.toHaveTextContent(/You can still dispense/);
+    fireEvent.click(tick);
+    expect(panel).toHaveTextContent(/You can still dispense/);
   });
 
   describe("drug id", () => {

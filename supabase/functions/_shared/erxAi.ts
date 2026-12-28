@@ -50,6 +50,8 @@ const DOSE_UNIT_NEXT = /^\s*(?:%|(?:mg|mcg|g|ml|iu|units?|tab(?:let)?s?|cap(?:su
 
 const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const HINDI_MONTH = "(?:जनवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|सितम्बर|अक्टूबर|अक्तूबर|नवंबर|नवम्बर|दिसंबर|दिसम्बर)";
+// What makes an age a limit rather than someone's age: "18 years and above", "12+".
+const AGE_LIMIT_NEXT = String.raw`\s*(?:\+|(?:(?:and|or|&)\s*)?(?:above|over|older|upwards|onwards)\b)`;
 const NO_UNIT = "(?!\\d|\\.\\d|\\s*(?:mg|mcg|g|ml|iu|units?)\\b)";
 
 // Record numbers, relatives' and other name labels, written-out dates, sex and addresses.
@@ -86,10 +88,15 @@ const IDENTIFYING: RegExp[] = [
   /\b(?:name|patient|pt|address|phone|mobile|contact|age|sex|gender)(?:\s*[:=]|\s+[-–]\s)/i,
   /\b(?:phone|mobile|mob|contact|whatsapp)\s*(?:no|number)?\.?\s*\d/i,
   /\b(?:uhid|mrn|aadhaa?r|abha|dob|date\s+of\s+birth)\b/i,
-  /\baged?\s*\d/i,
+  // "aged 45", but not an age limit: "aged 12 or above", "aged 12+".
+  new RegExp(String.raw`\baged?\s*(?!\d{1,3}\s*(?:y(?:ea)?rs?\s*)?` + AGE_LIMIT_NEXT + ")\\d", "i"),
   /\b\d{1,3}[\s-]*(?:(?:years?|yrs?|months?|weeks?)[\s-]*old|y\/?o)\b/i,
   // An age such as "45 yrs" or "45y", but not a length of treatment ("1 year", "for 2 years") or an age limit.
-  /(?!^\d\s*(?:years?|yrs?)$)(?<!\b(?:under|below|above|over)\s+)(?<!\b(?:for|every|after|next)\s+(?=\d\s))(?<![\d.])\d{1,3}\s*y(?:(?:ea)?rs?)?\b/i,
+  new RegExp(
+    String.raw`(?!^\d\s*(?:years?|yrs?)$)(?<!\b(?:under|below|above|over)\s+)(?<!\b(?:for|every|after|next)\s+(?=\d\s))(?<![\d.])\d{1,3}\s*y(?:(?:ea)?rs?)?\b(?!` +
+      AGE_LIMIT_NEXT + ")",
+    "i",
+  ),
   /\d{2}\s*(?:वर्ष|साल)|\d\s*(?:वर्ष|साल)\s*(?:का|की)/,
   // Age and sex. "100 F" is a temperature, so a bare F only counts below 90.
   /(?<![\d.])\d{1,3}\s*[/,|]\s*(?:m|f|male|female)\b/i,
@@ -104,7 +111,7 @@ const IDENTIFYING: RegExp[] = [
   /(?:नाम|उम्र|आयु|पता|फ\u093c?ोन|मोबाइल)\s*[:=]/,
   /(?:मरीज\u093c?|रोगी|पेशेंट)\s*[:=]/,
   /(?<![\p{L}\p{M}])(?:श्रीमती|सुश्री|कुमारी|श्री|मिस्टर|मास्टर)(?:\.\s*|\s+)\p{L}/u,
-  /\b(?:mrs|smt|shrimati|shri|shree|sri|sushri|kumari|master)(?:\.\s*|\s+)\p{L}/iu,
+  /\b(?:mrs|smt|shrimati|sushri|kumari)(?:\.\s*|\s+)\p{L}/iu,
   /\bbaby\s+(?:of|boy|girl)\b/i,
   /\b[sdb]\/o\b/i,
   /\b(?:wife|husband|son|daughter|mother|father)\s+of\b/i,
@@ -126,16 +133,28 @@ const PATIENT_ORDINARY = new Set([
     "sit sits sitting stand stands standing lie lies lying sleep sleeps sleeping asleep awake wake wakes walk walks upright comfortable conscious drowsy dizzy unwell sick stable pregnant diabetic allergic fasting " +
     "require requires want wants prefer prefers tolerate tolerates swallow swallows breathe breathes come comes return returns call calls visit visits tell inform informed ask advised instructed told counselled " +
     "already still again also always never under over above below around about up down out off per every keep keeps wash repeat increase reduce skip skips miss misses finish finishes complete completes " +
-    "attendant caregiver relative relatives family name id no number code inr related specific controlled friendly " +
+    "attendant caregiver relative relatives family name id no number code inr related specific controlled friendly aged " +
     "को का की के ने से में पर और या भी ही यह वह अगर यदि जब",
   ),
 ]);
+const BRAND_WORDS = words(
+  "cough cold syrup balm oil cream gel drops lotion tonic churna vati ras bhasma kadha powder " +
+  "dhootapapeshwar baidyanath ayurved ayurveda ayurvedic pharma pharmaceuticals pharmacy laboratories labs remedies herbals naturals",
+);
+const HISTORY_WORDS = words(
+  "asthma allergy allergies fever cough cold diabetes dm htn hypertension tb tuberculosis copd ckd cad ihd mi stroke cva epilepsy seizure seizures " +
+  "surgery jaundice hepatitis thyroid hypothyroidism migraine pain trauma fall smoking alcohol drug drugs penicillin sulfa",
+);
 // Words that come before a name but also have an ordinary use: they count unless an ordinary word follows.
 const NAME_CUES: Array<{ re: RegExp; ordinary: Set<string> }> = [
   { re: /\bmr(?:\.\s*|\s+)([\p{L}\p{M}]+)/giu, ordinary: INSTRUCTION_WORDS }, // "Glizid MR tablet"
   { re: /\bms(?:\.\s*|\s+)([\p{L}\p{M}]+)/giu, ordinary: new Set([...INSTRUCTION_WORDS, "contin"]) }, // "MS Contin"
   { re: /(?<!\b(?:not|n['’]t|never|you)\s+)\bmiss(?:\.\s*|\s+)([\p{L}\p{M}]+)/giu, ordinary: new Set([...INSTRUCTION_WORDS, ...words("a an any your this it more dose doses")]) },
   { re: /\bw\/o\s*([\p{L}\p{M}]+)/giu, ordinary: new Set([...INSTRUCTION_WORDS, ...words("a any milk sugar salt breakfast lunch dinner chewing crushing breaking fail gap break")]) },
+  // "Master Rohan", "Shri Ramesh", but not a brand: "Master Cough Syrup", "Shree Dhootapapeshwar".
+  { re: /\b(?:master|shree|shri|sri)(?:\.\s*|\s+)([\p{L}\p{M}]+)/giu, ordinary: new Set([...INSTRUCTION_WORDS, ...BRAND_WORDS]) },
+  // "H/O Ramesh" (husband of), but not a history: "H/O asthma".
+  { re: /\b[Hh]\/[Oo]\s*(\p{Lu}[\p{L}\p{M}]*)/gu, ordinary: new Set([...INSTRUCTION_WORDS, ...HISTORY_WORDS]) },
   { re: /\bc\/o\s*([\p{L}\p{M}]+)/giu, ordinary: words("pain fever cough cold headache vomiting nausea itching acidity weakness giddiness constipation diarrhea diarrhoea") },
   // Any word after "patient" that instructions do not normally use there may be a name, also in lower case.
   { re: /\b(?:patient|pt)(?:\s+is)?\s+([\p{L}\p{M}]+)/giu, ordinary: PATIENT_ORDINARY },
@@ -184,6 +203,12 @@ function hasLabelledValue(s: string): boolean {
   });
 }
 
+/** "Day 0, 3, 7, 14, 28": small, rising day numbers in a list after the word "day" are a schedule, not a phone number. */
+function isDaySchedule(before: string, run: string, groups: string[]): boolean {
+  if (!/\b(?:days?|on\s+days?)\s*$/i.test(before) || !/^\d{1,2}(?:\s*,\s*\d{1,2})+$/.test(run)) return false;
+  return groups.every((g, i) => i === 0 || Number(g) > Number(groups[i - 1]));
+}
+
 /**
  * True when the text may identify a patient. It refuses when unsure: a false alarm only costs the AI draft.
  * Limit: a bare name with no label, title or cue ("For Asha Sharma") cannot be told apart from ordinary words here.
@@ -197,7 +222,7 @@ export function looksIdentifying(text: string): boolean {
     const groups = run[0].match(/\d+/g) ?? [];
     const isDose = groups.join("").length <= 8 && groups.every((g) => g.length <= 4)
       && DOSE_UNIT_NEXT.test(s.slice(run.index + run[0].length));
-    if (!isDose) return true;
+    if (!isDose && !isDaySchedule(s.slice(0, run.index), run[0], groups)) return true;
   }
   return false;
 }
