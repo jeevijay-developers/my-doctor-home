@@ -311,9 +311,9 @@ describe("PrescriptionForm with the previous prescriptions panel", () => {
   it("is absent with smart prescribing off", async () => {
     erx.enabled = false;
     const dialog = await openNewRx();
-    fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
+    fireEvent.click(await within(dialog).findByRole("combobox", { name: /^patient(:|$)/i }));
     fireEvent.click(await screen.findByRole("option", { name: "Aaryan (8871876376)" }, { timeout: 4000 }));
-    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Aaryan"));
     expect(within(dialog).queryByRole("button", { name: /Previous prescriptions/ })).toBeNull();
     const asked = mock.current.opsOf("prescriptions").some((q: any) => mock.current.hasOp(q, "eq", "patient_id", PAT));
     expect(asked).toBe(false);

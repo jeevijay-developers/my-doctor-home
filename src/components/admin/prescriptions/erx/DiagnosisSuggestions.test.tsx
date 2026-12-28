@@ -319,7 +319,7 @@ describe("DiagnosisSuggestions in the prescription form", () => {
 
   const openForm = async () => {
     const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
-    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Aaryan"));
     return dialog;
   };
   const names = (dialog: HTMLElement) => within(dialog).getAllByPlaceholderText("e.g. Paracetamol").map((i) => (i as HTMLInputElement).value);

@@ -1,4 +1,5 @@
-import { isOffered, showsComplaint, vitalFields } from "./config";
+import { SCHEDULE_EXTRA_KEY } from "@/lib/rx/patientSchedule";
+import { blockEnabled, isOffered, showsComplaint, vitalFields } from "./config";
 import { parseToothMap } from "./teeth";
 import { computeBmi, cleanVital, vitalError } from "./vitals";
 import {
@@ -99,6 +100,11 @@ function cleanBuiltinAnswers(config: TemplateConfig, extra: Record<string, unkno
   if (showsComplaint(config, "symptoms")) {
     const v = shortText(extra[SYS_SYMPTOMS], 500);
     if (v) out[SYS_SYMPTOMS] = v;
+  }
+  // The patient-schedule choice rides with the answers; it only exists where the template prints medicines.
+  const schedule = extra[SCHEDULE_EXTRA_KEY];
+  if ((schedule === "en" || schedule === "hi" || schedule === "both") && blockEnabled(config, "medicines")) {
+    out[SCHEDULE_EXTRA_KEY] = schedule;
   }
   const fields = vitalFields(config);
   for (const k of fields) {

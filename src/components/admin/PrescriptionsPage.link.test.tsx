@@ -73,7 +73,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
 
   it("opens prefilled from the appointment and clears the params", async () => {
     const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
-    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Aaryan"));
     expect(within(dialog).getByLabelText("Age")).toHaveValue("34");
     expect(within(dialog).getByRole("combobox", { name: /consultation type/i })).toHaveTextContent("Video");
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/admin\/prescriptions\/new$/);
@@ -97,7 +97,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
 
   it("opens from a patient link with no appointment or consult mode stored", async () => {
     const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
-    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Aaryan"));
     const row = await save(dialog);
     expect(row).toMatchObject({ patient_id: PAT });
     expect(row).not.toHaveProperty("appointment_id");
@@ -183,7 +183,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
 
   it("changing the patient drops the appointment link and the consult mode, and the select says so", async () => {
     const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
-    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Aaryan"));
     expect(within(dialog).getByRole("combobox", { name: /consultation type/i })).toHaveTextContent("Video");
     fireEvent.click(within(dialog).getByRole("button", { name: /clear patient/i }));
     await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /consultation type/i })).not.toHaveTextContent("Video"));
@@ -205,7 +205,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
     mock.current.tables.patient_visits = { data: [{ id: "v1", reason_for_visit: "Fever", symptoms: "" }], error: null };
     const dialog = await openNewRx();
     expect(within(dialog).queryByRole("combobox", { name: /consultation type/i })).not.toBeInTheDocument();
-    fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
+    fireEvent.click(await within(dialog).findByRole("combobox", { name: /^patient(:|$)/i }));
     fireEvent.click(await screen.findByRole("option", { name: "Aaryan (8871876376)" }, { timeout: 4000 }));
     await screen.findByText(/Filled in from this patient's visit/);
     const row = await save(dialog);

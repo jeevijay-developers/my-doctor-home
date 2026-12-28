@@ -13,6 +13,8 @@ import { logErxEvent } from "@/lib/rx/events";
 import type { PreviousRx } from "@/lib/rx/previous";
 import { buildSafetyRecord } from "@/lib/rx/safetyApi";
 import { usualKey } from "@/lib/rx/usual";
+import { SCHEDULE_EXTRA_KEY, type ScheduleChoice } from "@/lib/rx/patientSchedule";
+import { readRememberedSchedule, rememberSchedule } from "@/lib/rx/scheduleChoice";
 import { useRxSets } from "./erx/useRxSets";
 import { addFavoriteToForm, applySetToForm, hasFavoriteLine, lineToFormItem, type RxFavorite, type RxSet } from "@/lib/rx/sets";
 import type { RxPrefill } from "./erx/useRxPrefill";
@@ -77,6 +79,10 @@ export function useNewPrescription({
   // Copy the saved medicines to the patient's current medicines (smart prescribing only; ticked by default).
   const [addToCurrent, setAddToCurrent] = useState(true);
   const [formExtra, setFormExtra] = useState<Record<string, unknown>>({});
+  // The patient-schedule choice: kept apart from formExtra so changing patient or template never clears it. Starts on
+  // what this browser last picked (nothing, i.e. Off, until someone picks).
+  const [schedule, setSchedule] = useState<ScheduleChoice | null>(readRememberedSchedule);
+  const chooseSchedule = (choice: ScheduleChoice | null) => { setSchedule(choice); rememberSchedule(choice); };
   // The safety panel's answer. Null when the panel is not on screen (smart prescribing off, or no medicines section).
   const [safety, setSafety] = useState<SafetyState | null>(null);
   const loggedAlerts = useRef(new Set<string>());
@@ -306,7 +312,7 @@ export function useNewPrescription({
   };
 
   // A Save pressed before the safety check has answered: what was on the form at that moment, saved once it answers.
-  const content = [form, formMedicines, formExtra, rxDoctor, formTemplateId, consultMode];
+  const content = [form, formMedicines, formExtra, rxDoctor, formTemplateId, consultMode, schedule];
   const [waitingToSave, setWaitingToSave] = useState<typeof content | null>(null);
 
   const resetLinks = () => { setWaitingToSave(null); loggedAlerts.current = new Set(); copiedFields.current = {}; prefillAppt.current = null; consultTouched.current = false; setConsultMode(""); setAddToCurrent(true); };
@@ -327,7 +333,7 @@ export function useNewPrescription({
     if (needsDoctorPick && !rxDoctor) { toast.error(practitionerErrorMessage("PRACTITIONER_REQUIRED")); scrollToFirstError(["new-rx-doctor"]); return; }
     if (safety && !safety.settled) { setWaitingToSave(content); return; }
     if (safety && safety.missing > 0) { toast.error("Write a reason for each serious safety alert to continue."); return; }
-    const extra = cleanExtra(formConfig, formExtra);
+    const extra = cleanExtra(formConfig, schedule ? { ...formExtra, [SCHEDULE_EXTRA_KEY]: schedule } : formExtra);
     // types.ts lags the new columns, so they travel as a cast object (empty unless they carry data).
     // The appointment applies to the patient it was for; one opened without a patient record may be linked to
     // any patient the user picks (the database allows it).
@@ -379,6 +385,7 @@ export function useNewPrescription({
     setForm(emptyForm);
     setFormMedicines([]);
     setFormExtra({});
+    setSchedule(readRememberedSchedule());
     templateTouched.current = false;
     doctorTouched.current = false;
     baselineForm.current = emptyForm;
@@ -424,7 +431,7 @@ export function useNewPrescription({
     || consultTouched.current;
 
   return {
-    dirty, form, setForm, formMedicines, setFormMedicines, formExtra, setFormExtra, formConfig, formDoctor,
+    dirty, form, setForm, formMedicines, setFormMedicines, formExtra, setFormExtra, schedule, chooseSchedule, formConfig, formDoctor,
     formTemplate, pickerTemplates, templateTouched, setFormTemplateId,
     rxDoctor, rxDoctorHint, chooseNewDoctor, suggestDoctor,
     consultMode, setConsultMode, consultTouched, prefillAppt,

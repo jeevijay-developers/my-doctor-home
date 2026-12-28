@@ -16,6 +16,8 @@ import {
 } from "@/lib/prescriptionTemplate/types";
 import ToothChartView from "./prescription-slip/ToothChartView";
 import PainScaleView from "./prescription-slip/PainScaleView";
+import PatientSchedule from "./prescription-slip/PatientSchedule";
+import { scheduleChoice } from "@/lib/rx/patientSchedule";
 
 /** First line of a medicine: the generic in capitals with the brand in brackets, else the name as always printed. */
 export function medicineTitle(m: MedicineItem): string {
@@ -318,6 +320,7 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
               ) : (
                 <p className="text-[14px] text-gray-400 italic">No medications recorded</p>
               )}
+              <PatientSchedule medicines={prescription.medicines ?? []} choice={scheduleChoice(prescription.extra)} accent={accent} />
             </div>
           </div>
         );
