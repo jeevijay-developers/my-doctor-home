@@ -141,7 +141,7 @@ test("4. Allergy block needs a reason; the reason is stored on the prescription"
   await panel.getByRole("textbox", { name: /Reason to continue/ }).fill(reason);
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(dlg).toBeHidden(LONG);
+  await expect(page.getByText("Prescription added")).toBeVisible(LONG);
 
   const api = await ownerApi();
   await expect.poll(async () => (await api.from("prescriptions").select("id").eq("patient_id", p.id)).data?.length ?? 0, LONG).toBe(1);

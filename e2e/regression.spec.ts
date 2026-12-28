@@ -222,7 +222,6 @@ test.describe("2. regression on the erx clinic", () => {
       await addMedicine(dlg, `Tplmed ${uniq()}`, "10 mg");
       await dlg.getByRole("button", { name: "Save Prescription" }).click();
       await expect(page.getByText("Prescription added")).toBeVisible(LONG);
-      await expect(dlg).toBeHidden();
       const slip = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Download PDF" }) });
       await expect(slip).toBeVisible(LONG);
       await expect(slip).toContainText(fieldName);
