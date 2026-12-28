@@ -25,7 +25,6 @@ import DiagnosisSuggestions from "./prescriptions/erx/DiagnosisSuggestions";
 import PreviousRxPanel from "./prescriptions/erx/PreviousRxPanel";
 import SafetyPanel from "./prescriptions/erx/SafetyPanel";
 import PatientFlagsStrip from "./prescriptions/erx/PatientFlagsStrip";
-import AiInstructionsAssist from "./prescriptions/erx/AiInstructionsAssist";
 import { useRxPrefill } from "./prescriptions/erx/useRxPrefill";
 import { MedicinesEditor } from "./prescriptions/MedicinesEditor";
 import PatientScheduleSelect from "./prescriptions/PatientScheduleSelect";
@@ -114,10 +113,6 @@ const NewPrescriptionPage = () => {
       onRepeat={repeatPrevious}
       canCopy={blockEnabled(formConfig, "medicines")}
     />
-  );
-  // The fixed patient schedule already says it all; a second, AI-worded copy would be a fourth repeat of each medicine.
-  const aiAssist = erxEnabled && !schedule && blockEnabled(formConfig, "medicines") && (
-    <AiInstructionsAssist medicines={formMedicines} patientId={form.patient_id} />
   );
 
   return (
@@ -254,7 +249,6 @@ const NewPrescriptionPage = () => {
                       </div>
                     )}
                   />
-                  {!desktop && aiAssist}
                   {reasonsMissing && (
                     <p id="new-rx-reasons-missing" className="text-xs text-destructive">Write a reason for each serious safety alert to save.</p>
                   )}
@@ -265,7 +259,6 @@ const NewPrescriptionPage = () => {
                     {flagsStrip}
                     {safetyPanel}
                     {previousRx}
-                    {aiAssist}
                   </RxSideRail>
                 )}
               </div>

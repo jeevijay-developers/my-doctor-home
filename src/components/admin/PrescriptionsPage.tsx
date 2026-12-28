@@ -17,7 +17,6 @@ import { slipDoctor } from "@/lib/practitioners/slipDoctor";
 import { usePrescriptionTemplates } from "@/hooks/usePrescriptionTemplates";
 import { useErxAccess } from "@/hooks/useErxAccess";
 import FollowUpsDue from "./prescriptions/erx/FollowUpsDue";
-import AiClinicSwitch from "./prescriptions/erx/AiClinicSwitch";
 import PrescriptionList, { BulkDeleteDialog } from "./prescriptions/PrescriptionList";
 import { useRxDispenseSummary } from "@/hooks/useRxDispenseSummary";
 import PrescriptionDetailSheet from "./prescriptions/PrescriptionDetailSheet";
@@ -275,7 +274,6 @@ const PrescriptionsPage = () => {
         </div>
       </div>
 
-      {erxEnabled && <AiClinicSwitch />}
 
       <FollowUpsDue practitionerId={isMulti && doctorFilter !== ALL_DOCTORS ? doctorFilter : null} refreshKey={rxVersion} />
 

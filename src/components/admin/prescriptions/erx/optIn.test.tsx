@@ -3,7 +3,6 @@ import { render, screen } from "@testing-library/react";
 import PatientFlagsStrip from "./PatientFlagsStrip";
 import PreviousRxPanel from "./PreviousRxPanel";
 import QuickAddPanel from "./QuickAddPanel";
-import AiInstructionsAssist from "./AiInstructionsAssist";
 import SafetyPanel from "./SafetyPanel";
 import { emptyMedicineFormItem } from "../rxShared";
 import { MedicinesEditor } from "../MedicinesEditor";
@@ -12,7 +11,6 @@ vi.mock("@/hooks/useErxAccess", () => ({ useErxAccess: () => ({ enabled: true, l
 vi.mock("@/hooks/useProfile", () => ({ useProfile: () => ({ profile: { id: "doc-1" }, can: () => false, role: "owner" }) }));
 vi.mock("@/hooks/usePharmacyAccess", () => ({ usePharmacyAccess: () => ({ visible: false }) }));
 vi.mock("@/lib/rx/previous", async (orig) => ({ ...(await orig<object>()), fetchPreviousPrescriptions: vi.fn().mockResolvedValue([{ id: "r1", date: "2026-12-01", diagnosis: "Fever", medicines: [], medications: "", advice: null, diet_advice: null, lifestyle_advice: null, practitioner_id: null }]) }));
-vi.mock("@/lib/rx/aiAssist", async (orig) => ({ ...(await orig<object>()), fetchAiAccess: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn().mockResolvedValue({ data: null, error: null }), from: vi.fn(), auth: {} } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 Element.prototype.scrollIntoView = vi.fn();
@@ -47,13 +45,6 @@ describe("opt-in className / defaultOpen props", () => {
     unmount();
     render(<QuickAddPanel {...props} defaultOpen={false} />);
     expect(screen.getByRole("button", { name: "Quick add" })).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("AiInstructionsAssist merges className", async () => {
-    const meds = [{ ...emptyMedicineFormItem(), name: "Dolo", strength: "650 mg" }];
-    const { container } = render(<AiInstructionsAssist medicines={meds} patientId="p1" className="rail" />);
-    await screen.findByRole("button", { name: /draft patient instructions/i });
-    expect(container.querySelector(".rail")).not.toBeNull();
   });
 
   it("MedicinesEditor merges className and keeps the label as sr-only with hideHeading", () => {

@@ -1,4 +1,4 @@
-// Daily spending guard for the Gemini-backed functions (ai-blog-writer, ai-blog-banner, ai-bio-writer, erx-ai-assist).
+// Daily spending guard for the Gemini-backed functions (ai-blog-writer, ai-blog-banner, ai-bio-writer).
 //
 // Each function already has a per-doctor HOURLY limit. This adds two more checks, both fixed UTC-day windows
 // stored by consume_rate_limit:
@@ -7,18 +7,17 @@
 //      (trials, sign-ups) are used. Worst case per feature per day = global limit x cost of one call.
 //
 // Limits are plain numbers with defaults below and can be changed WITHOUT a deploy of code, only a secret:
-//   AI_LIMIT_<KIND>_DOCTOR_DAILY, AI_LIMIT_<KIND>_GLOBAL_DAILY   (KIND = BLOG | BANNER | BIO | ERX)
+//   AI_LIMIT_<KIND>_DOCTOR_DAILY, AI_LIMIT_<KIND>_GLOBAL_DAILY   (KIND = BLOG | BANNER | BIO)
 // e.g. `supabase secrets set AI_LIMIT_BANNER_GLOBAL_DAILY=0` switches that feature off for everyone
 // (consume_rate_limit refuses any limit below 1).
 import { enforceRateLimit } from "./rateLimit.ts";
 
-export type AiKind = "blog" | "banner" | "bio" | "erx";
+export type AiKind = "blog" | "banner" | "bio";
 
 export const AI_DAILY_DEFAULTS: Record<AiKind, { doctor: number; global: number }> = {
   blog: { doctor: 40, global: 1500 },
   banner: { doctor: 25, global: 600 }, // images cost the most per call
   bio: { doctor: 30, global: 1000 },
-  erx: { doctor: 60, global: 1500 }, // "doctor" is the clinic: its logins share one day
 };
 
 const DAY_SECONDS = 24 * 60 * 60;
