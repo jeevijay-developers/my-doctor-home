@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DigitsInput } from "@/components/ui/digits-input";
 import { AmountInput } from "@/components/ui/amount-input";
+import { cn } from "@/lib/utils";
 import PatientCombobox from "./PatientCombobox";
 import { patientDefaults, type PatientOption } from "@/lib/prescriptionPatient";
 
@@ -25,13 +26,15 @@ type Props = {
   practitionerId?: string | null;
   value: PatientFieldsValue;
   onChange: (patch: Partial<PatientFieldsValue>) => void;
+  /** "grid" lays the fields out for a wide page (patient search on its own row, then four columns). Default "stack" is unchanged. */
+  layout?: "stack" | "grid";
 };
 
 // The patient / date / age / weight block shared by the Add and Edit prescription forms.
 // Patients are found by a server-side search (name or phone). Choosing one fills their name, age
 // and weight, so the name field is hidden; age and weight stay editable because they change
 // between visits. The stored name is shown on the picker, so it is never lost.
-const PrescriptionPatientFields = ({ idPrefix, selectLabel, clinicId, practitionerId, value, onChange }: Props) => {
+const PrescriptionPatientFields = ({ idPrefix, selectLabel, clinicId, practitionerId, value, onChange, layout = "stack" }: Props) => {
   const linked = !!value.patient_id;
   const [picked, setPicked] = useState<PatientOption | null>(null);
   const label = picked && picked.id === value.patient_id ? `${picked.name} (${picked.phone})` : value.patient_name;
@@ -45,8 +48,9 @@ const PrescriptionPatientFields = ({ idPrefix, selectLabel, clinicId, practition
     onChange({ patient_id: "", patient_name: "", patient_age: "", patient_weight: "" });
   };
 
+  const grid = layout === "grid";
   const dateField = (
-    <div className="space-y-1.5">
+    <div className={cn("space-y-1.5", grid && "col-span-2")}>
       <Label htmlFor={`${idPrefix}-date`} className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" /> Date</Label>
       <Input id={`${idPrefix}-date`} type="date" value={value.date} onChange={(e) => onChange({ date: e.target.value })} className="h-10" />
     </div>
@@ -64,8 +68,7 @@ const PrescriptionPatientFields = ({ idPrefix, selectLabel, clinicId, practition
     </div>
   );
 
-  return (
-    <>
+  const patientPicker = (
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label htmlFor={`${idPrefix}-patient`}>{selectLabel}</Label>
@@ -84,6 +87,30 @@ const PrescriptionPatientFields = ({ idPrefix, selectLabel, clinicId, practition
           onSelect={choose}
         />
       </div>
+  );
+
+  if (grid) {
+    return (
+      <>
+        {patientPicker}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4" data-testid="patient-fields-grid">
+          {!linked && (
+            <div className="col-span-2 space-y-1.5">
+              <Label htmlFor={`${idPrefix}-name`} className="flex items-center gap-1.5"><User className="h-3.5 w-3.5" /> Patient Name *</Label>
+              <Input id={`${idPrefix}-name`} value={value.patient_name} onChange={(e) => onChange({ patient_name: e.target.value })} className="h-10" />
+            </div>
+          )}
+          {dateField}
+          {ageField}
+          {weightField}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {patientPicker}
       {linked ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {dateField}

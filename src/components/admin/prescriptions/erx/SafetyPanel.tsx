@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { AlertTriangle, Info, OctagonAlert } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useErxAccess } from "@/hooks/useErxAccess";
 import { useProfile } from "@/hooks/useProfile";
@@ -39,6 +40,7 @@ type Props = {
   onState?: (state: SafetyState | null) => void;
   /** Alerts already logged in this form session. */
   logged?: MutableRefObject<Set<string>>;
+  className?: string;
 };
 
 /** The patient's record can change while the form is open: Save does not rely on an answer older than this. */
@@ -228,7 +230,7 @@ function useFirstLoadPending(patientId: string, loading: boolean): boolean {
   return loading && gaveUp !== patientId;
 }
 
-const Panel = ({ patientId, medicines, consultMode = "", flush = false, onState, logged }: Props) => {
+const Panel = ({ patientId, medicines, consultMode = "", flush = false, onState, logged, className }: Props) => {
   const id = useId();
   const currentMeds = useCurrentMedicines(patientId);
   // While the list is read again, the last one read for this patient still counts.
@@ -309,7 +311,7 @@ const Panel = ({ patientId, medicines, consultMode = "", flush = false, onState,
   const serious = alerts.some((a) => a.tier === "block");
 
   return (
-    <section aria-label="Safety checks" className="space-y-2 rounded-md border border-border/60 bg-secondary/30 p-3 text-xs">
+    <section aria-label="Safety checks" className={cn("space-y-2 rounded-md border border-border/60 bg-secondary/30 p-3 text-xs", className)}>
       <div aria-live="polite" className="space-y-2">
         <SafetyAlertList
           alerts={alerts} keys={keys} lines={lines} id={id}
