@@ -115,7 +115,8 @@ const NewPrescriptionPage = () => {
       canCopy={blockEnabled(formConfig, "medicines")}
     />
   );
-  const aiAssist = erxEnabled && blockEnabled(formConfig, "medicines") && (
+  // The fixed patient schedule already says it all; a second, AI-worded copy would be a fourth repeat of each medicine.
+  const aiAssist = erxEnabled && !schedule && blockEnabled(formConfig, "medicines") && (
     <AiInstructionsAssist medicines={formMedicines} patientId={form.patient_id} />
   );
 

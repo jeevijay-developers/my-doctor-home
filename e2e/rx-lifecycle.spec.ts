@@ -251,6 +251,8 @@ test("6. Follow-ups due: overdue, already booked, WhatsApp link and Open patient
   await page.goto("/admin/prescriptions");
   const panel = page.locator("div.rounded-lg.border").filter({ has: page.getByText(/^Follow-ups due/) }).first();
   await expect(panel.getByText(/^Follow-ups due \(\d+\+?\)/)).toBeVisible({ timeout: 30_000 });
+  // The section starts closed.
+  await panel.getByRole("button", { name: /^Follow-ups due/ }).click();
   const rowA = panel.locator("li").filter({ hasText: overdue.patient.name });
   const rowB = panel.locator("li").filter({ hasText: booked.patient.name });
   await expect(rowA).toBeVisible();

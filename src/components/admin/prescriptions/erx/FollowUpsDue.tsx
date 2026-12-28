@@ -71,7 +71,7 @@ const FollowUpsDue = ({ practitionerId, refreshKey, today }: Props) => {
   if (!allowed) return null;
 
   return (
-    <Collapsible defaultOpen className="rounded-lg border bg-card">
+    <Collapsible className="rounded-lg border bg-card">
       <CollapsibleTrigger className="group flex w-full items-center gap-2 px-4 py-3 text-left font-medium">
         <CalendarClock className="h-4 w-4 text-primary" aria-hidden />
         <span>Follow-ups due{state === "ready" ? ` (${rows.length}${truncated ? "+" : ""})` : ""}</span>

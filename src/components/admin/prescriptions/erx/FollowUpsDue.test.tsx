@@ -52,8 +52,13 @@ const row = (o: Record<string, unknown> = {}) => ({
 
 const ok = (rows: unknown[], truncated = false) => ({ rows, truncated });
 
-const renderPanel = (props: Record<string, unknown> = {}) =>
-  render(<MemoryRouter><FollowUpsDue today="2026-12-25" practitionerId={null} {...props} /></MemoryRouter>);
+// The section starts closed; most tests look at its rows, so they open it first (`open: false` keeps it closed).
+const renderPanel = (props: Record<string, unknown> = {}, open = true) => {
+  const view = render(<MemoryRouter><FollowUpsDue today="2026-12-25" practitionerId={null} {...props} /></MemoryRouter>);
+  const trigger = screen.queryByRole("button", { name: /follow-ups due/i });
+  if (open && trigger) fireEvent.click(trigger);
+  return view;
+};
 
 beforeEach(() => {
   m.erx = true;
@@ -78,6 +83,15 @@ describe("FollowUpsDue", () => {
     const { container } = renderPanel();
     expect(container).toBeEmptyDOMElement();
     expect(m.fetch).not.toHaveBeenCalled();
+  });
+
+  it("starts closed and shows the rows once opened", async () => {
+    renderPanel({}, false);
+    const trigger = await screen.findByRole("button", { name: /follow-ups due/i });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Asha")).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(await screen.findByText("Asha")).toBeInTheDocument();
   });
 
   it("asks for the default window and lists the row", async () => {
@@ -243,6 +257,7 @@ describe("PrescriptionsPage wiring", () => {
 
   it("shows the panel with erx on, and does not read again for a search", async () => {
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /follow-ups due/i }));
     expect(await screen.findByText("Asha")).toBeInTheDocument();
     expect(screen.getByText(/Follow-ups due/)).toBeInTheDocument();
     const before = m.fetch.mock.calls.length;

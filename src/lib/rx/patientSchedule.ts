@@ -129,3 +129,40 @@ export function buildSchedule(medicines: MedicineItem[], language: ScheduleLangu
     other: others.filter((o) => o.items.length > 0),
   };
 }
+
+export type ScheduleLine = { language: ScheduleLanguage; text: string };
+export type ScheduleGroupItem = { name: string; lines: ScheduleLine[]; note?: string };
+export type ScheduleGroup = { key: string; labels: { language: ScheduleLanguage; label: string }[]; items: ScheduleGroupItem[] };
+/** One timetable for every chosen language: each medicine appears ONCE, with a line per language under its name. */
+export type ScheduleGroupsView = { titles: { language: ScheduleLanguage; title: string }[]; groups: ScheduleGroup[] };
+
+const lineText = (i: ScheduleItem) => [i.amount, i.food, i.days].filter((s) => s && s.trim() !== "").join(" \u00b7 ");
+
+/**
+ * The timetable for a choice as a single set of groups. The languages are built from the same medicines in the
+ * same order, so their groups and items line up by position. Null when there is nothing to show.
+ */
+export function buildScheduleGroups(medicines: MedicineItem[], choice: ScheduleChoice | null): ScheduleGroupsView | null {
+  if (!choice) return null;
+  const views = scheduleLanguages(choice).map((l) => buildSchedule(medicines, l));
+  const first = views[0];
+  const groupsOf = (v: ScheduleView): { key: string; label: string; items: ScheduleItem[] }[] => [
+    ...v.slots.map((x) => ({ key: x.key, label: x.label, items: x.items })),
+    ...v.other.map((x) => ({ key: x.kind, label: x.label, items: x.items })),
+  ];
+  const lists = views.map(groupsOf);
+  if (lists[0].length === 0) return null;
+  const groups = lists[0].map((g, gi): ScheduleGroup => ({
+    key: g.key,
+    labels: views.map((v, vi) => ({ language: v.language, label: lists[vi][gi].label })),
+    items: g.items.map((it, ii): ScheduleGroupItem => {
+      const note = it.note;
+      return {
+        name: it.name,
+        lines: views.map((v, vi) => ({ language: v.language, text: lineText(lists[vi][gi].items[ii]) })).filter((l) => l.text !== ""),
+        ...(note ? { note } : {}),
+      };
+    }),
+  }));
+  return { titles: views.map((v) => ({ language: v.language, title: v.title })), groups };
+}

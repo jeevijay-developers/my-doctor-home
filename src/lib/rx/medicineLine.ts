@@ -97,6 +97,9 @@ function timingText(m: MedicineItem): string {
   }
 }
 
+/** Only the route ("By mouth"), for a slip whose patient schedule already says when and how much. */
+export const routeText = (m: Pick<MedicineItem, "route">): string => (m.route ? ROUTE_TEXT[m.route] : "");
+
 /**
  * How to take the medicine, in readable words for the slip. A line without v2 keys reads exactly as the slip
  * always printed it. `generic` and `instruction` are not included: they are printed on their own lines.

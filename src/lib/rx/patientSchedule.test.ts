@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyMedicineItem, type MedicineItem } from "@/lib/prescriptionMedicines";
-import { buildSchedule, scheduleChoice, scheduleLanguages, type ScheduleView } from "./patientSchedule";
+import { buildSchedule, buildScheduleGroups, scheduleChoice, scheduleLanguages, type ScheduleView } from "./patientSchedule";
 import { SCHEDULE_TEXT } from "./patientScheduleText";
 
 const med = (o: Partial<MedicineItem> = {}): MedicineItem => ({
@@ -228,5 +228,35 @@ describe("a plain line with no time of day", () => {
     expect(en.other[0].kind).toBe("unscheduled");
     expect(en.other[0].items[0].name).toBe("Zincovit");
     expect(buildSchedule([m], "hi").other[0].label).toContain("डॉक्टर");
+  });
+});
+
+describe("buildScheduleGroups", () => {
+  const m = (over: Partial<MedicineItem> = {}): MedicineItem => ({ ...emptyMedicineItem(), name: "Avifed", strength: "10 mg", morning: 1, durationDays: 5, dose_amount: 1, unit: "tablet", ...over });
+
+  it("names each medicine once and gives a line per language for 'both'", () => {
+    const v = buildScheduleGroups([m()], "both")!;
+    expect(v.titles.map((t) => t.language)).toEqual(["en", "hi"]);
+    expect(v.groups).toHaveLength(1);
+    expect(v.groups[0].items).toHaveLength(1);
+    expect(v.groups[0].labels.map((l) => l.language)).toEqual(["en", "hi"]);
+    expect(v.groups[0].items[0].lines.map((l) => l.language)).toEqual(["en", "hi"]);
+    expect(v.groups[0].items[0].lines[0].text).toBe("1 tablet · After food · 5 days");
+  });
+
+  it("gives one line for a single language, in the order slots then other groups", () => {
+    const v = buildScheduleGroups([m({ sos: true, max_per_day: 3, morning: 0 }), m({ name: "Zinc", morning: 0, evening: 1 })], "en")!;
+    expect(v.groups.map((g) => g.key)).toEqual(["night", "sos"]);
+    expect(v.groups.every((g) => g.items.every((i) => i.lines.length === 1))).toBe(true);
+  });
+
+  it("keeps the doctor's note once and unchanged", () => {
+    const v = buildScheduleGroups([m({ instruction: "रात को लें" })], "both")!;
+    expect(v.groups[0].items[0].note).toBe("रात को लें");
+  });
+
+  it("is null with no choice or nothing to show", () => {
+    expect(buildScheduleGroups([m()], null)).toBeNull();
+    expect(buildScheduleGroups([m({ name: "" })], "both")).toBeNull();
   });
 });
