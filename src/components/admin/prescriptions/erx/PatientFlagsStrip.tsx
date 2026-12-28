@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchPatientContext, type PatientContext } from "@/lib/rx/patientContext";
 import { useProfile } from "@/hooks/useProfile";
+import { cn } from "@/lib/utils";
 
 const chip = "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium";
 const RED = "border-destructive/40 bg-destructive/10 text-destructive";
@@ -28,7 +29,7 @@ async function mayBeHidden(clinicId: string | undefined, patientId: string): Pro
 type Loaded = { patientId: string; ctx: PatientContext; hidden: boolean };
 
 /** Allergies and clinical flags of the chosen patient, shown as soon as a patient is picked (smart prescribing only). */
-const PatientFlagsStrip = ({ patientId }: { patientId: string }) => {
+const PatientFlagsStrip = ({ patientId, className }: { patientId: string; className?: string }) => {
   const { can, role, profile } = useProfile();
   const allowed = can("patients.medical_records");
   const clinicId = profile?.id;
@@ -58,7 +59,7 @@ const PatientFlagsStrip = ({ patientId }: { patientId: string }) => {
 
   if (!patientId) return null;
   if (!allowed) {
-    return <p className="text-xs text-muted-foreground rounded-md border bg-card px-3 py-2" role="status">Allergies not shown: no access to medical records.</p>;
+    return <p className={cn("text-xs text-muted-foreground rounded-md border bg-card px-3 py-2", className)} role="status">Allergies not shown: no access to medical records.</p>;
   }
   // While reading again after a refresh the last answer for this patient stays on screen.
   const current = loaded?.patientId === patientId ? loaded : null;
@@ -68,7 +69,7 @@ const PatientFlagsStrip = ({ patientId }: { patientId: string }) => {
   const isDrug = (a: { type: string; drug_id: string | null }) => a.type === "drug" || !!a.drug_id;
 
   return (
-    <div className="space-y-1.5 rounded-md border bg-card px-3 py-2" aria-label="Patient allergies and flags" aria-live="polite">
+    <div className={cn("space-y-1.5 rounded-md border bg-card px-3 py-2", className)} aria-label="Patient allergies and flags" aria-live="polite">
       {!ctx ? (
         <p className="text-xs text-muted-foreground">Checking allergies and flags...</p>
       ) : !ctx.ok ? (

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { DigitsInput } from "@/components/ui/digits-input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { parseMedicineItems, type MedicineItem } from "@/lib/prescriptionMedicines";
 import { usePharmacyAccess } from "@/hooks/usePharmacyAccess";
@@ -362,7 +363,7 @@ const RecentStrip = ({ items, practitionerId, scope, onAdd, onUndo }: RecentStri
 // The "+ Add Medicine" list — one instance rendered in the New Prescription
 // dialog, another in the Edit form, each bound to its own state array.
 export const MedicinesEditor = ({
-  items, onChange, onSaveFavorite, practitionerId,
+  items, onChange, onSaveFavorite, practitionerId, className, hideHeading,
 }: {
   items: MedicineFormItem[];
   onChange: (next: MedicineFormItem[]) => void;
@@ -370,6 +371,9 @@ export const MedicinesEditor = ({
   onSaveFavorite?: (item: MedicineFormItem) => void;
   /** Whose usual doses and recent medicines to offer. Absent: a doctor login's own; others get the whole clinic in a single-doctor clinic and nothing in a multi-doctor one. */
   practitionerId?: string | null;
+  className?: string;
+  /** The page draws its own section title: the "Medicines" label stays in the DOM, screen-reader only. */
+  hideHeading?: boolean;
 }) => {
   const { profile, role, myPractitionerId, authUserId } = useProfile();
   const { isMulti, loading: doctorsLoading } = usePractitioners();
@@ -462,8 +466,8 @@ export const MedicinesEditor = ({
     linkCatalogItem(index, sub.itemId, sub.strength);
   };
   return (
-  <div className="space-y-1.5">
-    <Label className="flex items-center gap-1.5"><Pill className="h-3.5 w-3.5" /> Medicines</Label>
+  <div className={cn("space-y-1.5", className)}>
+    <Label className={cn("flex items-center gap-1.5", hideHeading && "sr-only")}><Pill className="h-3.5 w-3.5" /> Medicines</Label>
     {suggest && (
       <RecentStrip
         key={`${usualScope}|${historyOf ?? ""}`}

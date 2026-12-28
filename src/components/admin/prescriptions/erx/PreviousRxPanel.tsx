@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Copy, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useErxAccess } from "@/hooks/useErxAccess";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
@@ -22,6 +23,9 @@ type Props = {
   onRepeat: (rx: PreviousRx) => void;
   /** False when the chosen template has no medicines section: nothing could be copied onto the slip. */
   canCopy?: boolean;
+  className?: string;
+  /** Start expanded (the page keeps the list open in its side rail). */
+  defaultOpen?: boolean;
 };
 
 const label = (m: MedicineItem) => `${m.name} ${m.strength}`.trim();
@@ -34,10 +38,10 @@ const shortDate = (iso: string) => {
 };
 
 /** The patient's last prescriptions, with one-tap copy of a line or the whole slip. Smart prescribing only. */
-const PreviousRxPanel = ({ patientId, practitionerId, medicines, doctorName, onCopyLine, onRepeat, canCopy = true }: Props) => {
+const PreviousRxPanel = ({ patientId, practitionerId, medicines, doctorName, onCopyLine, onRepeat, canCopy = true, className, defaultOpen = false }: Props) => {
   const { enabled } = useErxAccess();
   const [list, setList] = useState<PreviousRx[]>([]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [confirm, setConfirm] = useState<PreviousRx | null>(null);
   const [repeated, setRepeated] = useState<PreviousRx | null>(null);
 
@@ -65,7 +69,7 @@ const PreviousRxPanel = ({ patientId, practitionerId, medicines, doctorName, onC
   const askRepeat = (rx: PreviousRx) => (current.length > 0 ? setConfirm(rx) : doRepeat(rx));
 
   return (
-    <section aria-label="Previous prescriptions" className="space-y-2 rounded-md border border-border/60 bg-secondary/30 p-3">
+    <section aria-label="Previous prescriptions" className={cn("space-y-2 rounded-md border border-border/60 bg-secondary/30 p-3", className)}>
       <button
         type="button"
         className="flex w-full items-center gap-1 text-left text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

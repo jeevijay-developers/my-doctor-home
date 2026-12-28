@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Copy, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { draftInstructions, fetchAiAccess, linesForAssist, type AssistLanguage } from "@/lib/rx/aiAssist";
@@ -10,13 +11,14 @@ type Props = {
   medicines: MedicineFormItem[];
   /** Only used to drop the draft when the patient changes; it is never sent. */
   patientId: string;
+  className?: string;
 };
 
 /**
  * Asks for a plain-language draft of the medicine lines. It has no way to write into the prescription: the doctor
  * reads it, edits it and copies it. The draft lives only here and goes when the lines, patient or language change.
  */
-const AiInstructionsAssist = ({ medicines, patientId }: Props) => {
+const AiInstructionsAssist = ({ medicines, patientId, className }: Props) => {
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [language, setLanguage] = useState<AssistLanguage>("en");
   const [draft, setDraft] = useState<string | null>(null);
@@ -76,7 +78,7 @@ const AiInstructionsAssist = ({ medicines, patientId }: Props) => {
   };
 
   return (
-    <div className="space-y-2">
+    <div className={cn("space-y-2", className)}>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" onClick={ask} disabled={busy}>
           <Sparkles className="h-4 w-4 mr-1" aria-hidden /> {busy ? "Drafting…" : "Draft patient instructions"}

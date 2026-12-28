@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { Star, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { useErxAccess } from "@/hooks/useErxAccess";
 import { addFavoriteToForm, buildSetPayload, setPayloadProblem, type RxFavorite, type RxSet, type SetFormFields } from "@/lib/rx/sets";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -21,13 +22,19 @@ type Props = {
   onApplySet: (set: RxSet) => void;
   /** Ctrl+Z after a favourite was added: take that line out again. Absent: nothing to undo in the form. */
   onUndoFavorite?: (fav: RxFavorite) => boolean | void;
+  className?: string;
+  defaultOpen?: boolean;
 };
 
 /** Favourite medicines (one tap) and saved sets above the medicine rows. Smart prescribing only. */
-const QuickAddPanel = ({ api, medicines, form, onAddFavorite, onApplySet, onUndoFavorite }: Props) => {
+const QuickAddPanel = ({ api, medicines, form, onAddFavorite, onApplySet, onUndoFavorite, className, defaultOpen }: Props) => {
   const { enabled } = useErxAccess();
   const lastAdded = useRef<RxFavorite | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
+  // defaultOpen given = the panel can be folded away (the new-prescription page); absent = always open, as before.
+  const foldable = defaultOpen !== undefined;
+  const [open, setOpen] = useState(defaultOpen ?? true);
+  const bodyHidden = foldable && !open;
   const [pendingDelete, setPendingDelete] = useState<{ kind: "favourite" | "set"; id: string; label: string } | null>(null);
   if (!enabled) return null;
   // Two favourites of one medicine can differ only in their dose: show the dose so a tap is never a guess.
@@ -48,9 +55,21 @@ const QuickAddPanel = ({ api, medicines, form, onAddFavorite, onApplySet, onUndo
   const payload = buildSetPayload(medicines, form);
 
   return (
-    <section aria-label="Quick add" className="space-y-2 rounded-md border border-border/60 bg-secondary/30 p-3">
+    <section aria-label="Quick add" className={cn("space-y-2 rounded-md border border-border/60 bg-secondary/30 p-3", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-foreground">Quick add</h3>
+        {foldable ? (
+          <h3 className="text-xs font-semibold text-foreground">
+            <button
+              type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+              className="flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {open ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
+              Quick add
+            </button>
+          </h3>
+        ) : (
+          <h3 className="text-xs font-semibold text-foreground">Quick add</h3>
+        )}
         {api.canWrite && (
           <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => setSaveOpen(true)}>
             Save current slip as set
@@ -59,7 +78,7 @@ const QuickAddPanel = ({ api, medicines, form, onAddFavorite, onApplySet, onUndo
       </div>
 
       {api.favorites.length > 0 && (
-        <div className="space-y-1">
+        <div className={cn("space-y-1", bodyHidden && "hidden")}>
           <p className="text-xs text-muted-foreground">Favourites</p>
           <SuggestionStrip
             label="Favourite medicines"
@@ -95,7 +114,7 @@ const QuickAddPanel = ({ api, medicines, form, onAddFavorite, onApplySet, onUndo
       )}
 
       {api.sets.length > 0 && (
-        <div className="space-y-1">
+        <div className={cn("space-y-1", bodyHidden && "hidden")}>
           <p className="text-xs text-muted-foreground">Sets</p>
           <ul className="max-h-40 space-y-1 overflow-y-auto">
             {api.sets.map((s) => (
