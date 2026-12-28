@@ -7,6 +7,7 @@ import type { MedicineItem } from "@/lib/prescriptionMedicines";
 import PreviousRxPanel from "./PreviousRxPanel";
 import PrescriptionsPage from "../../PrescriptionsPage";
 import { MemoryRouter } from "react-router-dom";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
@@ -183,8 +184,7 @@ describe("PrescriptionForm with the previous prescriptions panel", () => {
     return savedRows()[0];
   };
   const openForm = async () => {
-    render(<MemoryRouter initialEntries={[`/admin/prescriptions?new=1&patient=${PAT}`]}><PrescriptionsPage /></MemoryRouter>);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
     await within(dialog).findByRole("button", { name: /Previous prescriptions/ });
     fireEvent.click(within(dialog).getByRole("button", { name: /Previous prescriptions/ }));
     return dialog;
@@ -310,9 +310,7 @@ describe("PrescriptionForm with the previous prescriptions panel", () => {
 
   it("is absent with smart prescribing off", async () => {
     erx.enabled = false;
-    render(<MemoryRouter initialEntries={["/admin/prescriptions"]}><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx();
     fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
     fireEvent.click(await screen.findByRole("option", { name: "Aaryan (8871876376)" }, { timeout: 4000 }));
     await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));

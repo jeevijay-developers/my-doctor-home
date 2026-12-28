@@ -38,16 +38,25 @@ function errorGuard(page: Page) {
 
 async function openRxPage(page: Page) {
   await page.goto("/admin/prescriptions");
-  await expect(page.getByRole("button", { name: "New Prescription" })).toBeEnabled({ timeout: 45_000 });
+  await expect(page.getByRole("link", { name: "New Prescription" })).toBeEnabled({ timeout: 45_000 });
   // Smart prescribing must be on (Insights link only shows then).
   await expect(page.getByRole("link", { name: /Insights/ })).toBeVisible({ timeout: 30_000 });
 }
 
+/** From the Prescriptions list: opens the New prescription page (its own page now, not a dialog). Returns the page body to search in. */
 async function openNewRx(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "New Prescription" }).click();
-  const dlg = page.getByRole("dialog", { name: "Add Prescription" });
-  await expect(dlg).toBeVisible();
-  return dlg;
+  await page.getByRole("link", { name: "New Prescription" }).click();
+  await expect(page).toHaveURL(/\/admin\/prescriptions\/new/);
+  await expect(page.getByRole("heading", { name: "New prescription", level: 1 })).toBeVisible();
+  return page.getByRole("main");
+}
+
+/** Leaves the New prescription page for the list without saving (confirming "Leave" when it asks). */
+async function leaveNewRx(page: Page) {
+  await page.getByRole("link", { name: "Back to prescriptions" }).click();
+  const ask = page.getByRole("alertdialog");
+  await ask.waitFor({ state: "visible", timeout: 2000 }).then(() => ask.getByRole("button", { name: "Leave" }).click()).catch(() => {});
+  await expect(page).toHaveURL(/\/admin\/prescriptions$/);
 }
 
 async function pickPatient(dlg: Locator, p: { name: string; phone: string }) {
@@ -71,13 +80,13 @@ async function fillMedicine(dlg: Locator, m: { name: string; strength: string; d
   if (m.save !== false) await dlg.getByRole("button", { name: "Save Medicine", exact: true }).last().click();
 }
 
-/** Save Prescription, wait for the toast, close the slip preview that opens afterwards. */
+/** Save Prescription, wait for the toast, close the slip preview that opens afterwards (that returns to the list). */
 async function saveRx(page: Page, dlg: Locator) {
   await dlg.getByRole("button", { name: "Save Prescription" }).click();
   await expect(page.getByText("Prescription added")).toBeVisible({ timeout: 30_000 });
-  await expect(dlg).toBeHidden();
   await page.waitForTimeout(800);
   await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/admin\/prescriptions$/);
   await page.waitForTimeout(400);
 }
 
@@ -308,8 +317,7 @@ test.describe("erx: writing a prescription", () => {
     await expect(quick.getByText(setName)).toBeVisible();
     await expect(quick.getByText("zz tag one, zz tag two")).toBeVisible();
     // close without saving, open a new form
-    await page.keyboard.press("Escape");
-    await expect(dlg).toBeHidden();
+    await leaveNewRx(page);
     dlg = await openNewRx(page);
     await pickPatient(dlg, p);
     const quick2 = dlg.getByRole("region", { name: "Quick add" });
@@ -409,8 +417,7 @@ test.describe("erx: writing a prescription", () => {
     await expect(page.getByText("Previous prescription copied")).toBeVisible();
     await expect.poll(() => slipNames(dlg)).toEqual([prev]);
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(dlg).toBeHidden();
+    await leaveNewRx(page);
 
     // form with a typed medicine: asks
     dlg = await openNewRx(page);
@@ -447,8 +454,8 @@ test.describe("erx: writing a prescription", () => {
     const link = page.getByRole("link", { name: "Write prescription" });
     await expect(link).toBeVisible();
     await link.click();
-    await expect(page).toHaveURL(/\/admin\/prescriptions/);
-    const dlg = page.getByRole("dialog", { name: "Add Prescription" });
+    await expect(page).toHaveURL(/\/admin\/prescriptions\/new/);
+    const dlg = page.getByRole("main");
     await expect(dlg).toBeVisible({ timeout: 45_000 });
     await expect(dlg.getByRole("combobox", { name: new RegExp(`^Patient: ${name}`) })).toBeVisible();
     await expect(dlg.locator("#new-rx-age")).toHaveValue("41");
@@ -479,7 +486,7 @@ test.describe("erx: writing a prescription", () => {
     await page.getByRole("button", { name: "Live queue" }).click({ timeout: 45_000 });
     await expect(page.getByText(name).first()).toBeVisible({ timeout: 45_000 });
     await page.getByRole("link", { name: "Write prescription" }).first().click();
-    const dlg = page.getByRole("dialog", { name: "Add Prescription" });
+    const dlg = page.getByRole("main");
     await expect(dlg).toBeVisible({ timeout: 45_000 });
     await expect(dlg.getByRole("combobox", { name: new RegExp(`^Patient: ${name}`) })).toBeVisible();
     await expect(dlg.locator("#new-rx-age")).toHaveValue("52");

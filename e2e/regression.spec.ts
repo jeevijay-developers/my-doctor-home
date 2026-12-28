@@ -57,8 +57,8 @@ async function addMedicine(dlg: Locator, name: string, strength: string) {
 }
 
 async function openRx(page: Page, patientId: string): Promise<Locator> {
-  await page.goto(`/admin/prescriptions?new=1&patient=${patientId}`);
-  const dlg = page.getByRole("dialog", { name: "Add Prescription" });
+  await page.goto(`/admin/prescriptions/new?patient=${patientId}`);
+  const dlg = page.getByRole("main");
   await expect(dlg).toBeVisible(LONG);
   await expect(dlg.getByRole("combobox", { name: /^Patient: / })).toBeVisible(LONG);
   return dlg;
@@ -124,15 +124,15 @@ test.describe("1. gating: FREE clinic sees the old prescription form", () => {
     expect(error).toBeNull();
 
     await page.goto("/admin/prescriptions");
-    await expect(page.getByRole("button", { name: "New Prescription" })).toBeEnabled(LONG);
+    await expect(page.getByRole("link", { name: "New Prescription" })).toBeEnabled(LONG);
     await expect(page.getByRole("button", { name: "Templates" })).toBeVisible();
     await page.waitForTimeout(2500); // let the erx access check settle
     await expect(page.getByRole("link", { name: /Insights/ })).toHaveCount(0);
     await expect(page.getByText("AI helper for patient instructions")).toHaveCount(0);
     await page.screenshot({ path: `${EVIDENCE}/free-rx-page.png`, fullPage: true });
 
-    await page.getByRole("button", { name: "New Prescription" }).click();
-    const dlg = page.getByRole("dialog", { name: "Add Prescription" });
+    await page.getByRole("link", { name: "New Prescription" }).click();
+    const dlg = page.getByRole("main");
     await expect(dlg).toBeVisible();
     await dlg.getByRole("combobox", { name: /^Patient/ }).click();
     await page.getByRole("combobox", { name: "Search patients" }).or(page.getByLabel("Search patients")).first().fill(pat!.name);
@@ -150,7 +150,7 @@ test.describe("1. gating: FREE clinic sees the old prescription form", () => {
 
     await dlg.getByRole("button", { name: "Save Prescription" }).click();
     await expect(page.getByText("Prescription added")).toBeVisible(LONG);
-    await expect(dlg).toBeHidden();
+    await expect(page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Download PDF" }) })).toBeVisible(LONG);
     const { data: rows } = await api.from("prescriptions").select("medicines, issued_at").eq("patient_id", pat!.id);
     expect(rows?.length).toBe(1);
     const m = (rows![0].medicines as Record<string, unknown>[])[0];
@@ -264,7 +264,7 @@ test.describe("2. regression on the erx clinic", () => {
     if ((await toggle.getAttribute("aria-label")) === "Switch to dark mode") await toggle.click();
     await expect(page.getByRole("button", { name: "Switch to light mode" }).first()).toBeVisible();
     await expect(page.locator("html.dark, .dark").first()).toBeAttached();
-    await expect(page.getByRole("button", { name: "New Prescription" })).toBeEnabled(LONG);
+    await expect(page.getByRole("link", { name: "New Prescription" })).toBeEnabled(LONG);
     await page.waitForTimeout(1000);
     await page.screenshot({ path: `${EVIDENCE}/dark-rx-page.png` });
     const dlg = await openRx(page, p.id);

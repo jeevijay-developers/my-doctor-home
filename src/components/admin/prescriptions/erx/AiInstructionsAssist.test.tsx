@@ -6,6 +6,7 @@ import { createTableMock } from "@/test/tableMock";
 import { emptyMedicineFormItem, type MedicineFormItem } from "../rxShared";
 import PrescriptionsPage from "../../PrescriptionsPage";
 import AiInstructionsAssist from "./AiInstructionsAssist";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
@@ -149,9 +150,7 @@ describe("AiInstructionsAssist", () => {
 
 describe("in the New Prescription form", () => {
   const open = async () => {
-    render(<MemoryRouter initialEntries={["/admin/prescriptions"]}><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx();
     fireEvent.change(within(dialog).getByPlaceholderText("e.g. Paracetamol"), { target: { value: "Dolo" } });
     fireEvent.change(within(dialog).getByPlaceholderText("e.g. 500 mg"), { target: { value: "650 mg" } });
     fireEvent.change(within(dialog).getByPlaceholderText("e.g. 5"), { target: { value: "5" } });

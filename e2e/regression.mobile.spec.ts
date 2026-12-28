@@ -61,10 +61,10 @@ test("M1. prescriptions page on a phone", async ({ page }) => {
   const check = errorGuard(page);
   await page.goto("/admin/prescriptions");
   await expect(page.getByRole("heading", { name: "Prescriptions", level: 1 })).toBeVisible(LONG);
-  await expect(page.getByRole("button", { name: "New Prescription" })).toBeEnabled(LONG);
+  await expect(page.getByRole("link", { name: "New Prescription" })).toBeEnabled(LONG);
   await page.waitForTimeout(2000);
   await noSidewaysOverflow(page, "prescriptions page");
-  await tappable(page.getByRole("button", { name: "New Prescription" }), "New Prescription");
+  await tappable(page.getByRole("link", { name: "New Prescription" }), "New Prescription");
   await tappable(page.getByRole("link", { name: /Insights/ }), "Insights");
   await tappable(page.getByRole("button", { name: "Templates" }), "Templates");
   await page.screenshot({ path: `${EVIDENCE}/mobile-rx-page.png`, fullPage: true });
@@ -74,8 +74,8 @@ test("M1. prescriptions page on a phone", async ({ page }) => {
 test("M2. New Prescription form: dose editor and safety panel on a phone", async ({ page }) => {
   const check = errorGuard(page);
   const p = await patientWithAmoxAllergy();
-  await page.goto(`/admin/prescriptions?new=1&patient=${p.id}`);
-  const dlg = page.getByRole("dialog", { name: "Add Prescription" });
+  await page.goto(`/admin/prescriptions/new?patient=${p.id}`);
+  const dlg = page.getByRole("main");
   await expect(dlg).toBeVisible(LONG);
   await expect(dlg.getByRole("combobox", { name: /^Patient: / })).toBeVisible(LONG);
   await noSidewaysOverflow(page, "new prescription form");

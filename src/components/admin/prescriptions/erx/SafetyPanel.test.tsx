@@ -8,6 +8,7 @@ import { CHECK_TIMEOUT_MS, type SafetyAlert } from "@/lib/rx/safetyApi";
 import { fromMedicineItems } from "../rxShared";
 import SafetyPanel, { RECHECK_AFTER_MS, type SafetyState } from "./SafetyPanel";
 import PrescriptionsPage from "../../PrescriptionsPage";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
@@ -631,8 +632,7 @@ describe("New prescription form", () => {
   });
 
   it("shows the alerts under the medicines; warnings and an unavailable check never block saving", async () => {
-    render(<MemoryRouter initialEntries={[`/admin/prescriptions?new=1&patient=${PAT}`]}><PrescriptionsPage /></MemoryRouter>);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
     fireEvent.click(await within(dialog).findByRole("button", { name: /Previous prescriptions/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: /Repeat this prescription/ }));
     expect(await within(dialog).findByRole("list", { name: "Warning" })).toBeTruthy();
@@ -644,9 +644,7 @@ describe("New prescription form", () => {
 
   it("has no safety panel with smart prescribing off", async () => {
     erx.enabled = false;
-    render(<MemoryRouter initialEntries={["/admin/prescriptions"]}><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-    await screen.findByRole("dialog");
+    await openNewRx();
     expect(screen.queryByRole("region", { name: "Safety checks" })).toBeNull();
     expect(mock.current.opsOf("patient_medications")).toHaveLength(0);
   });

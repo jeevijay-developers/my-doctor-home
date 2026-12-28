@@ -18,6 +18,7 @@ const PatientMedicalRecord = lazy(ROUTE_LOADERS.PatientMedicalRecord);
 const BillingPage = lazy(ROUTE_LOADERS.BillingPage);
 const SettingsPage = lazy(ROUTE_LOADERS.SettingsPage);
 const PrescriptionsPage = lazy(ROUTE_LOADERS.PrescriptionsPage);
+const NewPrescriptionPage = lazy(ROUTE_LOADERS.NewPrescriptionPage);
 const PrescribingInsightsPage = lazy(ROUTE_LOADERS.PrescribingInsightsPage);
 const StaffManagementPage = lazy(ROUTE_LOADERS.StaffManagementPage);
 const DoctorsPage = lazy(ROUTE_LOADERS.DoctorsPage);
@@ -80,6 +81,7 @@ const AdminDashboard = () => (
               redirects there so existing bookmarks/links keep working. */}
           <Route path="profile" element={<Navigate to="/admin/settings?tab=profile" replace />} />
           <Route path="settings" element={<PermissionGate permission="profile.view"><SettingsPage /></PermissionGate>} />
+          <Route path="prescriptions/new" element={<PermissionGate permission="prescriptions.create"><NewPrescriptionPage /></PermissionGate>} />
           <Route path="prescriptions/insights" element={<PermissionGate permission="prescriptions.insights"><PrescribingInsightsPage /></PermissionGate>} />
           <Route path="prescriptions" element={<PermissionGate permission="prescriptions.view"><PrescriptionsPage /></PermissionGate>} />
           <Route path="reviews" element={<Navigate to="/admin/my-website/reviews" replace />} />

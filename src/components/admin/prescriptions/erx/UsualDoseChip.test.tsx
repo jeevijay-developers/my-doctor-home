@@ -9,6 +9,7 @@ import { RecentMedicineChips, UsualDoseChip } from "./UsualDoseChip";
 import { MedicinesEditor } from "../MedicinesEditor";
 import { clearUsualCache } from "@/lib/rx/usual";
 import { emptyMedicineFormItem, type MedicineFormItem } from "../rxShared";
+import { openNewRx } from "@/test/renderNewRx";
 
 const m = vi.hoisted(() => ({ rpc: vi.fn(), page: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return m.page?.client ?? { rpc: m.rpc }; } }));
@@ -363,8 +364,7 @@ describe("PrescriptionsPage wiring: usual doses follow the prescribing doctor", 
 
   it.each(["owner", "staff"])("%s gets the picked doctor's history, and another pick asks again", async (role) => {
     who.role = role;
-    render(<MemoryRouter initialEntries={[`/admin/prescriptions?new=1&appointment=${APPT}`]}><PrescriptionsPage /></MemoryRouter>);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     await within(dialog).findByText("Taken from the appointment");
     await waitFor(() => expect(recentCalls()).toContain(DOC_B));
     expect(recentCalls()).not.toContain(null);

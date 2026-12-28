@@ -312,8 +312,8 @@ test("8. AI helper drafts instructions (English, Hindi), refuses a phone number,
   await expect(sw).toBeVisible();
   await expect(sw).toBeChecked();
 
-  await page.getByRole("button", { name: "New Prescription" }).click();
-  const form = page.getByRole("dialog", { name: "Add Prescription" });
+  await page.getByRole("link", { name: "New Prescription" }).click();
+  const form = page.getByRole("main");
   await expect(form).toBeVisible();
   await expect(form.getByRole("button", { name: "Draft patient instructions" })).toHaveCount(0);
   // The form may open with one empty medicine row already; add one only when there is none.

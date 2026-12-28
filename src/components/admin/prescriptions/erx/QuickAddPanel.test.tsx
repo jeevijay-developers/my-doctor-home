@@ -10,6 +10,7 @@ import QuickAddPanel from "./QuickAddPanel";
 import type { RxSetsApi } from "./useRxSets";
 import { emptyMedicineFormItem, type MedicineFormItem } from "../rxShared";
 import type { RxFavorite, RxSet } from "@/lib/rx/sets";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
@@ -203,9 +204,7 @@ const setRow = {
 const inserts = (table: string) =>
   mock.current.opsOf(table).flatMap((q: any) => q.ops.filter((o: any[]) => o[0] === "insert").map((o: any[]) => o[1]));
 const openForm = async () => {
-  render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-  return screen.findByRole("dialog");
+  return openNewRx();
 };
 
 describe("Quick add inside the New Prescription form", () => {

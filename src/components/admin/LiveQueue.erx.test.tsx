@@ -69,8 +69,8 @@ describe("LiveQueue write prescription", () => {
     fireEvent.click(screen.getByRole("button", { name: /done today/i }));
     await waitFor(() => expect(screen.getAllByRole("link", { name: /write prescription/i })).toHaveLength(2));
     const hrefs = screen.getAllByRole("link", { name: /write prescription/i }).map((l) => l.getAttribute("href"));
-    expect(hrefs).toContain(`/admin/prescriptions?new=1&appointment=${SERVING}`);
-    expect(hrefs).toContain(`/admin/prescriptions?new=1&appointment=${DONE}`);
+    expect(hrefs).toContain(`/admin/prescriptions/new?appointment=${SERVING}`);
+    expect(hrefs).toContain(`/admin/prescriptions/new?appointment=${DONE}`);
   });
 
   it("is hidden when smart prescribing is off", async () => {

@@ -11,6 +11,7 @@ import { emptyMedicineFormItem } from "../rxShared";
 import type { MedicineFormItem } from "../rxShared";
 import type { RxSet } from "@/lib/rx/sets";
 import { createTableMock } from "@/test/tableMock";
+import { openNewRx } from "@/test/renderNewRx";
 
 const rpc = vi.hoisted(() => vi.fn());
 const mock = vi.hoisted(() => ({ current: null as any }));
@@ -317,8 +318,7 @@ describe("DiagnosisSuggestions in the prescription form", () => {
   });
 
   const openForm = async () => {
-    render(<MemoryRouter initialEntries={[`/admin/prescriptions?new=1&patient=${PAT}`]}><PrescriptionsPage /></MemoryRouter>);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
     await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
     return dialog;
   };
@@ -363,9 +363,7 @@ describe("DiagnosisSuggestions in the prescription form", () => {
 
   it("shows nothing and asks nothing with smart prescribing off", async () => {
     erx.enabled = false;
-    render(<MemoryRouter initialEntries={["/admin/prescriptions"]}><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx();
     typeDiagnosis(dialog, "viral fever");
     await settle(900);
     expect(rpc.mock.calls.filter((c) => /suggestions|medicine_stats/.test(String(c[0])))).toEqual([]);

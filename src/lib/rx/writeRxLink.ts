@@ -6,17 +6,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 
 /**
- * Link that opens the prefilled New prescription form. Only valid uuids are
+ * Link to the prefilled New prescription page. Only valid uuids are
  * carried; anything else is dropped. An appointment link wins over a patient link.
  * Returns null when there is nothing valid to link to.
  */
 export function writeRxUrl(opts: { appointmentId?: string | null; patientId?: string | null; consult?: string | null }): string | null {
-  const params = new URLSearchParams({ new: "1" });
+  const params = new URLSearchParams();
   if (isUuid(opts.appointmentId)) params.set("appointment", opts.appointmentId);
   else if (isUuid(opts.patientId)) params.set("patient", opts.patientId);
   else return null;
   if (opts.consult === "video") params.set("consult", "video");
-  return `/admin/prescriptions?${params.toString()}`;
+  return `/admin/prescriptions/new?${params.toString()}`;
 }
 
 /** `consult` value for an appointment_type: online appointments are video consults. */

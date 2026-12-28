@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import PrescriptionsPage from "./PrescriptionsPage";
 import { createTableMock } from "@/test/tableMock";
 import { clearRxStockCache } from "@/lib/pharmacy/rxStock";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 const pharm = vi.hoisted(() => ({ visible: true }));
@@ -47,9 +48,7 @@ beforeEach(() => {
 });
 
 const openWithMedicine = async () => {
-  render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-  const dialog = await screen.findByRole("dialog");
+  const dialog = await openNewRx();
   fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
   fireEvent.click(await screen.findByRole("option", { name: "Aaryan (8871876376)" }));
   return dialog;

@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { toast } from "sonner";
 import { createTableMock } from "@/test/tableMock";
 import PrescriptionsPage from "./PrescriptionsPage";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
@@ -38,8 +39,7 @@ const inserted = () =>
   mock.current.opsOf("prescriptions").flatMap((q: any) => q.ops.filter((o: any[]) => o[0] === "insert").map((o: any[]) => o[1]));
 
 const open = async () => {
-  render(<MemoryRouter initialEntries={[`/admin/prescriptions?new=1&patient=${PAT}`]}><PrescriptionsPage /></MemoryRouter>);
-  const dialog = await screen.findByRole("dialog");
+  const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
   await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
   return dialog;
 };
@@ -169,9 +169,7 @@ describe("PrescriptionsPage - safety checks", () => {
 
   it("asks for nothing and saves as before when erx is off", async () => {
     erx.enabled = false;
-    render(<MemoryRouter initialEntries={["/admin/prescriptions"]}><PrescriptionsPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx();
     fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
     fireEvent.click(await screen.findByRole("option", { name: /Aaryan/ }));
     fill(dialog, "Amoxil");

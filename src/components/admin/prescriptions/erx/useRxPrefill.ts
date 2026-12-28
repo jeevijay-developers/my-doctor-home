@@ -15,15 +15,22 @@ export type RxPrefillInitial = {
   appointment_id: string | null;
   consult_mode: ConsultMode | "";
 };
-export type RxPrefill = { open: boolean; initial: RxPrefillInitial | null };
+export type RxPrefill = {
+  /** The link was read and the form should now take `initial` (null: the record was not found, the form stays blank). */
+  open: boolean;
+  initial: RxPrefillInitial | null;
+  /** The link's appointment / patient is being loaded: the page should not show the form yet. */
+  pending: boolean;
+};
 
-const NONE: RxPrefill = { open: false, initial: null };
+const NONE: RxPrefill = { open: false, initial: null, pending: false };
 const numText = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : "");
 
 /**
- * Reads `?new=1&appointment=<id>` (or `&patient=<id>`, optional `&consult=<mode>`) once, loads the
- * appointment or patient and tells the form to open prefilled. The params are cleared (replace) so a
- * reload does not reopen it. With `enabled` false (smart prescribing off) the params are ignored.
+ * Reads `?appointment=<id>` (or `?patient=<id>`, optional `&consult=<mode>`) on the New prescription page
+ * once, loads the appointment or patient and tells the form to take it as its starting point. The params
+ * are cleared (replace) so a reload does not apply them again. With `enabled` false (smart prescribing
+ * off) the params are ignored.
  */
 export function useRxPrefill(enabled: boolean, clinicId: string | undefined): RxPrefill {
   const [params, setParams] = useSearchParams();
@@ -32,8 +39,9 @@ export function useRxPrefill(enabled: boolean, clinicId: string | undefined): Rx
 
   useEffect(() => {
     if (!enabled || !clinicId || consumed.current) return;
-    if (params.get("new") !== "1") return;
+    if (!params.has("appointment") && !params.has("patient")) return;
     consumed.current = true;
+    setState({ open: false, initial: null, pending: true });
 
     const appt = params.get("appointment");
     const pat = params.get("patient");
@@ -107,8 +115,8 @@ export function useRxPrefill(enabled: boolean, clinicId: string | undefined): Rx
       if (failed && !initial) {
         toast.error(apptId ? "Could not load the appointment. Choose the patient below." : "Could not load the patient. Choose the patient below.");
       }
-      // Whatever was found (or not), the dialog opens: a missing record just leaves the form blank.
-      setState({ open: true, initial });
+      // Whatever was found (or not), the form is handed over: a missing record just leaves it blank.
+      setState({ open: true, initial, pending: false });
     })();
   }, [enabled, clinicId, params, setParams]);
 

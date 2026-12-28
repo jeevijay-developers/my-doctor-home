@@ -1,10 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import PrescriptionsPage from "./PrescriptionsPage";
 import { toast } from "sonner";
 import { createTableMock } from "@/test/tableMock";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
@@ -22,7 +21,6 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.f
 Element.prototype.scrollIntoView = vi.fn();
 
 const PAT = "22222222-2222-4222-8222-222222222222";
-const renderAt = (url: string) => render(<MemoryRouter initialEntries={[url]}><PrescriptionsPage /></MemoryRouter>);
 const syncCalls = () => mock.current.rpc.mock.calls.filter((c: any[]) => c[0] === "sync_prescription_medications");
 const inserted = () =>
   mock.current.opsOf("prescriptions").flatMap((q: any) => q.ops.filter((o: any[]) => o[0] === "insert"));
@@ -35,8 +33,7 @@ const choosePatient = async (dialog: HTMLElement) => {
 
 // Opens the form for the patient, types one medicine and saves.
 const fillAndSave = async (opts: { untick?: boolean } = {}) => {
-  renderAt(`/admin/prescriptions?new=1&patient=${PAT}`);
-  const dialog = await screen.findByRole("dialog");
+  const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
   await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
   fireEvent.change(within(dialog).getByPlaceholderText("e.g. Paracetamol"), { target: { value: "Crocin" } });
   fireEvent.change(within(dialog).getByPlaceholderText("e.g. 500 mg"), { target: { value: "650 mg" } });
@@ -66,7 +63,7 @@ describe("PrescriptionsPage - medication write-back and patient flags", () => {
   });
 
   it("shows the patient's allergies as soon as the patient is chosen (erx on)", async () => {
-    renderAt(`/admin/prescriptions?new=1&patient=${PAT}`);
+    await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
     expect(await screen.findByText("Allergy: Penicillin (severe)")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Edit in patient record/ })).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: /current medicines/i })).toBeChecked();
@@ -74,9 +71,7 @@ describe("PrescriptionsPage - medication write-back and patient flags", () => {
 
   it("shows nothing new and reads no patient context when erx is off, even with a patient chosen", async () => {
     erx.enabled = false;
-    renderAt("/admin/prescriptions");
-    fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx();
     await choosePatient(dialog);
     expect(screen.queryByText(/Edit in patient record/)).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /current medicines/i })).toBeNull();
@@ -98,9 +93,7 @@ describe("PrescriptionsPage - medication write-back and patient flags", () => {
 
   it("does not call the function when erx is off", async () => {
     erx.enabled = false;
-    renderAt("/admin/prescriptions");
-    fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx();
     await choosePatient(dialog);
     fireEvent.change(within(dialog).getByPlaceholderText("e.g. Paracetamol"), { target: { value: "Crocin" } });
     fireEvent.change(within(dialog).getByPlaceholderText("e.g. 500 mg"), { target: { value: "650 mg" } });

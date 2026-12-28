@@ -26,6 +26,7 @@ vi.mock("@/components/admin/PatientMedicalRecord", () => stub("patient-record"))
 vi.mock("@/components/admin/BillingPage", () => stub("billing"));
 vi.mock("@/components/admin/SettingsPage", () => stub("settings"));
 vi.mock("@/components/admin/PrescriptionsPage", () => stub("prescriptions"));
+vi.mock("@/components/admin/NewPrescriptionPage", () => stub("new-prescription"));
 vi.mock("@/components/admin/StaffManagementPage", () => stub("staff"));
 vi.mock("@/components/admin/SupportPage", () => stub("support"));
 
@@ -51,6 +52,7 @@ const ROUTES: [string, string, string][] = [
   ["/billing", "billing.view", "billing"],
   ["/settings", "profile.view", "settings"],
   ["/prescriptions", "prescriptions.view", "prescriptions"],
+  ["/prescriptions/new", "prescriptions.create", "new-prescription"],
   ["/my-website/reviews", "reviews.view", "my-website"],
   ["/my-website/inquiries", "inquiries.view", "my-website"],
   ["/staff", "staff.view", "staff"],

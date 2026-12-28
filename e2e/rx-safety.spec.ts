@@ -8,10 +8,10 @@ test.setTimeout(150_000);
 
 const LONG = { timeout: 45_000 };
 
-/** Opens the New Prescription dialog with the patient already chosen. */
+/** Opens the New prescription page with the patient already chosen (returns the page body to search in). */
 async function openRx(page: Page, patientId: string): Promise<Locator> {
-  await page.goto(`/admin/prescriptions?new=1&patient=${patientId}`);
-  const dlg = page.getByRole("dialog", { name: "Add Prescription" });
+  await page.goto(`/admin/prescriptions/new?patient=${patientId}`);
+  const dlg = page.getByRole("main");
   await expect(dlg).toBeVisible(LONG);
   await expect(dlg.getByRole("combobox", { name: /^Patient: / })).toBeVisible(LONG);
   return dlg;

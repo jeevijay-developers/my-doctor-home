@@ -70,13 +70,13 @@ describe("AppointmentsPage write prescription", () => {
   it("links the appointment from the detail sheet", async () => {
     await openSheet("Asha Rao");
     const link = await screen.findByRole("link", { name: /write prescription/i });
-    expect(link).toHaveAttribute("href", `/admin/prescriptions?new=1&appointment=${CLINIC}`);
+    expect(link).toHaveAttribute("href", `/admin/prescriptions/new?appointment=${CLINIC}`);
   });
 
   it("adds video consult mode for an online appointment", async () => {
     await openSheet("Bina Shah");
     const link = await screen.findByRole("link", { name: /write prescription/i });
-    expect(link).toHaveAttribute("href", `/admin/prescriptions?new=1&appointment=${ONLINE}&consult=video`);
+    expect(link).toHaveAttribute("href", `/admin/prescriptions/new?appointment=${ONLINE}&consult=video`);
   });
 
   it("is hidden when smart prescribing is off", async () => {

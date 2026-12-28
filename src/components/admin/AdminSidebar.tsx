@@ -162,7 +162,8 @@ const AdminSidebar = () => {
                   <SidebarMenuButton asChild className="rounded-xl h-11">
                     <NavLink
                       to={item.url}
-                      end
+                      // Prescriptions stays highlighted on its sub-pages (New prescription, Insights).
+                      end={item.url !== "/admin/prescriptions"}
                       onClick={(e) => guardedNavClick(e, item.url)}
                       onMouseEnter={() => prefetchRoute(item.url)}
                       onFocus={() => prefetchRoute(item.url)}

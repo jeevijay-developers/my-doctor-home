@@ -46,6 +46,7 @@ const pageTitles: Record<string, string> = {
   "/admin/appointments": "Appointments",
   "/admin/patients": "Patients",
   "/admin/prescriptions": "Prescriptions",
+  "/admin/prescriptions/new": "New Prescription",
   "/admin/my-website/reviews": "My Website",
   "/admin/my-website/blog": "My Website",
   "/admin/billing": "Revenue",

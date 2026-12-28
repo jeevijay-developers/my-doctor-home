@@ -1,10 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
-import PrescriptionsPage from "./PrescriptionsPage";
 import { toast } from "sonner";
 import { createTableMock } from "@/test/tableMock";
+import { openNewRx, renderNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -35,12 +34,9 @@ const PAT = "22222222-2222-4222-8222-222222222222";
 const DOC_A = "33333333-3333-4333-8333-333333333333";
 const DOC_B = "44444444-4444-4444-8444-444444444444";
 
-const Where = () => <div data-testid="search">{useLocation().search}</div>;
 const savedRows = () =>
   mock.current.opsOf("prescriptions").flatMap((q: any) => q.ops.filter((o: any[]) => o[0] === "insert").map((o: any[]) => o[1]));
 
-const renderAt = (url: string) =>
-  render(<MemoryRouter initialEntries={[url]}><PrescriptionsPage /><Where /></MemoryRouter>);
 const save = async (dialog: HTMLElement) => {
   (await within(dialog).findByRole("button", { name: /save prescription/i })).click();
   await waitFor(() => expect(savedRows()).toHaveLength(1));
@@ -76,17 +72,15 @@ describe("PrescriptionsPage - e-prescribing link", () => {
   });
 
   it("opens prefilled from the appointment and clears the params", async () => {
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
     expect(within(dialog).getByLabelText("Age")).toHaveValue("34");
     expect(within(dialog).getByRole("combobox", { name: /consultation type/i })).toHaveTextContent("Video");
-    expect(screen.getByTestId("search")).toHaveTextContent(/^$/);
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/admin\/prescriptions\/new$/);
   });
 
   it("saves appointment_id and consult_mode, and no visit_id when no visit was found", async () => {
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    const row = await save(await screen.findByRole("dialog"));
+    const row = await save(await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`));
     expect(row).toMatchObject({ appointment_id: APPT, consult_mode: "video", patient_id: PAT });
     expect(row).not.toHaveProperty("visit_id");
     expect(row).not.toHaveProperty("practitioner_id");
@@ -94,8 +88,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
 
   it("does not save visit_id yet, even when the auto-fill found the patient's visit", async () => {
     mock.current.tables.patient_visits = { data: [{ id: "v1", reason_for_visit: "Fever", symptoms: "" }], error: null };
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     await screen.findByText(/Filled in from this patient's visit/);
     const row = await save(dialog);
     expect(row).toMatchObject({ appointment_id: APPT });
@@ -103,8 +96,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
   });
 
   it("opens from a patient link with no appointment or consult mode stored", async () => {
-    renderAt(`/admin/prescriptions?new=1&patient=${PAT}`);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
     await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
     const row = await save(dialog);
     expect(row).toMatchObject({ patient_id: PAT });
@@ -114,18 +106,16 @@ describe("PrescriptionsPage - e-prescribing link", () => {
   });
 
   it("ignores invalid ids and still opens a blank form", async () => {
-    renderAt("/admin/prescriptions?new=1&appointment=nope");
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx("/admin/prescriptions/new?appointment=nope");
     expect(within(dialog).getByLabelText(/patient name/i)).toHaveValue("");
     expect(mock.current.opsOf("appointments")).toHaveLength(0);
   });
 
   it("does nothing with the params when smart prescribing is off", async () => {
     erx.enabled = false;
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    await screen.findByRole("button", { name: /new prescription/i });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByTestId("search")).toHaveTextContent(`appointment=${APPT}`);
+    await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
+    expect(screen.getByLabelText(/patient name/i)).toHaveValue("");
+    expect(screen.getByTestId("where")).toHaveTextContent(`appointment=${APPT}`);
     expect(mock.current.opsOf("appointments")).toHaveLength(0);
   });
 
@@ -141,8 +131,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
   ])("%s starts on the appointment's doctor and can pick another", async (_n, who2) => {
     prac.current = multi();
     who.current = who2;
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     expect(await within(dialog).findByText("Taken from the appointment")).toBeInTheDocument();
     await pickOtherDoctor(dialog);
     expect(await save(dialog)).toMatchObject({ practitioner_id: DOC_A, appointment_id: APPT });
@@ -151,24 +140,22 @@ describe("PrescriptionsPage - e-prescribing link", () => {
   it("a doctor login does not send practitioner_id", async () => {
     prac.current = multi();
     who.current = { isStaff: true, role: "doctor", myPractitionerId: DOC_A };
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    const row = await save(await screen.findByRole("dialog"));
+    const row = await save(await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`));
     expect(row).toMatchObject({ appointment_id: APPT });
     expect(row).not.toHaveProperty("practitioner_id");
   });
 
   it("does not open while the doctor list is still loading", async () => {
     prac.current = { ...multi(), loading: true };
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    await screen.findByRole("button", { name: /new prescription/i });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByTestId("search")).toHaveTextContent(`appointment=${APPT}`);
+    renderNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
+    expect(await screen.findByText(/Loading the prescription details/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /save prescription/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(`appointment=${APPT}`);
   });
 
   it("a visit value the doctor cleared is not brought back by linking the visit", async () => {
     mock.current.tables.patient_visits = { data: [{ id: "v1", reason_for_visit: "Private reason", symptoms: "" }], error: null };
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     await screen.findByText(/Filled in from this patient's visit/);
     fireEvent.change(within(dialog).getByLabelText("Complaint"), { target: { value: "" } });
     const row = await save(dialog);
@@ -181,8 +168,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
       data: { id: APPT, patient_id: null, patient_name: "Walk In", patient_age: null, patient_weight: null, practitioner_id: null, appointment_type: "in_clinic" },
       error: null,
     };
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    expect(await save(await screen.findByRole("dialog"))).toMatchObject({ appointment_id: APPT, consult_mode: "in_person" });
+    expect(await save(await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`))).toMatchObject({ appointment_id: APPT, consult_mode: "in_person" });
   });
 
   it("fills age and weight from the patient record when the appointment has none", async () => {
@@ -190,15 +176,13 @@ describe("PrescriptionsPage - e-prescribing link", () => {
       data: { id: APPT, patient_id: PAT, patient_name: "Aaryan", patient_age: null, patient_weight: null, practitioner_id: null, appointment_type: "in_clinic" },
       error: null,
     };
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     await waitFor(() => expect(within(dialog).getByLabelText("Age")).toHaveValue("34"));
     expect(within(dialog).getByLabelText("Weight (kg)")).toHaveValue("62.5");
   });
 
   it("changing the patient drops the appointment link and the consult mode, and the select says so", async () => {
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
     expect(within(dialog).getByRole("combobox", { name: /consultation type/i })).toHaveTextContent("Video");
     fireEvent.click(within(dialog).getByRole("button", { name: /clear patient/i }));
@@ -211,8 +195,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
 
   it("tells the user when the appointment could not be loaded", async () => {
     mock.current.tables.appointments = { data: null, error: { message: "boom" } };
-    renderAt(`/admin/prescriptions?new=1&appointment=${APPT}`);
-    await screen.findByRole("dialog");
+    await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     expect(toast.error).toHaveBeenCalledWith("Could not load the appointment. Choose the patient below.");
   });
 
@@ -220,9 +203,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
     erx.enabled = false;
     mock.current.tables.appointments = { data: [], error: null };
     mock.current.tables.patient_visits = { data: [{ id: "v1", reason_for_visit: "Fever", symptoms: "" }], error: null };
-    renderAt("/admin/prescriptions");
-    fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await openNewRx();
     expect(within(dialog).queryByRole("combobox", { name: /consultation type/i })).not.toBeInTheDocument();
     fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
     fireEvent.click(await screen.findByRole("option", { name: "Aaryan (8871876376)" }, { timeout: 4000 }));

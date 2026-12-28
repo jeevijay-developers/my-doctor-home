@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
-import { Link } from "react-router-dom";
-import { BarChart3, FileText, LayoutTemplate } from "lucide-react";
+import { Link, Navigate, useLocation } from "react-router-dom";
+import { BarChart3, FileText, LayoutTemplate, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -16,10 +16,8 @@ import { friendlyRxError } from "@/lib/rx/issue";
 import { slipDoctor } from "@/lib/practitioners/slipDoctor";
 import { usePrescriptionTemplates } from "@/hooks/usePrescriptionTemplates";
 import { useErxAccess } from "@/hooks/useErxAccess";
-import { useRxPrefill } from "./prescriptions/erx/useRxPrefill";
 import FollowUpsDue from "./prescriptions/erx/FollowUpsDue";
 import AiClinicSwitch from "./prescriptions/erx/AiClinicSwitch";
-import PrescriptionForm from "./prescriptions/PrescriptionForm";
 import PrescriptionList, { BulkDeleteDialog } from "./prescriptions/PrescriptionList";
 import { useRxDispenseSummary } from "@/hooks/useRxDispenseSummary";
 import PrescriptionDetailSheet from "./prescriptions/PrescriptionDetailSheet";
@@ -29,20 +27,19 @@ const PrescriptionTemplatesDialog = lazy(() => import("./prescription-template/P
 
 const PrescriptionsPage = () => {
   const { profile, isStaff, can, role, myPractitionerId } = useProfile();
-  const { isMulti, byId, practitioners, loading: practitionersLoading } = usePractitioners();
+  const { isMulti, byId, practitioners } = usePractitioners();
   const { enabled: erxEnabled } = useErxAccess();
-  const prefill = useRxPrefill(erxEnabled && !practitionersLoading, profile?.id);
   // A doctor login writes as themselves only (RLS enforces it; the database fills the author in).
   // Everyone else who may write a prescription (the owner, reception) names the prescribing doctor
   // explicitly: the owner has their own doctor row too, so "the caller" is NOT a safe default.
   const isDoctorLogin = role === "doctor" && !!myPractitionerId;
-  const needsDoctorPick = isMulti && !isDoctorLogin;
   // RLS is the real guard: in a multi-doctor clinic only the author or the owner may change a prescription.
   // Only the owner may re-assign a prescription to another doctor (RLS refuses a doctor login).
   const ownerEditsDoctor = isMulti && role === "owner";
   const canChangeRx = (rx: Prescription) =>
     !isMulti || role === "owner" || (!!myPractitionerId && rx.practitioner_id === myPractitionerId);
   const [doctorFilter, setDoctorFilter] = useState<string>(ALL_DOCTORS);
+  const location = useLocation();
   const { accessLevel: trialAccessLevel } = useTrialStatus();
   const writeDisabled = trialAccessLevel === "grace";
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
@@ -54,10 +51,8 @@ const PrescriptionsPage = () => {
   const [dateFilterActive, setDateFilterActive] = useState(true);
   const [viewing, setViewing] = useState<Prescription | null>(null);
 
-  // Prescription templates: which layout and extra fields a new prescription uses. A clinic with
-  // no templates (or whose templates failed to load) always uses the standard slip.
+  // The template list is only needed by the Templates dialog here (the New prescription page loads its own).
   const templatesApi = usePrescriptionTemplates(profile?.id);
-  const { templates } = templatesApi;
   // The owner always may; staff and doctor logins need the permission (the route and the database check it too).
   const canSeeInsights = erxEnabled && (!isStaff || (can as (k: string) => boolean)("prescriptions.insights"));
   const canManageTemplates = !isStaff || (role === "doctor" && !!myPractitionerId && can("prescriptions.edit"));
@@ -233,6 +228,15 @@ const PrescriptionsPage = () => {
     else setSelectedIds(new Set(filtered.map((p) => p.id)));
   };
 
+  // Old links (bookmarks, notifications) opened the form on this page with ?new=1: they now go to its own page.
+  if (location.search && new URLSearchParams(location.search).get("new") === "1" && can("prescriptions.create")) {
+    const old = new URLSearchParams(location.search);
+    const next = new URLSearchParams();
+    for (const k of ["appointment", "patient", "consult"]) { const v = old.get(k); if (v) next.set(k, v); }
+    const qs = next.toString();
+    return <Navigate to={`/admin/prescriptions/new${qs ? `?${qs}` : ""}`} replace />;
+  }
+
   return (
     <div
       className={`max-w-6xl mx-auto space-y-5 transition-[padding] duration-150 ${
@@ -258,19 +262,15 @@ const PrescriptionsPage = () => {
           </Button>
         )}
         {can("prescriptions.create") && (
-          <PrescriptionForm
-            profile={profile}
-            myPractitionerId={myPractitionerId}
-            needsDoctorPick={needsDoctorPick}
-            isMulti={isMulti}
-            byId={byId}
-            templates={templates}
-            writeDisabled={writeDisabled}
-            erxEnabled={erxEnabled}
-            prefill={prefill}
-            onReload={reload}
-            onOpenSlip={openSlip}
-          />
+          writeDisabled ? (
+            <Button className="bg-royal hover:bg-royal/90" disabled title="Upgrade to continue editing">
+              <Plus className="h-4 w-4 mr-1" /> New Prescription
+            </Button>
+          ) : (
+            <Button asChild className="bg-royal hover:bg-royal/90">
+              <Link to="/admin/prescriptions/new"><Plus className="h-4 w-4 mr-1" /> New Prescription</Link>
+            </Button>
+          )
         )}
         </div>
       </div>
