@@ -160,7 +160,7 @@ describe("editing an issued prescription", () => {
       expect(written("update")).toHaveLength(0);
     };
     const pickPatient = async (sheet: HTMLElement, option: string) => {
-      fireEvent.click(within(sheet).getByRole("combobox", { name: /^Patient/ }));
+      fireEvent.click(within(sheet).getByRole("combobox", { name: /^Patient(:|$)/ }));
       fireEvent.click(await screen.findByRole("option", { name: option }));
     };
 
@@ -181,7 +181,7 @@ describe("editing an issued prescription", () => {
       mock.current.tables.patients = { data: PATIENTS, error: null };
       const sheet = await openEdit(/^amend$/i);
       await pickPatient(sheet, "Vikram (9000000002)");
-      expect(within(sheet).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Vikram");
+      expect(within(sheet).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Vikram");
       expectRefused(sheet);
     });
 

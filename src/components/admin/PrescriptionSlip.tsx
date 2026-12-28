@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Phone, Mail, Download, Printer, X } from "lucide-react";
 import doctyliaLogo from "@/assets/doctylia-logo.webp";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
-import { doseText } from "@/lib/rx/medicineLine";
+import { doseText, routeText } from "@/lib/rx/medicineLine";
 import { parseTemplateConfig } from "@/lib/prescriptionTemplate/config";
 import { vitalsForSlip } from "@/lib/prescriptionTemplate/vitals";
 import { formatExtraValue, isEmptyValue, parseExtra } from "@/lib/prescriptionTemplate/extra";
@@ -16,6 +16,8 @@ import {
 } from "@/lib/prescriptionTemplate/types";
 import ToothChartView from "./prescription-slip/ToothChartView";
 import PainScaleView from "./prescription-slip/PainScaleView";
+import PatientSchedule from "./prescription-slip/PatientSchedule";
+import { buildScheduleGroups, scheduleChoice } from "@/lib/rx/patientSchedule";
 
 /** First line of a medicine: the generic in capitals with the brand in brackets, else the name as always printed. */
 export function medicineTitle(m: MedicineItem): string {
@@ -290,7 +292,8 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
             ))}
           </div>
         );
-      case "medicines":
+      case "medicines": {
+        const scheduleShown = buildScheduleGroups(prescription.medicines ?? [], scheduleChoice(prescription.extra)) !== null;
         return (
           <div key={block.id} className="relative mt-6 min-h-[180px]">
             <RxWatermark color={accent} />
@@ -298,15 +301,19 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
               {(prescription.medicines?.length ?? 0) > 0 ? (
                 <div className="space-y-4">
                   {prescription.medicines.map((m, i) => {
+                    // With a patient schedule the timing, food, days and the doctor's note are said there, once.
+                    const detail = scheduleShown ? routeText(m) : doseText(m);
                     return (
                       <div key={i} data-prescription-slip-row>
                         <div className="text-[14px] font-semibold text-gray-900">
                           {i + 1}. {medicineTitle(m)}
                         </div>
-                        <div className="text-[12px] text-gray-600 pl-4 mt-0.5 break-words">
-                          {doseText(m)}
-                        </div>
-                        {m.instruction ? (
+                        {detail ? (
+                          <div className="text-[12px] text-gray-600 pl-4 mt-0.5 break-words">
+                            {detail}
+                          </div>
+                        ) : null}
+                        {m.instruction && !scheduleShown ? (
                           <div className="text-[11px] text-gray-500 pl-4 mt-0.5 break-words">{m.instruction}</div>
                         ) : null}
                       </div>
@@ -318,9 +325,11 @@ export const PrescriptionSlipCard = ({ profile, prescription, template, forceLet
               ) : (
                 <p className="text-[14px] text-gray-400 italic">No medications recorded</p>
               )}
+              <PatientSchedule medicines={prescription.medicines ?? []} choice={scheduleChoice(prescription.extra)} accent={accent} />
             </div>
           </div>
         );
+      }
       case "advice":
         if (adviceSections.length === 0) return null;
         return (

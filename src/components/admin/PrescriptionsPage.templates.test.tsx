@@ -47,9 +47,9 @@ const openNew = async () => {
   return openNewRx();
 };
 const choosePatient = async (dialog: HTMLElement, label: string) => {
-  fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
+  fireEvent.click(await within(dialog).findByRole("combobox", { name: /^patient(:|$)/i }));
   fireEvent.click(await screen.findByRole("option", { name: label }));
-  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent(label));
+  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent(label));
 };
 
 beforeEach(() => {

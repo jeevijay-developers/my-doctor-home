@@ -40,7 +40,7 @@ const inserted = () =>
 
 const open = async () => {
   const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
-  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
+  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Aaryan"));
   return dialog;
 };
 const typeName = (dialog: HTMLElement, name: string) =>
@@ -170,7 +170,7 @@ describe("PrescriptionsPage - safety checks", () => {
   it("asks for nothing and saves as before when erx is off", async () => {
     erx.enabled = false;
     const dialog = await openNewRx();
-    fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
+    fireEvent.click(await within(dialog).findByRole("combobox", { name: /^patient(:|$)/i }));
     fireEvent.click(await screen.findByRole("option", { name: /Aaryan/ }));
     fill(dialog, "Amoxil");
     expect(within(dialog).queryByRole("region", { name: "Safety checks" })).toBeNull();

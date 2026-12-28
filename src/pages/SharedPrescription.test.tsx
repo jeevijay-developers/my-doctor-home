@@ -26,7 +26,7 @@ const openPage = () =>
   );
 
 describe("SharedPrescription verification line", () => {
-  beforeEach(() => rpc.mockReset());
+  beforeEach(() => { rpc.mockReset(); });
 
   it("shows the line with the code the share function returned", async () => {
     rpc.mockResolvedValue({ data: { ok: true, doctor, prescription: { ...prescription, verify_code: "ABCDEF123456" } }, error: null });
@@ -46,5 +46,25 @@ describe("SharedPrescription verification line", () => {
     openPage();
     expect(await screen.findByText("Asha")).toBeInTheDocument();
     expect(screen.queryByText(/Verify this prescription/)).not.toBeInTheDocument();
+  });
+});
+
+describe("SharedPrescription patient schedule", () => {
+  beforeEach(() => {
+    rpc.mockReset();
+  });
+
+  it("prints the schedule the doctor chose, from the shared answer's extra", async () => {
+    rpc.mockResolvedValue({ data: { ok: true, doctor, prescription: { ...prescription, extra: { sys_schedule: "en" } } }, error: null });
+    openPage();
+    expect(await screen.findByText("Patient schedule")).toBeInTheDocument();
+    expect(screen.getByText(/After food/)).toBeInTheDocument();
+  });
+
+  it("prints no schedule when the doctor did not choose one", async () => {
+    rpc.mockResolvedValue({ data: { ok: true, doctor, prescription } , error: null });
+    openPage();
+    expect(await screen.findByText("Asha")).toBeInTheDocument();
+    expect(screen.queryByText(/After food/)).not.toBeInTheDocument();
   });
 });

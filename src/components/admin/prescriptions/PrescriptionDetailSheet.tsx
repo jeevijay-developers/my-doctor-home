@@ -29,6 +29,9 @@ import type { usePractitioners } from "@/hooks/usePractitioners";
 import type { RxSummary } from "@/lib/pharmacy/rxDispense";
 import RxDispenseChip from "./dispense/RxDispenseChip";
 import AmendDialog from "./erx/AmendDialog";
+import PatientScheduleSelect from "./PatientScheduleSelect";
+import { SCHEDULE_EXTRA_KEY, scheduleChoice } from "@/lib/rx/patientSchedule";
+import { SCHEDULE_CHOICE_LABELS } from "@/lib/rx/scheduleChoice";
 import VersionHistory from "./erx/VersionHistory";
 
 type Props = {
@@ -210,6 +213,9 @@ const PrescriptionDetailSheet = ({
                     <p className="text-sm text-foreground mt-1">{viewing.diagnosis || <span className="text-muted-foreground italic">Not specified</span>}</p>
                   </div>
                   <TemplateAnswersView config={editConfig} extra={viewing.extra} />
+                  {scheduleChoice(viewing.extra) && blockEnabled(editConfig, "medicines") && (
+                    <p className="text-xs text-muted-foreground">Patient schedule: {SCHEDULE_CHOICE_LABELS[scheduleChoice(viewing.extra)!]}</p>
+                  )}
                   <div>
                     <Label className="text-xs text-muted-foreground flex items-center gap-1.5"><Pill className="h-3.5 w-3.5" /> Medicines</Label>
                     {parseMedicineItems(viewing.medicines).length > 0 ? (
@@ -324,7 +330,16 @@ const PrescriptionDetailSheet = ({
                     onChange={(patch) => setEditForm((prev) => ({ ...prev, ...patch }))}
                     extra={editExtra}
                     onExtraChange={(id, v) => setEditExtra((prev) => ({ ...prev, [id]: v }))}
-                    renderMedicines={() => <MedicinesEditor items={editFormMedicines} onChange={setEditFormMedicines} practitionerId={(ownerEditsDoctor ? editDoctor : viewing.practitioner_id) || undefined} />}
+                    renderMedicines={() => (
+                      <div className="space-y-3">
+                        <MedicinesEditor items={editFormMedicines} onChange={setEditFormMedicines} practitionerId={(ownerEditsDoctor ? editDoctor : viewing.practitioner_id) || undefined} />
+                        <PatientScheduleSelect
+                          id="edit-rx-schedule"
+                          value={scheduleChoice(editExtra)}
+                          onChange={(c) => setEditExtra((prev) => { const { [SCHEDULE_EXTRA_KEY]: _drop, ...rest } = prev; return c ? { ...rest, [SCHEDULE_EXTRA_KEY]: c } : rest; })}
+                        />
+                      </div>
+                    )}
                   />
                   <div className="flex gap-2 pt-2">
                     <Button variant="outline" className="flex-1 h-10" onClick={() => setEditing(false)}>Cancel</Button>

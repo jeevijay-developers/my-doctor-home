@@ -28,6 +28,7 @@ import PatientFlagsStrip from "./prescriptions/erx/PatientFlagsStrip";
 import AiInstructionsAssist from "./prescriptions/erx/AiInstructionsAssist";
 import { useRxPrefill } from "./prescriptions/erx/useRxPrefill";
 import { MedicinesEditor } from "./prescriptions/MedicinesEditor";
+import PatientScheduleSelect from "./prescriptions/PatientScheduleSelect";
 import { SlipPreviewDialog, useSlipActions } from "./prescriptions/SlipPreviewDialog";
 import { STANDARD_TEMPLATE } from "./prescriptions/rxShared";
 import RxPageHeader from "./prescriptions/page/RxPageHeader";
@@ -73,7 +74,7 @@ const NewPrescriptionPage = () => {
   const waitingForLink = prefill.pending || (hasLink && (erxLoading || (erxEnabled && (practitionersLoading || !profile))));
 
   const {
-    form, setForm, formMedicines, setFormMedicines, formExtra, setFormExtra, formConfig, formDoctor, formTemplate, pickerTemplates,
+    form, setForm, formMedicines, setFormMedicines, formExtra, setFormExtra, schedule, chooseSchedule, formConfig, formDoctor, formTemplate, pickerTemplates,
     templateTouched, setFormTemplateId, rxDoctor, rxDoctorHint, chooseNewDoctor, suggestDoctor, consultMode, setConsultMode,
     consultTouched, prefillAppt, carryHint, visitHint, dropCopied, copyPreviousLine, repeatPrevious, addSuggestedLine,
     undoSuggestedLine, applySet, rxSets, addFavoriteLine, undoFavoriteLine, saveRowAsFavorite, setSafety, loggedAlerts,
@@ -114,7 +115,8 @@ const NewPrescriptionPage = () => {
       canCopy={blockEnabled(formConfig, "medicines")}
     />
   );
-  const aiAssist = erxEnabled && blockEnabled(formConfig, "medicines") && (
+  // The fixed patient schedule already says it all; a second, AI-worded copy would be a fourth repeat of each medicine.
+  const aiAssist = erxEnabled && !schedule && blockEnabled(formConfig, "medicines") && (
     <AiInstructionsAssist medicines={formMedicines} patientId={form.patient_id} />
   );
 
@@ -241,6 +243,7 @@ const NewPrescriptionPage = () => {
                           practitionerId={formDoctor || undefined}
                           onSaveFavorite={erxEnabled && rxSets.canWrite ? saveRowAsFavorite : undefined}
                         />
+                        <PatientScheduleSelect id="new-rx-schedule" value={schedule} onChange={chooseSchedule} />
                         {!desktop && safetyPanel}
                         {erxEnabled && canWriteBack && form.patient_id && (
                           <div className="flex items-center gap-2">
