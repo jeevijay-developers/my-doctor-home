@@ -54,9 +54,27 @@ describe("downloadPdfFromNode", () => {
   afterEach(() => { document.body.innerHTML = ""; });
 
   it("does nothing (and saves no file) when the node is not in the DOM", async () => {
-    await downloadPdfFromNode("#missing", "x.pdf");
+    expect(await downloadPdfFromNode("#missing", "x.pdf")).toBe(false);
     expect(pdf.save).not.toHaveBeenCalled();
     expect(pdf.addImage).not.toHaveBeenCalled();
+  });
+
+  it("answers true once the file is saved, for each of the three layouts", async () => {
+    mount("#a", "a"); mount("#hdr", "hdr"); mount("#long", "long");
+    h.sizes.hdr = { width: 1000, height: 100 };
+    h.sizes.long = { width: 1000, height: 4000 };
+    expect(await downloadPdfFromNode("#a", "a.pdf")).toBe(true);
+    expect(await downloadPdfFromNode("#a", "b.pdf", { headerSelector: "#hdr" })).toBe(true);
+    expect(await downloadPdfFromNode("#long", "c.pdf", { multiPage: true })).toBe(true);
+    expect(pdf.save.mock.calls).toEqual([["a.pdf"], ["b.pdf"], ["c.pdf"]]);
+  });
+
+  it("answers false when a long card cannot be sliced (no canvas context), so nothing was saved", async () => {
+    mount("#long", "long");
+    h.sizes.long = { width: 1000, height: 4000 };
+    HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+    expect(await downloadPdfFromNode("#long", "long.pdf", { multiPage: true })).toBe(false);
+    expect(pdf.save).not.toHaveBeenCalled();
   });
 
   it("puts a card that fits on one centred page and saves under the given filename", async () => {

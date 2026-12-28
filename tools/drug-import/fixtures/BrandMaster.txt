@@ -1,0 +1,9 @@
+Identifier	Brand Name	Product Identifier	Supplier Identifier	Generic Identifier	License Number	License Status	Excipient	last_updated_on	
+1001	Dolo 650 mg oral tablet	2001	3001	4001		UNKNOWN		2026-12-01	
+1002	Augmentin Duo 625 film-coated oral tablet	2002	3002	4002		UNKNOWN		2026-12-01	
+1003	Estrabet 2 mg oral tablet	2003	3003	4003		UNKNOWN		2026-12-01	
+1004	Intacef 1 g powder for solution for injection	2004	3001	4004		UNKNOWN		2026-12-01	
+1005	Calpol 125 mg/5 mL oral suspension	2005	3004	4005		UNKNOWN		2026-12-01	
+1006	Zerodol-D oral tablet	2006	3001	4006		UNKNOWN		2026-12-01	
+1007	Durogesic 75 transdermal patch	2007	3002	4007		UNKNOWN		2026-12-01	
+1008	Roferon-A 3 MIU solution for injection	2008	3003	4008		UNKNOWN		2026-12-01	

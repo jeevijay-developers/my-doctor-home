@@ -1,0 +1,10 @@
+Identifier	Generic Name	Substance Identifier	Route of Administration	Dose Form	Therapeutic Role	Indication	Contra Indication	Interaction with Drugs	Classification of Drugs	Source/ Regulatory	last_updated_on	
+4001	Paracetamol 650 mg oral tablet	5001	26643006	421026006	Analgesic and antipyretic					CDSCO, NLEM	2026-12-01	
+4002	Amoxicillin 500 mg and clavulanic acid 125 mg oral tablet	5002+5003	26643006	421026006						CDSCO	2026-12-01	
+4003	Estradiol valerate 2 mg oral tablet	5004	26643006	421026006						JanAushadhi	2026-12-01	
+4004	Ceftriaxone 1 g powder for solution for injection	5005	47625008+78421000	385219001							2026-12-01	
+4005	Paracetamol 125 mg/5 mL oral suspension	5001	26643006	385023001	This therapeutic role text is deliberately far longer than one hundred and twenty characters so that the importer has to leave the class empty					CDSCO	2026-12-01	
+4006	Aceclofenac 100 mg/1 each and drotaverine hydrochloride 80 mg/1 each oral tablet	5006+5007	26643006	421026006							2026-12-01	
+4007	Fentanyl 75 microgram/hour transdermal patch	5008	45890007	385114004							2026-12-01	
+4008	Interferon alfa-2a 3 mIU/0.5 mL solution for injection	5009	34206005	385219001							2026-12-01	
+4009	Calcitriol 500 nanogram oral capsule	5010	26643006	385049006							2026-12-01	

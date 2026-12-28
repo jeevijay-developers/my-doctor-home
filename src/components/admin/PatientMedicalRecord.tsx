@@ -1,12 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { useCanWriteRx, writeRxUrl } from "@/lib/rx/writeRxLink";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import PatientDoctorChips from "./PatientDoctorChips";
 import { useFeatureAccess } from "@/hooks/useFeatureAccess";
 import { FEATURE_KEYS } from "@/lib/features";
-import { ArrowLeft, Mail, Phone, Cake, VenetianMask, CalendarClock, Activity } from "lucide-react";
+import { ArrowLeft, FilePlus2, Mail, Phone, Cake, VenetianMask, CalendarClock, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -45,6 +46,7 @@ const PatientMedicalRecord = () => {
   const navigate = useNavigate();
   const { profile, role } = useProfile();
   const { isMulti } = usePractitioners();
+  const canWriteRx = useCanWriteRx();
   const { hasFeature, loading: planLoading } = useFeatureAccess();
   const isPremium = hasFeature(FEATURE_KEYS.PATIENT_RECORDS);
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -170,6 +172,11 @@ const PatientMedicalRecord = () => {
           <h1 className="font-heading font-bold text-xl text-primary">{patient.name}</h1>
           <p className="text-xs text-muted-foreground mt-0.5">Medical Record</p>
           <PatientDoctorChips ids={seenBy} lastId={seenLast} max={4} className="mt-1.5" />
+          {canWriteRx && writeRxUrl({ patientId: patient.id }) && (
+            <Button size="sm" variant="outline" className="h-8 text-xs mt-2" asChild>
+              <Link to={writeRxUrl({ patientId: patient.id })!}><FilePlus2 className="h-3.5 w-3.5 mr-1" /> Write prescription</Link>
+            </Button>
+          )}
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-2 text-xs">
           <div className="flex items-center gap-1.5 text-muted-foreground"><Phone className="h-3.5 w-3.5" /> {patient.phone}</div>

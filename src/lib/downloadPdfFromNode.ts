@@ -29,14 +29,17 @@ async function rasterize(selector: string): Promise<HTMLCanvasElement | null> {
 // snap to a row boundary instead of slicing mid-row, when one is close
 // enough to the natural break — if omitted, or no boundary is close enough,
 // it falls back to the plain mechanical cut.
+//
+// Resolves true only when a file was saved; false when the node is missing or
+// the browser gives no canvas context.
 export async function downloadPdfFromNode(
   selector: string,
   filename: string,
   options?: { multiPage?: boolean; headerSelector?: string; footerSelector?: string; rowSelector?: string }
-): Promise<void> {
+): Promise<boolean> {
   await new Promise((r) => requestAnimationFrame(() => r(null)));
   const canvas = await rasterize(selector);
-  if (!canvas) return;
+  if (!canvas) return false;
 
   const { default: jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
@@ -66,7 +69,7 @@ export async function downloadPdfFromNode(
       const y = (pageH - h) / 2;
       doc.addImage(canvas.toDataURL("image/png"), "PNG", x, y, w, h);
       doc.save(filename);
-      return;
+      return true;
     }
     // Header at top, footer pinned to the fixed bottom margin, body in
     // between at full width (already established to fit above).
@@ -80,7 +83,7 @@ export async function downloadPdfFromNode(
       doc.addImage(footerCanvas.toDataURL("image/png"), "PNG", margin, pageH - margin - footerHPt, maxW, footerHPt);
     }
     doc.save(filename);
-    return;
+    return true;
   }
 
   // Content is taller than one page. Row-start Y positions in body-canvas
@@ -123,7 +126,7 @@ export async function downloadPdfFromNode(
   const sliceCanvas = document.createElement("canvas");
   sliceCanvas.width = canvas.width;
   const ctx = sliceCanvas.getContext("2d");
-  if (!ctx) return;
+  if (!ctx) return false;
 
   chunks.forEach((chunk, i) => {
     if (i > 0) doc.addPage();
@@ -142,4 +145,5 @@ export async function downloadPdfFromNode(
     }
   });
   doc.save(filename);
+  return true;
 }

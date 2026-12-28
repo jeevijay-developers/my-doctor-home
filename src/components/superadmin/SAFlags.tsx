@@ -16,6 +16,9 @@ import { IndianRupee } from "lucide-react";
 import { FALLBACK_PLAN_PRICES, FALLBACK_ANNUAL_PLAN_PRICES } from "@/hooks/usePlanPrices";
 import { annualSavings } from "@/lib/planPrices";
 import SAMultiDoctorCard from "./SAMultiDoctorCard";
+import SAErxCard from "./SAErxCard";
+import SAErxRulesCard from "./SAErxRulesCard";
+import SAErxDrugSourceCard from "./SAErxDrugSourceCard";
 
 const SAFlags = () => {
   const [maintenance, setMaintenance] = useState(false);
@@ -269,6 +272,9 @@ const SAFlags = () => {
       </Card>
 
       <SAMultiDoctorCard />
+      <SAErxCard />
+      <SAErxRulesCard />
+      <SAErxDrugSourceCard />
 
       {/* ── Pricing confirmation dialog ───────────────────────────────────────── */}
       <AlertDialog open={pricingConfirmOpen} onOpenChange={(o) => !savingPricing && setPricingConfirmOpen(o)}>

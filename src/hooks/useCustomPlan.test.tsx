@@ -67,7 +67,8 @@ describe("useCustomPlan", () => {
     m.planRow = plan();
     const { result } = renderHook(() => useCustomPlan());
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.customPlan?.id).toBe("p1");
+    // The row carries its id even though CustomPlan does not declare it.
+    expect((result.current.customPlan as { id?: string } | null)?.id).toBe("p1");
     expect(m.eqs.every(([c, v]) => c === "doctor_id" && v === "doc-1")).toBe(true);
   });
 

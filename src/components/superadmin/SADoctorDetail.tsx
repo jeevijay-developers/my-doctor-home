@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import type { TablesUpdate } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -99,7 +100,7 @@ const SADoctorDetail = () => {
     if (newEnd.getTime() <= Date.now()) {
       return toast({ title: "Pick a future date", variant: "destructive" });
     }
-    const patch: Record<string, string> = { trial_end: newEnd.toISOString() };
+    const patch: TablesUpdate<"profiles"> = { trial_end: newEnd.toISOString() };
     if (p.plan_status !== "cancelled") patch.plan_status = "trial";
     const { error } = await supabase.from("profiles").update(patch).eq("id", id);
     if (error) return toast({ title: "Failed", description: error.message, variant: "destructive" });

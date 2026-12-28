@@ -1,5 +1,5 @@
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Home, ArrowLeft, Stethoscope, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import LandingNavbar from "@/components/landing/LandingNavbar";
@@ -10,7 +10,6 @@ import { NOINDEX } from "@/lib/seo/injectHead";
 const NotFound = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const [scrolled, setScrolled] = useState(false);
 
   // The server answers 200 with the homepage shell for any unknown address, so the page itself must say
   // "not a real page": noindex, and a canonical of its own (not the homepage's), or Google files it as a
@@ -24,14 +23,11 @@ const NotFound = () => {
 
   useEffect(() => {
     console.error("404 Error: User attempted to access non-existent route:", location.pathname);
-    const onScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
   }, [location.pathname]);
 
   return (
     <div className="min-h-screen flex flex-col bg-background overflow-x-hidden">
-      <LandingNavbar scrolled={scrolled} />
+      <LandingNavbar />
       <main className="flex-1 flex items-center justify-center px-4 py-20">
         <div className="max-w-lg w-full text-center space-y-6">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-royal/10 text-royal mx-auto">

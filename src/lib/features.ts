@@ -10,6 +10,7 @@ export const FEATURE_KEYS = {
   STAFF_MANAGEMENT: "staff_management",
   MULTI_DOCTOR: "multi_doctor",
   PHARMACY: "pharmacy",
+  ERX_SMART: "erx_smart",
 } as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[keyof typeof FEATURE_KEYS];

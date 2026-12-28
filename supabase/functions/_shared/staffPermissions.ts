@@ -9,7 +9,7 @@ export const STAFF_PERMISSION_KEYS = [
   "appointments.view", "appointments.create", "appointments.edit", "appointments.cancel",
   "appointments.all_doctors",
   "patients.view", "patients.add", "patients.edit", "patients.medical_records",
-  "prescriptions.view", "prescriptions.create", "prescriptions.edit",
+  "prescriptions.view", "prescriptions.create", "prescriptions.edit", "prescriptions.insights",
   "reviews.view", "reviews.manage",
   "blog.view", "blog.create", "blog.edit", "blog.delete",
   "billing.view", "billing.manage",

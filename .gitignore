@@ -44,3 +44,17 @@ node_modules/
 
 # Playwright MCP screenshots and logs
 .playwright-mcp/
+
+# orch engine runtime state (tools/orchestrator)
+.orchestrator/
+.orchestrator-*/
+
+# Playwright saved sessions (live tokens)
+e2e/.auth/
+test-results/
+playwright-report/
+
+# orchestration engine and its Claude workflow files (kept local, not published)
+tools/orchestrator/
+.claude/skills/orch-*/
+.claude/workflows/orch-*.js

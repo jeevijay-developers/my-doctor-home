@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Onboarding from "./Onboarding";
 import { createTableMock } from "@/test/tableMock";
 import { INDIA_STATES, getCitiesForState } from "@/lib/indiaStatesCities";
@@ -37,15 +38,18 @@ vi.mock("@/components/shared/SpecializationSelect", () => ({
   ),
 }));
 
+// Onboarding reads the MR referral discount through react-query, so it needs a QueryClient (fresh per test, no retries).
 const renderPage = () =>
   render(
-    <MemoryRouter initialEntries={["/onboarding"]}>
-      <Routes>
-        <Route path="/onboarding" element={<Onboarding />} />
-        <Route path="/auth" element={<div>auth page</div>} />
-        <Route path="/admin/dashboard" element={<div>dashboard page</div>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/onboarding"]}>
+        <Routes>
+          <Route path="/onboarding" element={<Onboarding />} />
+          <Route path="/auth" element={<div>auth page</div>} />
+          <Route path="/admin/dashboard" element={<div>dashboard page</div>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 const next = () => fireEvent.click(screen.getByRole("button", { name: /Next/ }));

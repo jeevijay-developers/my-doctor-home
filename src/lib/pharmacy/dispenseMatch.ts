@@ -8,6 +8,13 @@ export interface CatalogMatchItem {
   name: string;
   brand_name: string | null;
   generic_name: string | null;
+  /** Set when the clinic linked this item to the drug master (link_pharmacy_items_to_master). */
+  master_drug_id?: string | null;
+}
+
+export interface SuggestOptions {
+  /** The prescription line's master drug id: an item linked to it wins before any text scoring. */
+  drugId?: string | null;
 }
 
 const FORM_WORDS = new Set([
@@ -42,8 +49,7 @@ function scoreCandidate(query: string, candidate: string): number {
 }
 
 /** Best catalog item for a free-text medicine name, or null when nothing is close. */
-export function suggestCatalogMatch<T extends CatalogMatchItem>(medicineName: string, items: T[]): T | null {
-  const q = normalizeMedicineName(medicineName);
+function bestTextMatch<T extends CatalogMatchItem>(q: string, items: T[]): T | null {
   if (!q) return null;
   let best: T | null = null;
   let bestScore = 0;
@@ -58,6 +64,24 @@ export function suggestCatalogMatch<T extends CatalogMatchItem>(medicineName: st
     }
   }
   return best;
+}
+
+/** Best catalog item for a free-text medicine name, or null when nothing is close. */
+export function suggestCatalogMatch<T extends CatalogMatchItem>(medicineName: string, items: T[], opts?: SuggestOptions): T | null {
+  const drugId = opts?.drugId;
+  if (drugId) {
+    const linked = items.filter((item) => item.master_drug_id === drugId);
+    if (linked.length === 1) return linked[0];
+    if (linked.length > 1) {
+      // Several brands can be linked to one drug: the prescribed name picks among them, lowest id breaks a tie.
+      const byText = bestTextMatch(normalizeMedicineName(medicineName), linked);
+      if (byText) return byText;
+      return linked.reduce((a, b) => (b.id < a.id ? b : a));
+    }
+  }
+  // An item known to be a different drug must not win on a name that drops strengths.
+  const candidates = drugId ? items.filter((item) => !item.master_drug_id || item.master_drug_id === drugId) : items;
+  return bestTextMatch(normalizeMedicineName(medicineName), candidates);
 }
 
 /** Doses per day x days when both are set, otherwise 1. */

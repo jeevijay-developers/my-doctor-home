@@ -51,7 +51,11 @@ vi.mock("@/integrations/supabase/client", () => {
         if (table === "website_settings") return chain(q, () => ({ data: h.settings, error: null }));
         return chain(q, () => ({ data: h.rows, count: h.rows.length, error: null }));
       }),
-      rpc: vi.fn().mockResolvedValue({ data: { ok: true }, error: null }),
+      // queue_action answers ok. The page also calls other RPCs on load (feature access via useCanWriteRx,
+      // the adminPerf status-count/date helpers); null makes each fall back to its default
+      // (no features / the original queries) instead of choking on `{ ok: true }`.
+      rpc: vi.fn((name: string) =>
+        Promise.resolve(name === "queue_action" ? { data: { ok: true }, error: null } : { data: null, error: null })),
       channel: vi.fn(() => ({ on: vi.fn().mockReturnThis(), subscribe: vi.fn().mockReturnThis() })),
       removeChannel: vi.fn(),
       functions: { invoke: vi.fn().mockResolvedValue({ data: {}, error: null }) },
@@ -90,8 +94,11 @@ const hasEq = (q: Query, col: string, val?: unknown) =>
   q.calls.some(([m, args]) => m === "eq" && args[0] === col && (val === undefined || args[1] === val));
 const appointmentQueries = () => h.queries.filter((q) => q.table === "appointments");
 // The paged list query is the one that calls .range().
-// (The calendar-dots query also pages with .range(), but selects only "date".)
-const listQueries = () => appointmentQueries().filter((q) => q.calls.some(([m]) => m === "range") && q.calls.some(([m, a]) => m === "select" && a[0] === "*"));
+// (The calendar-dots query also pages with .range(), but selects only "date".) The list selects an
+// explicit column list (APPOINTMENT_LIST_COLUMNS) rather than "*", so match on its patient_name column.
+const listQueries = () => appointmentQueries().filter((q) =>
+  q.calls.some(([m]) => m === "range") &&
+  q.calls.some(([m, a]) => m === "select" && typeof a[0] === "string" && /\bpatient_name\b/.test(a[0])));
 
 const renderPage = (path = "/admin/appointments") =>
   render(<MemoryRouter initialEntries={[path]}><AppointmentsPage /></MemoryRouter>);
@@ -109,7 +116,7 @@ async function openAndFillNewAppointment() {
   fireEvent.change(within(dialog).getByLabelText(/phone/i), { target: { value: "9876543210" } });
   fireEvent.change(within(dialog).getByLabelText(/^age/i), { target: { value: "40" } });
   await pick(dialog, /gender/i, "Male");
-  fireEvent.change(within(dialog).getByLabelText(/service/i), { target: { value: "Clinic Visit" } });
+  fireEvent.change(within(dialog).getByLabelText(/diagnosis/i), { target: { value: "Clinic Visit" } });
   fireEvent.change(within(dialog).getByLabelText(/^date$/i), { target: { value: tomorrow } });
   fireEvent.change(within(dialog).getByLabelText(/time slot/i), { target: { value: "10:00" } });
   return dialog;
@@ -154,7 +161,7 @@ describe("AppointmentsPage - per doctor", () => {
       fireEvent.change(within(dialog).getByLabelText(/patient name/i), { target: { value: "Ravi Kumar" } });
       fireEvent.change(within(dialog).getByLabelText(/phone/i), { target: { value: "9876543210" } });
       fireEvent.change(within(dialog).getByLabelText(/^age/i), { target: { value: "40" } });
-      fireEvent.change(within(dialog).getByLabelText(/service/i), { target: { value: "Clinic Visit" } });
+      fireEvent.change(within(dialog).getByLabelText(/diagnosis/i), { target: { value: "Clinic Visit" } });
     };
 
     it("single-doctor clinic with hours: shows no working-hours text and accepts a time inside them", async () => {
@@ -221,19 +228,23 @@ describe("AppointmentsPage - per doctor", () => {
       const dialog = await openDialog();
 
       await pick(dialog, /^doctor$/i, /Dr\. Bina Shah/);
-      await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toHaveTextContent("2:00 PM - 5:00 PM"));
+      // The "Working hours: ..." hint was removed from the form (e749a00); the doctor's own hours now
+      // show up as the suggested time, which moves to that doctor's opening time.
+      const time = () => (within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value;
+      await waitFor(() => expect(time()).toMatch(/^14:00/));
       setTime(dialog, "15:00");
-      expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toBe("15:00");
+      expect(time()).toBe("15:00");
 
       await pick(dialog, /^doctor$/i, /Dr\. Asha Rao/);
-      expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toBe("15:00");
-      await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toHaveTextContent("9:00 AM - 11:00 AM"));
+      expect(time()).toBe("15:00");
+      expect(within(dialog).queryByText(/working hours/i)).not.toBeInTheDocument();
     });
 
     it("changing the date keeps a time the staff member chose", async () => {
       h.hours = Array.from({ length: 7 }, (_, d) => row("a", d, "10:00:00", "12:00:00"));
       const dialog = await openDialog();
-      await waitFor(() => expect(within(dialog).getByText(/working hours/i)).toBeInTheDocument());
+      // Hours have loaded once the untouched suggestion becomes the opening time.
+      await waitFor(() => expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toMatch(/^10:00/));
       setTime(dialog, "10:30");
       fireEvent.change(within(dialog).getByLabelText(/^date$/i), { target: { value: format(addDays(parseISO(tomorrow), 1), "yyyy-MM-dd") } });
       expect((within(dialog).getByLabelText(/time slot/i) as HTMLInputElement).value).toBe("10:30");

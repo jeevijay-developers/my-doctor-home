@@ -1,0 +1,7 @@
+Identifier	Route of Administration Name	
+26643006	Oral	
+47625008	Intravenous	
+78421000	Intramuscular	
+34206005	Subcutaneous	
+45890007	Transdermal	
+6064005	Topical	

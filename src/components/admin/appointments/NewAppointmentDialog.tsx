@@ -226,7 +226,10 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
   // on a later day an untouched suggestion becomes the doctor's opening time when known.
   useEffect(() => {
     if (!showNew) return;
-    const setAuto = (t: string) => {
+    const setAuto = (raw: string) => {
+      // Working hours come from a SQL `time` column ("14:00:00"); the time input and the
+      // booking use HH:MM.
+      const t = raw.slice(0, 5);
       autoTimeRef.current = t;
       setNewAppt((prev) => (prev.time_slot === t ? prev : { ...prev, time_slot: t }));
     };

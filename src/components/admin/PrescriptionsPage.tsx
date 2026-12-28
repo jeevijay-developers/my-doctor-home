@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
-import { FileText, LayoutTemplate } from "lucide-react";
+import { Link, Navigate, useLocation } from "react-router-dom";
+import { BarChart3, FileText, LayoutTemplate, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -11,30 +12,34 @@ import { PAGE_SIZE } from "@/components/shared/PaginationBar";
 import BulkSelectionBar from "./BulkSelectionBar";
 import { usePractitioners } from "@/hooks/usePractitioners";
 import { ALL_DOCTORS } from "./PractitionerSelect";
+import { friendlyRxError } from "@/lib/rx/issue";
 import { slipDoctor } from "@/lib/practitioners/slipDoctor";
 import { usePrescriptionTemplates } from "@/hooks/usePrescriptionTemplates";
-import PrescriptionForm from "./prescriptions/PrescriptionForm";
+import { useErxAccess } from "@/hooks/useErxAccess";
+import FollowUpsDue from "./prescriptions/erx/FollowUpsDue";
+import AiClinicSwitch from "./prescriptions/erx/AiClinicSwitch";
 import PrescriptionList, { BulkDeleteDialog } from "./prescriptions/PrescriptionList";
 import { useRxDispenseSummary } from "@/hooks/useRxDispenseSummary";
 import PrescriptionDetailSheet from "./prescriptions/PrescriptionDetailSheet";
 import { OffscreenSlip, SlipPreviewDialog, useSlipActions } from "./prescriptions/SlipPreviewDialog";
-import { RX_LIST_COLUMNS, fetchRxDetail, hasRxDetail, sanitizeSearchTerm, type Prescription } from "./prescriptions/rxShared";
+import { RX_LIST_COLUMNS, fetchCurrentRx, fetchRxDetail, hasRxDetail, sanitizeSearchTerm, type Prescription } from "./prescriptions/rxShared";
 const PrescriptionTemplatesDialog = lazy(() => import("./prescription-template/PrescriptionTemplatesDialog"));
 
 const PrescriptionsPage = () => {
   const { profile, isStaff, can, role, myPractitionerId } = useProfile();
   const { isMulti, byId, practitioners } = usePractitioners();
+  const { enabled: erxEnabled } = useErxAccess();
   // A doctor login writes as themselves only (RLS enforces it; the database fills the author in).
   // Everyone else who may write a prescription (the owner, reception) names the prescribing doctor
   // explicitly: the owner has their own doctor row too, so "the caller" is NOT a safe default.
   const isDoctorLogin = role === "doctor" && !!myPractitionerId;
-  const needsDoctorPick = isMulti && !isDoctorLogin;
   // RLS is the real guard: in a multi-doctor clinic only the author or the owner may change a prescription.
   // Only the owner may re-assign a prescription to another doctor (RLS refuses a doctor login).
   const ownerEditsDoctor = isMulti && role === "owner";
   const canChangeRx = (rx: Prescription) =>
     !isMulti || role === "owner" || (!!myPractitionerId && rx.practitioner_id === myPractitionerId);
   const [doctorFilter, setDoctorFilter] = useState<string>(ALL_DOCTORS);
+  const location = useLocation();
   const { accessLevel: trialAccessLevel } = useTrialStatus();
   const writeDisabled = trialAccessLevel === "grace";
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
@@ -46,10 +51,10 @@ const PrescriptionsPage = () => {
   const [dateFilterActive, setDateFilterActive] = useState(true);
   const [viewing, setViewing] = useState<Prescription | null>(null);
 
-  // Prescription templates: which layout and extra fields a new prescription uses. A clinic with
-  // no templates (or whose templates failed to load) always uses the standard slip.
+  // The template list is only needed by the Templates dialog here (the New prescription page loads its own).
   const templatesApi = usePrescriptionTemplates(profile?.id);
-  const { templates } = templatesApi;
+  // The owner always may; staff and doctor logins need the permission (the route and the database check it too).
+  const canSeeInsights = erxEnabled && (!isStaff || (can as (k: string) => boolean)("prescriptions.insights"));
   const canManageTemplates = !isStaff || (role === "doctor" && !!myPractitionerId && can("prescriptions.edit"));
   const [templatesOpen, setTemplatesOpen] = useState(false);
 
@@ -89,6 +94,11 @@ const PrescriptionsPage = () => {
     setTotalCount(count ?? 0);
   };
 
+  // Bumped only when prescriptions really changed (saved, amended, deleted, another device), so the
+  // follow-ups panel is read again then and not on every search, page or date change.
+  const [rxVersion, setRxVersion] = useState(0);
+  const reload = async () => { await load(); setRxVersion((v) => v + 1); };
+
   // Reset to page 1 whenever the search term changes underneath the pager.
   useEffect(() => { setPage(1); }, [debouncedSearch, selectedDate, dateFilterActive, doctorFilter]);
 
@@ -103,8 +113,8 @@ const PrescriptionsPage = () => {
   }, [isMulti, isDoctorLogin, myPractitionerId]);
 
   // Prescriptions written, corrected or removed on another device show up here.
-  const loadRef = useRef(load);
-  loadRef.current = load;
+  const loadRef = useRef(reload);
+  loadRef.current = reload;
   useEffect(() => {
     if (!profile) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -130,20 +140,61 @@ const PrescriptionsPage = () => {
     const fresh = prescriptions.find((p) => p.id === viewing.id);
     if (!fresh || fresh === viewing) return;
     // The list rows carry no template JSON: keep what was loaded, then refresh it (the row may
-    // have been edited on this or another device).
-    setViewing(hasRxDetail(viewing) ? { ...fresh, extra: viewing.extra, template_snapshot: viewing.template_snapshot } : fresh);
+    // have been edited on this or another device). With smart prescribing the open prescription is
+    // only replaced by a whole read, so the version shown always belongs to the content shown.
+    if (!hasRxDetail(viewing)) setViewing(fresh);
+    else if (!erxEnabled) setViewing({ ...fresh, extra: viewing.extra, template_snapshot: viewing.template_snapshot });
     loadViewingDetail(viewing.id);
   }, [prescriptions]);
 
-  // Opens a prescription in the side sheet and loads its template answers/layout.
-  const loadViewingDetail = async (id: string) => {
-    const detail = await fetchRxDetail(id);
-    if (!detail) { toast.error("Could not load the prescription's template details"); return; }
+  // Opens a prescription in the side sheet and loads its template answers/layout (with smart
+  // prescribing the whole of it, as it is now). As with the list, a slower, older answer never overwrites a newer one.
+  const detailSeq = useRef(0);
+  const loadViewingDetail = async (id: string, quiet = false) => {
+    const seq = ++detailSeq.current;
+    const detail = await (erxEnabled ? fetchCurrentRx(id) : fetchRxDetail(id));
+    if (seq !== detailSeq.current) return;
+    if (!detail) { if (!quiet) toast.error("Could not load the prescription's template details"); return; }
     setViewing((cur) => (cur && cur.id === id ? { ...cur, ...detail } : cur));
   };
   const openViewing = (rx: Prescription) => {
     setViewing(rx);
     if (!hasRxDetail(rx)) loadViewingDetail(rx.id);
+  };
+
+  // The access check can answer after a prescription was opened: read its version and content then.
+  useEffect(() => { if (erxEnabled && viewing) loadViewingDetail(viewing.id); }, [erxEnabled]);
+
+  // View and Download build the slip from what the sheet holds. With smart prescribing it is read again
+  // first: another device may have amended it since, and an old dose must not be printed.
+  const withCurrentRx = (action: (rx: Prescription) => unknown) => async (rx: Prescription) => {
+    if (!erxEnabled) { action(rx); return; }
+    const current = await fetchCurrentRx(rx.id);
+    if (!current) { toast.error("Could not load the prescription. Please try again."); return; }
+    setViewing((cur) => (cur?.id === rx.id ? { ...cur, ...current } : cur));
+    action({ ...rx, ...current });
+  };
+
+  // Downloading, printing, sharing or dispensing marks the open prescription issued, but those actions do not
+  // wait for that call. Read the prescription again until it shows, so the badge, the history and "Amend"
+  // appear without reopening it. It gives up after a few reads: the action may not have issued anything.
+  const viewingRef = useRef(viewing);
+  viewingRef.current = viewing;
+  useEffect(() => () => { viewingRef.current = null; }, []);
+  const refreshAfterIssue = async (id: string) => {
+    for (const wait of [0, 700, 2000, 4000]) {
+      if (wait) await new Promise((done) => setTimeout(done, wait));
+      const open = viewingRef.current;
+      if (!erxEnabled || open?.id !== id || open.issued_at) return;
+      await loadViewingDetail(id, true);
+    }
+  };
+  const thenRefresh = (action: (rx: Prescription) => Promise<void>) => async (rx: Prescription) => {
+    try { await action(rx); } finally { void refreshAfterIssue(rx.id); }
+  };
+  const handleDispensed = () => {
+    void refreshDispense();
+    if (viewing) void refreshAfterIssue(viewing.id);
   };
 
   const toggleSelected = (id: string) => {
@@ -159,12 +210,12 @@ const PrescriptionsPage = () => {
     if (!ids.length) return;
     if (writeDisabled) { toast.error("Upgrade to continue editing"); return; }
     const { error } = await supabase.from("prescriptions").delete().in("id", ids);
-    if (error) { toast.error("Could not delete prescriptions"); return; }
+    if (error) { toast.error(friendlyRxError(error.message) ?? "Could not delete prescriptions"); return; }
     toast.success(`${ids.length} prescription${ids.length === 1 ? "" : "s"} deleted`);
     setBulkDeleteOpen(false);
     setBulkConfirmText("");
     clearSelection();
-    load();
+    void reload();
   };
 
   // Search now happens server-side in load(), so the current page's rows
@@ -176,6 +227,15 @@ const PrescriptionsPage = () => {
     if (allOnPageSelected) clearSelection();
     else setSelectedIds(new Set(filtered.map((p) => p.id)));
   };
+
+  // Old links (bookmarks, notifications) opened the form on this page with ?new=1: they now go to its own page.
+  if (location.search && new URLSearchParams(location.search).get("new") === "1" && can("prescriptions.create")) {
+    const old = new URLSearchParams(location.search);
+    const next = new URLSearchParams();
+    for (const k of ["appointment", "patient", "consult"]) { const v = old.get(k); if (v) next.set(k, v); }
+    const qs = next.toString();
+    return <Navigate to={`/admin/prescriptions/new${qs ? `?${qs}` : ""}`} replace />;
+  }
 
   return (
     <div
@@ -191,26 +251,33 @@ const PrescriptionsPage = () => {
           <p className="text-sm text-muted-foreground mt-0.5">{totalCount} total records</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+        {canSeeInsights && (
+          <Button asChild variant="outline">
+            <Link to="/admin/prescriptions/insights"><BarChart3 className="h-4 w-4 mr-1" aria-hidden /> Insights</Link>
+          </Button>
+        )}
         {canManageTemplates && (
           <Button variant="outline" onClick={() => setTemplatesOpen(true)}>
             <LayoutTemplate className="h-4 w-4 mr-1" /> Templates
           </Button>
         )}
         {can("prescriptions.create") && (
-          <PrescriptionForm
-            profile={profile}
-            myPractitionerId={myPractitionerId}
-            needsDoctorPick={needsDoctorPick}
-            isMulti={isMulti}
-            byId={byId}
-            templates={templates}
-            writeDisabled={writeDisabled}
-            onReload={load}
-            onOpenSlip={openSlip}
-          />
+          writeDisabled ? (
+            <Button className="bg-royal hover:bg-royal/90" disabled title="Upgrade to continue editing">
+              <Plus className="h-4 w-4 mr-1" /> New Prescription
+            </Button>
+          ) : (
+            <Button asChild className="bg-royal hover:bg-royal/90">
+              <Link to="/admin/prescriptions/new"><Plus className="h-4 w-4 mr-1" /> New Prescription</Link>
+            </Button>
+          )
         )}
         </div>
       </div>
+
+      {erxEnabled && <AiClinicSwitch />}
+
+      <FollowUpsDue practitionerId={isMulti && doctorFilter !== ALL_DOCTORS ? doctorFilter : null} refreshKey={rxVersion} />
 
       <PrescriptionList
         dispenseSummary={dispenseSummary}
@@ -239,7 +306,7 @@ const PrescriptionsPage = () => {
       {/* Prescription detail sheet */}
       <PrescriptionDetailSheet
         dispenseSummary={dispenseSummary}
-        onDispensed={() => void refreshDispense()}
+        onDispensed={handleDispensed}
         viewing={viewing}
         onClose={() => setViewing(null)}
         clinicId={profile?.id ?? ""}
@@ -249,11 +316,12 @@ const PrescriptionsPage = () => {
         canChangeRx={canChangeRx}
         ownerEditsDoctor={ownerEditsDoctor}
         writeDisabled={writeDisabled}
-        onView={openSlip}
-        onDownload={slip.downloadPrescriptionDirect}
-        onWhatsApp={slip.shareOnWhatsApp}
-        onReloadDetail={loadViewingDetail}
-        onReload={load}
+        erxEnabled={erxEnabled}
+        onView={withCurrentRx(openSlip)}
+        onDownload={withCurrentRx(thenRefresh(slip.downloadPrescriptionDirect))}
+        onWhatsApp={thenRefresh(slip.shareOnWhatsApp)}
+        onReloadDetail={(id) => void loadViewingDetail(id)}
+        onReload={reload}
       />
 
       {/* Floating bulk action bar */}
@@ -278,14 +346,17 @@ const PrescriptionsPage = () => {
 
       <SlipPreviewDialog
         open={slip.slipOpen}
-        onClose={() => slip.setSlipOpen(false)}
+        onClose={() => {
+          slip.setSlipOpen(false);
+          if (viewing) void refreshAfterIssue(viewing.id);
+        }}
         profile={profile}
         byId={byId}
         prescription={slip.slipPrescription}
         patientPhone={slip.slipPatientPhone}
         onDownload={slip.downloadSlip}
         canViewPrescriptions={can("prescriptions.view")}
-        onDispensed={() => void refreshDispense()}
+        onDispensed={handleDispensed}
       />
 
       {canManageTemplates && profile && templatesOpen && (

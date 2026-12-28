@@ -5,6 +5,7 @@
 // without the pharmacy feature, so empty results simply mean "show nothing".
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { getStockForDrugs } from "@/lib/rx/drugMaster";
 
 export const RX_STOCK_LOW_BELOW = 10;
 export const RX_STOCK_MAX_NAMES = 50;
@@ -198,30 +199,108 @@ export async function fetchRxStock(doctorId: string, names: string[]): Promise<M
   return result;
 }
 
+// ---- stock by drug id (lines picked from the drug master) --------------------------------------
+
+/** Map key for a drug id; cannot collide with stockKey() of a typed name. */
+export const drugStockKey = (drugId: string): string => `\u0001${drugId}`;
+
+/** Key to read a line's stock from useRxStock: by drug id while it is set, otherwise by text. */
+export const rxLineStockKey = (name: string, drugId?: string): string => (drugId ? drugStockKey(drugId) : stockKey(name));
+
+/**
+ * Stock for drug ids in ONE RPC call, cached like the text lookups. A drug stocked under several
+ * items is summed; itemId is the item with the most stock (for substitutes). A drug with no linked
+ * item has matchKind "none", so no chip is shown. Result keyed by drugStockKey(id).
+ */
+export async function fetchRxStockByDrugs(doctorId: string, drugIds: string[]): Promise<Map<string, RxStockEntry>> {
+  const ids = Array.from(new Set(drugIds.filter(Boolean))).slice(0, RX_STOCK_MAX_NAMES);
+  const result = new Map<string, RxStockEntry>();
+  const waiting: Promise<void>[] = [];
+  const missing: string[] = [];
+
+  for (const id of ids) {
+    const key = drugStockKey(id);
+    const ck = cacheKey(doctorId, key);
+    const hit = cacheGet(ck);
+    if (hit) { result.set(key, hit); continue; }
+    const pending = inflight.get(ck);
+    if (pending) { waiting.push(pending.then((e) => { result.set(key, e); })); continue; }
+    missing.push(id);
+  }
+
+  if (missing.length > 0) {
+    const call = getStockForDrugs(doctorId, missing).then((list) => {
+      const byId = new Map<string, RxStockEntry>();
+      for (const r of list) {
+        const key = drugStockKey(r.drugId);
+        const prev = byId.get(key);
+        byId.set(key, {
+          inputName: key,
+          itemId: prev?.itemId ?? r.itemId, // rows arrive with the most stock first
+          name: prev?.name ?? r.name,
+          sellableQty: (prev?.sellableQty ?? 0) + r.sellableQty,
+          matchKind: "exact",
+        });
+      }
+      return byId;
+    });
+    for (const id of missing) {
+      const key = drugStockKey(id);
+      const ck = cacheKey(doctorId, key);
+      const p = call.then((byId) => {
+        const entry = byId.get(key) ?? NONE(key);
+        cacheSet(ck, entry);
+        return entry;
+      });
+      p.then(() => inflight.delete(ck), () => inflight.delete(ck));
+      inflight.set(ck, p);
+      waiting.push(p.then((e) => { result.set(key, e); }));
+    }
+  }
+
+  await Promise.all(waiting);
+  return result;
+}
+
 /**
  * Debounced (400 ms) stock lookup for the medicine names typed in a form. Does nothing (no
  * network, empty map) when `enabled` is false. Failures leave the previous hints untouched.
  */
-export function useRxStock(doctorId: string | undefined, names: string[], enabled = true): Map<string, RxStockEntry> {
+export function useRxStock(doctorId: string | undefined, names: string[], enabled = true, drugIds: string[] = []): Map<string, RxStockEntry> {
   const keys = useMemo(
     () => Array.from(new Set(names.map(stockKey).filter(Boolean))).slice(0, RX_STOCK_MAX_NAMES),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [names.join("\u0000")],
+  );
+  // Lines that carry a drug id are looked up by id (pass their ids here and leave their names out of `names`).
+  const idKeys = useMemo(
+    () => Array.from(new Set(drugIds.filter(Boolean))).slice(0, RX_STOCK_MAX_NAMES),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [drugIds.join("\u0000")],
   );
   const active = enabled && !!doctorId;
   const [fetched, setFetched] = useState<Map<string, RxStockEntry>>(new Map());
   const seq = useRef(0);
 
   useEffect(() => {
-    if (!active || !doctorId || keys.length === 0) return;
+    if (!active || !doctorId || (keys.length === 0 && idKeys.length === 0)) return;
     const mine = ++seq.current;
     const timer = setTimeout(() => {
-      fetchRxStock(doctorId, keys)
-        .then((m) => { if (mine === seq.current) setFetched(m); })
-        .catch(() => { /* hints are optional: keep what we have */ });
+      const byText = keys.length > 0 ? fetchRxStock(doctorId, keys) : Promise.resolve(new Map<string, RxStockEntry>());
+      const byId = idKeys.length > 0 ? fetchRxStockByDrugs(doctorId, idKeys) : Promise.resolve(new Map<string, RxStockEntry>());
+      // Each source stands alone: one failing keeps the other's result and the earlier hints.
+      Promise.allSettled([byText, byId]).then(([t, d]) => {
+        if (mine !== seq.current) return;
+        if (t.status === "rejected" && d.status === "rejected") return; // hints are optional: keep what we have
+        setFetched((prev) => new Map([
+          ...prev,
+          ...(t.status === "fulfilled" ? t.value : []),
+          ...(d.status === "fulfilled" ? d.value : []),
+        ]));
+      });
     }, RX_STOCK_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [active, doctorId, keys]);
+  }, [active, doctorId, keys, idKeys]);
 
   return useMemo(() => {
     const out = new Map<string, RxStockEntry>();
@@ -230,6 +309,11 @@ export function useRxStock(doctorId: string | undefined, names: string[], enable
       const e = fetched.get(k);
       if (e) out.set(k, e);
     }
+    for (const id of idKeys) {
+      const k = drugStockKey(id);
+      const e = fetched.get(k);
+      if (e) out.set(k, e);
+    }
     return out;
-  }, [active, keys, fetched]);
+  }, [active, keys, idKeys, fetched]);
 }

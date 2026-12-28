@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import PrescriptionsPage from "./PrescriptionsPage";
 import { createTableMock } from "@/test/tableMock";
 import { TEMPLATE_PRESETS, defaultTemplateConfig } from "@/lib/prescriptionTemplate/defaults";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 const h = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -43,9 +44,7 @@ const updates = () =>
   mock.current.opsOf("prescriptions").flatMap((q: any) => q.ops.filter((o: any[]) => o[0] === "update").map((o: any[]) => o[1]));
 
 const openNew = async () => {
-  render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-  return screen.findByRole("dialog");
+  return openNewRx();
 };
 const choosePatient = async (dialog: HTMLElement, label: string) => {
   fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
@@ -113,7 +112,7 @@ describe("PrescriptionsPage - clinic with a default template", () => {
     const dialog = await openNew();
     expect(await within(dialog).findByLabelText("OPD No.")).toBeInTheDocument();
     expect(within(dialog).getByRole("combobox", { name: "Template" })).toHaveTextContent("Dental case sheet");
-    expect(within(dialog).getByText("Past medical / dental / drug history")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Past medical / dental / drug history")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: /Clinical findings tooth 16/ })).toBeInTheDocument();
   });
 
@@ -278,7 +277,8 @@ describe("PrescriptionsPage - who can open the template builder", () => {
 
     who.current = { isStaff: true, role: "staff", myPractitionerId: null };
     render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-    await screen.findByRole("button", { name: /new prescription/i });
+    // The button to add a prescription is a link to its own page now.
+    await screen.findByRole("link", { name: /new prescription/i });
     expect(screen.queryByRole("button", { name: /templates/i })).not.toBeInTheDocument();
   });
 
@@ -384,11 +384,11 @@ describe("PrescriptionsPage - inspection fixes", () => {
     expect(savedRows()[0].extra).toMatchObject({ cf_history: "Diabetic", cf_allergies: "Sulpha (today)" });
   });
 
-  it("widens the form for a template with its own fields", async () => {
+  it("shows a template's own fields on the page (it is a page now, so there is no dialog to widen)", async () => {
     mock.current.tables.prescription_templates = { data: [templateRow()], error: null };
     const dialog = await openNew();
     await within(dialog).findByLabelText("OPD No.");
-    expect(dialog.className).toMatch(/sm:max-w-2xl/);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("asks before discarding unsaved changes in the template builder", async () => {

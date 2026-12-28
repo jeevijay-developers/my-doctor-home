@@ -140,7 +140,7 @@ const PharmacyDashboard = () => {
         </div>
       )}
 
-      <nav aria-label="Pharmacy sections" className="flex flex-wrap gap-2 pt-1">
+      <nav aria-label="Pharmacy shortcuts" className="flex flex-wrap gap-2 pt-1">
         {sections.map((s) => (
           <Link key={s.key} to={s.path} title={s.description}
             className="rounded-full border px-3 py-1.5 text-sm hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">

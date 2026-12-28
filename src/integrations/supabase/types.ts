@@ -971,6 +971,128 @@ export type Database = {
           },
         ]
       }
+      drug_master: {
+        Row: {
+          brand_name: string | null
+          composition: string | null
+          created_at: string
+          form: string
+          generic_name: string
+          generic_popularity: number
+          id: string
+          is_active: boolean
+          is_jan_aushadhi: boolean
+          is_nlem: boolean
+          manufacturer: string | null
+          product_name: string | null
+          route: string | null
+          schedule_class: string
+          schedule_known: boolean
+          search_text: string | null
+          source: string
+          source_code: string | null
+          source_release: string | null
+          strength: string | null
+          therapeutic_class: string | null
+          updated_at: string
+          verified: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          brand_name?: string | null
+          composition?: string | null
+          created_at?: string
+          form: string
+          generic_name: string
+          generic_popularity?: number
+          id?: string
+          is_active?: boolean
+          is_jan_aushadhi?: boolean
+          is_nlem?: boolean
+          manufacturer?: string | null
+          product_name?: string | null
+          route?: string | null
+          schedule_class?: string
+          schedule_known?: boolean
+          search_text?: string | null
+          source?: string
+          source_code?: string | null
+          source_release?: string | null
+          strength?: string | null
+          therapeutic_class?: string | null
+          updated_at?: string
+          verified?: boolean
+        }
+        Update: {
+          brand_name?: string | null
+          composition?: string | null
+          created_at?: string
+          form?: string
+          generic_name?: string
+          generic_popularity?: number
+          id?: string
+          is_active?: boolean
+          is_jan_aushadhi?: boolean
+          is_nlem?: boolean
+          manufacturer?: string | null
+          product_name?: string | null
+          route?: string | null
+          schedule_class?: string
+          schedule_known?: boolean
+          search_text?: string | null
+          source?: string
+          source_code?: string | null
+          source_release?: string | null
+          strength?: string | null
+          therapeutic_class?: string | null
+          updated_at?: string
+          verified?: boolean
+        }
+        Relationships: []
+      }
+      drug_master_releases: {
+        Row: {
+          deactivated: number
+          file_sha256: string | null
+          finished_at: string | null
+          inserted: number
+          notes: string | null
+          rejected: number
+          release: string
+          skipped: number
+          source: string
+          started_at: string
+          updated: number
+        }
+        ComputedFields: never
+        Insert: {
+          deactivated?: number
+          file_sha256?: string | null
+          finished_at?: string | null
+          inserted?: number
+          notes?: string | null
+          rejected?: number
+          release: string
+          skipped?: number
+          source: string
+          started_at?: string
+          updated?: number
+        }
+        Update: {
+          deactivated?: number
+          file_sha256?: string | null
+          finished_at?: string | null
+          inserted?: number
+          notes?: string | null
+          rejected?: number
+          release?: string
+          skipped?: number
+          source?: string
+          started_at?: string
+          updated?: number
+        }
+        Relationships: []
+      }
       enquiries: {
         Row: {
           assigned_to: string | null
@@ -1008,6 +1130,121 @@ export type Database = {
           name?: string
           phone?: string | null
           status?: string
+        }
+        Relationships: []
+      }
+      erx_ai_clinic_settings: {
+        Row: {
+          doctor_id: string
+          enabled: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          doctor_id: string
+          enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          doctor_id?: string
+          enabled?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erx_ai_clinic_settings_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      erx_events: {
+        Row: {
+          created_at: string
+          doctor_id: string
+          id: string
+          kind: string
+          practitioner_id: string | null
+          ref: NonNullable<Json>
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          doctor_id: string
+          id?: string
+          kind: string
+          practitioner_id?: string | null
+          ref?: NonNullable<Json>
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          doctor_id?: string
+          id?: string
+          kind?: string
+          practitioner_id?: string | null
+          ref?: NonNullable<Json>
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erx_events_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      erx_rules: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          id: string
+          kind: string
+          name: string
+          notes: string | null
+          params: NonNullable<Json>
+          reviewed_by: string | null
+          reviewed_on: string | null
+          severity: string
+          source: string
+          updated_at: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          kind: string
+          name: string
+          notes?: string | null
+          params: NonNullable<Json>
+          reviewed_by?: string | null
+          reviewed_on?: string | null
+          severity: string
+          source: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          kind?: string
+          name?: string
+          notes?: string | null
+          params?: NonNullable<Json>
+          reviewed_by?: string | null
+          reviewed_on?: string | null
+          severity?: string
+          source?: string
+          updated_at?: string
+          version?: number
         }
         Relationships: []
       }
@@ -1209,6 +1446,213 @@ export type Database = {
           },
         ]
       }
+      mr_commission_checked: {
+        Row: {
+          checked_at: string
+          payment_id: string
+          rows_written: number
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at?: string
+          payment_id: string
+          rows_written?: number
+        }
+        Update: {
+          checked_at?: string
+          payment_id?: string
+          rows_written?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mr_commission_checked_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: true
+            referencedRelation: "plan_upgrade_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mr_commission_overrides: {
+        Row: {
+          max_cycles: number | null
+          mr_id: string
+          reason: string | null
+          tier1_percent: number | null
+          tier2_percent: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          max_cycles?: number | null
+          mr_id: string
+          reason?: string | null
+          tier1_percent?: number | null
+          tier2_percent?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          max_cycles?: number | null
+          mr_id?: string
+          reason?: string | null
+          tier1_percent?: number | null
+          tier2_percent?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mr_commission_overrides_mr_id_fkey"
+            columns: ["mr_id"]
+            isOneToOne: true
+            referencedRelation: "mr_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mr_commission_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          updated_by: string | null
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          updated_by?: string | null
+          value: number
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: number
+        }
+        Relationships: []
+      }
+      mr_commissions: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          base_amount: number
+          billing_period: string
+          commission: number
+          created_at: string
+          cycle_no: number
+          doctor_id: string | null
+          doctor_label: string | null
+          due_at: string
+          gross_amount: number
+          gst_percent: number
+          id: string
+          mr_code_snapshot: string | null
+          mr_id: string | null
+          mr_name_snapshot: string | null
+          paid_at: string | null
+          paid_by: string | null
+          payment_id: string | null
+          payment_reference: string | null
+          rate: number
+          reverse_reason: string | null
+          reversed_at: string | null
+          reversed_by: string | null
+          reversed_from_status: string | null
+          slice_no: number
+          slices_total: number
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          base_amount: number
+          billing_period?: string
+          commission: number
+          created_at?: string
+          cycle_no: number
+          doctor_id?: string | null
+          doctor_label?: string | null
+          due_at?: string
+          gross_amount: number
+          gst_percent: number
+          id?: string
+          mr_code_snapshot?: string | null
+          mr_id?: string | null
+          mr_name_snapshot?: string | null
+          paid_at?: string | null
+          paid_by?: string | null
+          payment_id?: string | null
+          payment_reference?: string | null
+          rate: number
+          reverse_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
+          reversed_from_status?: string | null
+          slice_no?: number
+          slices_total?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          base_amount?: number
+          billing_period?: string
+          commission?: number
+          created_at?: string
+          cycle_no?: number
+          doctor_id?: string | null
+          doctor_label?: string | null
+          due_at?: string
+          gross_amount?: number
+          gst_percent?: number
+          id?: string
+          mr_code_snapshot?: string | null
+          mr_id?: string | null
+          mr_name_snapshot?: string | null
+          paid_at?: string | null
+          paid_by?: string | null
+          payment_id?: string | null
+          payment_reference?: string | null
+          rate?: number
+          reverse_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
+          reversed_from_status?: string | null
+          slice_no?: number
+          slices_total?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mr_commissions_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mr_commissions_mr_id_fkey"
+            columns: ["mr_id"]
+            isOneToOne: false
+            referencedRelation: "mr_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mr_commissions_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "plan_upgrade_payments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mr_invites: {
         Row: {
           city: string
@@ -1280,6 +1724,8 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          mr_code: string
+          onboarding_completed: boolean
           payout_verified: boolean
           phone: string
           reviewed_at: string | null
@@ -1296,6 +1742,8 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          mr_code?: string
+          onboarding_completed?: boolean
           payout_verified?: boolean
           phone: string
           reviewed_at?: string | null
@@ -1311,6 +1759,8 @@ export type Database = {
           email?: string
           full_name?: string
           id?: string
+          mr_code?: string
+          onboarding_completed?: boolean
           payout_verified?: boolean
           phone?: string
           reviewed_at?: string | null
@@ -1553,6 +2003,7 @@ export type Database = {
           created_by: string
           deleted_at: string | null
           doctor_id: string
+          drug_id: string | null
           id: string
           is_active: boolean
           notes: string | null
@@ -1570,6 +2021,7 @@ export type Database = {
           created_by?: string
           deleted_at?: string | null
           doctor_id: string
+          drug_id?: string | null
           id?: string
           is_active?: boolean
           notes?: string | null
@@ -1586,6 +2038,7 @@ export type Database = {
           created_by?: string
           deleted_at?: string | null
           doctor_id?: string
+          drug_id?: string | null
           id?: string
           is_active?: boolean
           notes?: string | null
@@ -1601,6 +2054,13 @@ export type Database = {
             columns: ["doctor_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_allergies_drug_id_fkey"
+            columns: ["drug_id"]
+            isOneToOne: false
+            referencedRelation: "drug_master"
             referencedColumns: ["id"]
           },
           {
@@ -1710,6 +2170,59 @@ export type Database = {
             foreignKeyName: "patient_checkup_reminders_patient_id_fkey"
             columns: ["patient_id"]
             isOneToOne: false
+            referencedRelation: "patients_with_doctors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      patient_clinical_flags: {
+        Row: {
+          doctor_id: string
+          kidney: string
+          lactating: boolean
+          patient_id: string
+          pregnancy: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          doctor_id: string
+          kidney?: string
+          lactating?: boolean
+          patient_id: string
+          pregnancy?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          doctor_id?: string
+          kidney?: string
+          lactating?: boolean
+          patient_id?: string
+          pregnancy?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "patient_clinical_flags_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_clinical_flags_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: true
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_clinical_flags_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: true
             referencedRelation: "patients_with_doctors"
             referencedColumns: ["id"]
           },
@@ -2129,7 +2642,9 @@ export type Database = {
           medicine_name: string
           patient_id: string
           prescribed_by: string | null
+          prescription_id: string | null
           purpose: string | null
+          source: string
           start_date: string | null
           status: Database["public"]["Enums"]["medication_status"]
           updated_at: string
@@ -2148,7 +2663,9 @@ export type Database = {
           medicine_name: string
           patient_id: string
           prescribed_by?: string | null
+          prescription_id?: string | null
           purpose?: string | null
+          source?: string
           start_date?: string | null
           status?: Database["public"]["Enums"]["medication_status"]
           updated_at?: string
@@ -2166,7 +2683,9 @@ export type Database = {
           medicine_name?: string
           patient_id?: string
           prescribed_by?: string | null
+          prescription_id?: string | null
           purpose?: string | null
+          source?: string
           start_date?: string | null
           status?: Database["public"]["Enums"]["medication_status"]
           updated_at?: string
@@ -2192,6 +2711,13 @@ export type Database = {
             columns: ["patient_id"]
             isOneToOne: false
             referencedRelation: "patients_with_doctors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "patient_medications_prescription_id_fkey"
+            columns: ["prescription_id"]
+            isOneToOne: false
+            referencedRelation: "prescriptions"
             referencedColumns: ["id"]
           },
         ]
@@ -3183,6 +3709,7 @@ export type Database = {
           id: string
           is_active: boolean
           manufacturer: string | null
+          master_drug_id: string | null
           max_stock_level: number | null
           name: string
           pack_size: number
@@ -3206,6 +3733,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           manufacturer?: string | null
+          master_drug_id?: string | null
           max_stock_level?: number | null
           name: string
           pack_size?: number
@@ -3228,6 +3756,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           manufacturer?: string | null
+          master_drug_id?: string | null
           max_stock_level?: number | null
           name?: string
           pack_size?: number
@@ -3245,6 +3774,13 @@ export type Database = {
             columns: ["doctor_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pharmacy_items_master_drug_id_fkey"
+            columns: ["master_drug_id"]
+            isOneToOne: false
+            referencedRelation: "drug_master"
             referencedColumns: ["id"]
           },
         ]
@@ -3603,35 +4139,35 @@ export type Database = {
       }
       pharmacy_sale_lines: {
         Row: {
-          prescribed_name: string | null
           batch_id: string
           gst_rate: number
           id: string
           item_id: string
           line_total: number
+          prescribed_name: string | null
           qty: number
           sale_id: string
           unit_price: number
         }
         ComputedFields: never
         Insert: {
-          prescribed_name?: string | null
           batch_id: string
           gst_rate: number
           id?: string
           item_id: string
           line_total: number
+          prescribed_name?: string | null
           qty: number
           sale_id: string
           unit_price: number
         }
         Update: {
-          prescribed_name?: string | null
           batch_id?: string
           gst_rate?: number
           id?: string
           item_id?: string
           line_total?: number
+          prescribed_name?: string | null
           qty?: number
           sale_id?: string
           unit_price?: number
@@ -4443,9 +4979,60 @@ export type Database = {
           },
         ]
       }
+      prescription_versions: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          doctor_id: string
+          id: string
+          prescription_id: string
+          reason: string
+          snapshot: NonNullable<Json>
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          doctor_id: string
+          id?: string
+          prescription_id: string
+          reason: string
+          snapshot: NonNullable<Json>
+          version: number
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          doctor_id?: string
+          id?: string
+          prescription_id?: string
+          reason?: string
+          snapshot?: NonNullable<Json>
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prescription_versions_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prescription_versions_prescription_id_fkey"
+            columns: ["prescription_id"]
+            isOneToOne: false
+            referencedRelation: "prescriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       prescriptions: {
         Row: {
           advice: string | null
+          appointment_id: string | null
+          consult_mode: string | null
           created_at: string
           created_by: string | null
           date: string
@@ -4456,6 +5043,8 @@ export type Database = {
           follow_up_date: string | null
           follow_up_instructions: string | null
           id: string
+          issued_at: string | null
+          issued_by: string | null
           lifestyle_advice: string | null
           medications: string | null
           medicines: NonNullable<Json>
@@ -4465,13 +5054,18 @@ export type Database = {
           patient_name: string
           patient_weight: number | null
           practitioner_id: string
+          safety: NonNullable<Json>
           template_id: string | null
           template_snapshot: Json | null
+          verify_code: string | null
+          version: number
           visit_id: string | null
         }
         ComputedFields: never
         Insert: {
           advice?: string | null
+          appointment_id?: string | null
+          consult_mode?: string | null
           created_at?: string
           created_by?: string | null
           date?: string
@@ -4482,6 +5076,8 @@ export type Database = {
           follow_up_date?: string | null
           follow_up_instructions?: string | null
           id?: string
+          issued_at?: string | null
+          issued_by?: string | null
           lifestyle_advice?: string | null
           medications?: string | null
           medicines?: NonNullable<Json>
@@ -4491,12 +5087,17 @@ export type Database = {
           patient_name: string
           patient_weight?: number | null
           practitioner_id?: string
+          safety?: NonNullable<Json>
           template_id?: string | null
           template_snapshot?: Json | null
+          verify_code?: string | null
+          version?: number
           visit_id?: string | null
         }
         Update: {
           advice?: string | null
+          appointment_id?: string | null
+          consult_mode?: string | null
           created_at?: string
           created_by?: string | null
           date?: string
@@ -4507,6 +5108,8 @@ export type Database = {
           follow_up_date?: string | null
           follow_up_instructions?: string | null
           id?: string
+          issued_at?: string | null
+          issued_by?: string | null
           lifestyle_advice?: string | null
           medications?: string | null
           medicines?: NonNullable<Json>
@@ -4516,11 +5119,21 @@ export type Database = {
           patient_name?: string
           patient_weight?: number | null
           practitioner_id?: string
+          safety?: NonNullable<Json>
           template_id?: string | null
           template_snapshot?: Json | null
+          verify_code?: string | null
+          version?: number
           visit_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "prescriptions_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "prescriptions_patient_id_fkey"
             columns: ["patient_id"]
@@ -4578,6 +5191,7 @@ export type Database = {
           id: string
           locality: string | null
           medical_council: string | null
+          mr_referred_at: string | null
           onboarding_completed: boolean
           phone: string | null
           pincode: string | null
@@ -4597,6 +5211,7 @@ export type Database = {
           referral_code: string | null
           referred_at: string | null
           referred_by: string | null
+          referred_by_mr_id: string | null
           registration_number: string | null
           signature_url: string | null
           slug: string | null
@@ -4629,6 +5244,7 @@ export type Database = {
           id: string
           locality?: string | null
           medical_council?: string | null
+          mr_referred_at?: string | null
           onboarding_completed?: boolean
           phone?: string | null
           pincode?: string | null
@@ -4648,6 +5264,7 @@ export type Database = {
           referral_code?: string | null
           referred_at?: string | null
           referred_by?: string | null
+          referred_by_mr_id?: string | null
           registration_number?: string | null
           signature_url?: string | null
           slug?: string | null
@@ -4679,6 +5296,7 @@ export type Database = {
           id?: string
           locality?: string | null
           medical_council?: string | null
+          mr_referred_at?: string | null
           onboarding_completed?: boolean
           phone?: string | null
           pincode?: string | null
@@ -4698,6 +5316,7 @@ export type Database = {
           referral_code?: string | null
           referred_at?: string | null
           referred_by?: string | null
+          referred_by_mr_id?: string | null
           registration_number?: string | null
           signature_url?: string | null
           slug?: string | null
@@ -4716,6 +5335,13 @@ export type Database = {
             columns: ["referred_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_referred_by_mr_id_fkey"
+            columns: ["referred_by_mr_id"]
+            isOneToOne: false
+            referencedRelation: "mr_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -4951,6 +5577,116 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "practitioners"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      rx_favorites: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          doctor_id: string
+          id: string
+          label: string
+          last_used_at: string | null
+          line: NonNullable<Json>
+          practitioner_id: string | null
+          use_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          doctor_id: string
+          id?: string
+          label: string
+          last_used_at?: string | null
+          line: NonNullable<Json>
+          practitioner_id?: string | null
+          use_count?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          doctor_id?: string
+          id?: string
+          label?: string
+          last_used_at?: string | null
+          line?: NonNullable<Json>
+          practitioner_id?: string | null
+          use_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rx_favorites_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rx_favorites_practitioner_fk"
+            columns: ["practitioner_id", "doctor_id"]
+            isOneToOne: false
+            referencedRelation: "practitioners"
+            referencedColumns: ["id", "doctor_id"]
+          },
+        ]
+      }
+      rx_sets: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          diagnosis_tags: string[]
+          doctor_id: string
+          id: string
+          last_used_at: string | null
+          name: string
+          payload: NonNullable<Json>
+          practitioner_id: string | null
+          updated_at: string
+          use_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          diagnosis_tags?: string[]
+          doctor_id: string
+          id?: string
+          last_used_at?: string | null
+          name: string
+          payload: NonNullable<Json>
+          practitioner_id?: string | null
+          updated_at?: string
+          use_count?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          diagnosis_tags?: string[]
+          doctor_id?: string
+          id?: string
+          last_used_at?: string | null
+          name?: string
+          payload?: NonNullable<Json>
+          practitioner_id?: string | null
+          updated_at?: string
+          use_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rx_sets_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rx_sets_practitioner_fk"
+            columns: ["practitioner_id", "doctor_id"]
+            isOneToOne: false
+            referencedRelation: "practitioners"
+            referencedColumns: ["id", "doctor_id"]
           },
         ]
       }
@@ -5230,9 +5966,10 @@ export type Database = {
           category: string | null
           created_at: string
           description: string | null
-          doctor_id: string
+          doctor_id: string | null
           id: string
           metadata: Json | null
+          mr_id: string | null
           notes: string | null
           priority: string
           replied_at: string | null
@@ -5250,9 +5987,10 @@ export type Database = {
           category?: string | null
           created_at?: string
           description?: string | null
-          doctor_id: string
+          doctor_id?: string | null
           id?: string
           metadata?: Json | null
+          mr_id?: string | null
           notes?: string | null
           priority?: string
           replied_at?: string | null
@@ -5269,9 +6007,10 @@ export type Database = {
           category?: string | null
           created_at?: string
           description?: string | null
-          doctor_id?: string
+          doctor_id?: string | null
           id?: string
           metadata?: Json | null
+          mr_id?: string | null
           notes?: string | null
           priority?: string
           replied_at?: string | null
@@ -5289,6 +6028,13 @@ export type Database = {
             columns: ["doctor_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_tickets_mr_id_fkey"
+            columns: ["mr_id"]
+            isOneToOne: false
+            referencedRelation: "mr_profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -6272,6 +7018,17 @@ export type Database = {
         Args: { _kind: string; _user: string }
         Returns: boolean
       }
+      _mr_attribution_for_signup: { Args: { _code: string }; Returns: string }
+      _mr_doctor_status: {
+        Args: {
+          _had_payment: boolean
+          _onboarded: boolean
+          _plan_end: string
+          _plan_status: string
+          _tier: string
+        }
+        Returns: string
+      }
       _mr_invite_caller: { Args: Record<PropertyKey, never>; Returns: string }
       _mr_invite_clean: {
         Args: {
@@ -6312,10 +7069,52 @@ export type Database = {
         Returns: undefined
       }
       admin_delete_auth_user: { Args: { _user_id: string }; Returns: undefined }
+      admin_delete_mr_data: {
+        Args: { _caller: string; _mr_id: string; _reason: string }
+        Returns: Json
+      }
+      admin_get_mr_doctors: {
+        Args: { _mr_id: string }
+        Returns: {
+          city: string
+          clinic_name: string
+          doctor_id: string
+          full_name: string
+          onboarded: boolean
+          plan_status: string
+          plan_tier: string
+          signed_up_at: string
+        }[]
+      }
+      admin_mr_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          doctors_linked: number
+          earned: number
+          mr_id: string
+          paid_doctors: number
+          paid_out: number
+          pending: number
+        }[]
+      }
       admin_perf_clinic: { Args: Record<PropertyKey, never>; Returns: string }
+      admin_prepare_mr_delete: { Args: { _mr_id: string }; Returns: Json }
+      admin_regenerate_mr_code:
+        | { Args: { _mr_id: string }; Returns: string }
+        | { Args: { _mr_id: string; _reason: string }; Returns: string }
+      admin_set_doctor_mr:
+        | { Args: { _doctor_id: string; _mr_id: string }; Returns: undefined }
+        | {
+            Args: { _doctor_id: string; _mr_id: string; _reason: string }
+            Returns: undefined
+          }
       admin_verify_password: {
         Args: { _password: string; _user_id: string }
         Returns: boolean
+      }
+      amend_prescription: {
+        Args: { _id: string; _patch: Json; _reason: string }
+        Returns: Json
       }
       apply_plan_upgrade_payment: {
         Args: {
@@ -6325,10 +7124,12 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_referral_code: { Args: { _code: string }; Returns: Json }
       apply_team_clinic_address: {
         Args: { _clinic: string }
         Returns: undefined
       }
+      approve_mr_commissions: { Args: { _ids: string[] }; Returns: number }
       billing_scope: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -6370,6 +7171,8 @@ export type Database = {
           slug: string
         }[]
       }
+      bump_rx_favorite_use: { Args: { _id: string }; Returns: Json }
+      bump_rx_set_use: { Args: { _id: string }; Returns: Json }
       caller_is_doctor_login: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -6383,6 +7186,15 @@ export type Database = {
       check_phone_registration: {
         Args: { _intended_account_type: string; _phone: string }
         Returns: boolean
+      }
+      check_prescription_safety: {
+        Args: {
+          _consult_mode?: string
+          _doctor_id: string
+          _medicines: Json
+          _patient_id: string
+        }
+        Returns: Json
       }
       claim_referral: { Args: { _code: string }; Returns: Json }
       claim_whatsapp_outbox: {
@@ -6412,6 +7224,8 @@ export type Database = {
         Args: { _doctor_id: string }
         Returns: number
       }
+      clinic_erx_ai_enabled: { Args: { _doctor_id?: string }; Returns: boolean }
+      clinic_erx_enabled: { Args: { _doctor_id: string }; Returns: boolean }
       clinic_multi_doctor_enabled: {
         Args: { _doctor_id: string }
         Returns: boolean
@@ -6440,6 +7254,26 @@ export type Database = {
         Args: { _po_id: string; _reason: string }
         Returns: undefined
       }
+      complete_mr_onboarding:
+        | {
+            Args: {
+              _city: string
+              _company?: string
+              _full_name: string
+              _state: string
+            }
+            Returns: undefined
+          }
+        | {
+            Args: {
+              _city: string
+              _company?: string
+              _email: string
+              _full_name: string
+              _state: string
+            }
+            Returns: undefined
+          }
       compute_prorata_mrp: {
         Args: { _pack_mrp: number; _pack_size: number; _qty: number }
         Returns: number
@@ -6490,6 +7324,10 @@ export type Database = {
         Returns: string
       }
       delete_mr_invite: { Args: { _id: string }; Returns: undefined }
+      dev_attribute_mr_signup: {
+        Args: { _mr_code: string; _user_id: string }
+        Returns: boolean
+      }
       directory_facets: {
         Args: { p_city?: string }
         Returns: {
@@ -6550,9 +7388,30 @@ export type Database = {
         Args: { _doctor_id: string; _feature_key: string }
         Returns: boolean
       }
+      drug_base_word: { Args: { _generic: string }; Returns: string }
+      drug_import_row_error: { Args: { _r: Json }; Returns: string }
+      drug_source_import_allowed: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      drug_source_row_error: { Args: { _r: Json }; Returns: string }
+      drug_strength_mg_total: { Args: { _strength: string }; Returns: string }
+      effective_mr_rates: {
+        Args: { _mr_id: string }
+        Returns: {
+          max_cycles: number
+          tier1_cycles: number
+          tier1_percent: number
+          tier2_percent: number
+        }[]
+      }
       end_social_marketing: { Args: { _doctor_id: string }; Returns: undefined }
       enqueue_batch_recall_notifications: {
         Args: { _batch_id: string; _message_note?: string }
+        Returns: number
+      }
+      enqueue_pharmacy_payment_due_reminders: {
+        Args: Record<PropertyKey, never>
         Returns: number
       }
       enqueue_whatsapp_time_reminders: {
@@ -6570,6 +7429,79 @@ export type Database = {
       ensure_primary_practitioner: {
         Args: { _doctor_id: string }
         Returns: string
+      }
+      erx_allergy_key: { Args: { _key: string }; Returns: string }
+      erx_amount_text: {
+        Args: { _amount: number; _unit: string }
+        Returns: string
+      }
+      erx_assert_can_manage_rules: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      erx_booked_followups: {
+        Args: { _prescription_ids: string[] }
+        Returns: string[]
+      }
+      erx_can_change_rx: {
+        Args: { _doctor_id: string; _practitioner_id: string }
+        Returns: boolean
+      }
+      erx_can_read_drugs: { Args: { _doctor_id: string }; Returns: boolean }
+      erx_diagnosis_match: {
+        Args: { _stored: string; _typed: string }
+        Returns: number
+      }
+      erx_drug_flags: {
+        Args: { _ids: string[] }
+        Returns: {
+          antibacterial: boolean
+          controlled: boolean
+          drug_id: string
+        }[]
+      }
+      erx_history_lines: {
+        Args: { _practitioner_id: string }
+        Returns: {
+          line: Json
+          med_key: string
+          pos: number
+          used_on: string
+        }[]
+      }
+      erx_ingredient_key: { Args: { _text: string }; Returns: string }
+      erx_insights_scope: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          clinic_id: string
+          is_doctor_login: boolean
+          own_practitioner_id: string
+        }[]
+      }
+      erx_keys_match: { Args: { _a: string; _b: string }; Returns: boolean }
+      erx_keys_share_ingredient: {
+        Args: { _a: string; _b: string }
+        Returns: boolean
+      }
+      erx_line_daily_mg: { Args: { _line: Json }; Returns: number }
+      erx_line_num: { Args: { _v: Json }; Returns: number }
+      erx_line_schedule: {
+        Args: { _m: Json }
+        Returns: Record<string, unknown>
+      }
+      erx_med_key: { Args: { _m: Json }; Returns: string }
+      erx_rule_list_valid: {
+        Args: { _allowed?: string[]; _v: Json }
+        Returns: boolean
+      }
+      erx_rule_params_valid: {
+        Args: { _kind: string; _params: Json }
+        Returns: boolean
+      }
+      erx_rule_text_valid: { Args: { _v: Json }; Returns: boolean }
+      erx_words_within: {
+        Args: { _part: string; _whole: string }
+        Returns: boolean
       }
       expire_abandoned_plan_orders: {
         Args: Record<PropertyKey, never>
@@ -6592,10 +7524,15 @@ export type Database = {
         Args: { _doctor_id: string; _phone: string; _token: string }
         Returns: Json
       }
+      finish_drug_source_release: {
+        Args: { _release: string; _sha: string; _source: string }
+        Returns: Json
+      }
       flag_payment_needs_refund: {
         Args: { _message: string; _payment_id: string; _reason: string }
         Returns: undefined
       }
+      generate_mr_code: { Args: Record<PropertyKey, never>; Returns: string }
       get_active_sale: { Args: Record<PropertyKey, never>; Returns: Json }
       get_appointment_by_token: {
         Args: { _doctor_id: string; _phone: string; _token: string }
@@ -6732,6 +7669,21 @@ export type Database = {
         }[]
       }
       get_doctor_plan_status: { Args: { _doctor_id: string }; Returns: string }
+      get_drug_master_by_ids: {
+        Args: { _doctor_id: string; _ids: string[] }
+        Returns: {
+          brand_name: string
+          composition: string
+          form: string
+          generic_name: string
+          id: string
+          is_nlem: boolean
+          schedule_class: string
+          strength: string
+          therapeutic_class: string
+          verified: boolean
+        }[]
+      }
       get_fefo_batches: {
         Args: { _item_id: string; _qty_needed: number }
         Returns: {
@@ -6740,6 +7692,25 @@ export type Database = {
           batch_number: string
           expiry_date: string
           mrp: number
+        }[]
+      }
+      get_followups_due: {
+        Args: {
+          _from: string
+          _limit?: number
+          _practitioner_id?: string
+          _to: string
+        }
+        Returns: {
+          already_booked: boolean
+          follow_up_date: string
+          follow_up_instructions: string
+          patient_id: string
+          patient_name: string
+          phone: string
+          practitioner_id: string
+          prescription_id: string
+          rx_date: string
         }[]
       }
       get_inspection_pack: {
@@ -6762,6 +7733,62 @@ export type Database = {
           value_mrp: number
         }[]
       }
+      get_mr_referral_discount: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          payments: number
+          percent: number
+        }[]
+      }
+      get_my_commission_rates: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          max_cycles: number
+          tier1_cycles: number
+          tier1_percent: number
+          tier2_percent: number
+        }[]
+      }
+      get_my_commission_summary: { Args: { _month?: string }; Returns: Json }
+      get_my_mr_doctor_detail: { Args: { _doctor_id: string }; Returns: Json }
+      get_my_mr_doctor_list: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          city: string
+          clinic_name: string
+          cycles_done: number
+          doctor_id: string
+          earned: number
+          full_name: string
+          is_test: boolean
+          max_cycles: number
+          onboarding_status: string
+          phone: string
+          plan_billing_period: string
+          plan_end: string
+          plan_status: string
+          plan_tier: string
+          signed_up_at: string
+          specialization: string
+          status: string
+          trial_active: boolean
+          trial_days_left: number
+          trial_end: string
+        }[]
+      }
+      get_my_mr_doctors: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          city: string
+          clinic_name: string
+          full_name: string
+          onboarding_status: string
+          phone: string
+          plan_status: string
+          signed_up_at: string
+          specialization: string
+        }[]
+      }
       get_my_mr_invites: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -6779,6 +7806,14 @@ export type Database = {
           state: string
           status: string
           suggested_plan: string
+        }[]
+      }
+      get_my_mr_link: { Args: Record<PropertyKey, never>; Returns: string }
+      get_my_mr_referral: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          code: string
+          link: string
         }[]
       }
       get_my_practitioner_revenue: {
@@ -6927,6 +7962,14 @@ export type Database = {
         Args: { _as_of?: string; _item_id: string }
         Returns: number
       }
+      get_pharmacy_item_master: {
+        Args: { _doctor_id: string; _item_ids: string[] }
+        Returns: {
+          generic_name: string
+          item_id: string
+          master_drug_id: string
+        }[]
+      }
       get_pharmacy_license_alerts: {
         Args: { _doctor_id: string }
         Returns: {
@@ -7042,6 +8085,15 @@ export type Database = {
           returns_amount: number
         }[]
       }
+      get_pharmacy_stock_for_drugs: {
+        Args: { _doctor_id: string; _drug_ids: string[] }
+        Returns: {
+          drug_id: string
+          item_id: string
+          name: string
+          sellable_qty: number
+        }[]
+      }
       get_pharmacy_stock_for_names: {
         Args: { _doctor_id: string; _names: string[] }
         Returns: {
@@ -7094,6 +8146,10 @@ export type Database = {
       }
       get_practitioner_revenue: {
         Args: { _from: string; _to: string }
+        Returns: Json
+      }
+      get_prescribing_analytics: {
+        Args: { _from: string; _practitioner_id?: string; _to: string }
         Returns: Json
       }
       get_prescription_dispense_status: {
@@ -7157,6 +8213,18 @@ export type Database = {
       }
       get_public_verification: { Args: { _doctor_id: string }; Returns: string }
       get_queue_position: { Args: { _appointment_id: string }; Returns: number }
+      get_recent_medicines: {
+        Args: { _limit?: number; _practitioner_id: string }
+        Returns: {
+          drug_id: string
+          last_used: string
+          med_key: string
+          name: string
+          score: number
+          strength: string
+          uses: number
+        }[]
+      }
       get_reorder_alerts: {
         Args: { _doctor_id: string }
         Returns: {
@@ -7165,6 +8233,36 @@ export type Database = {
           item_name: string
           reorder_level: number
           reorder_qty: number
+        }[]
+      }
+      get_rx_medicine_stats: {
+        Args: { _keys: string[]; _practitioner_id: string }
+        Returns: {
+          last_used: string
+          med_key: string
+          uses: number
+          usual: Json
+        }[]
+      }
+      get_rx_set_suggestions: {
+        Args: { _diagnosis: string; _practitioner_id: string }
+        Returns: {
+          matched_tag: string
+          name: string
+          set_id: string
+          use_count: number
+        }[]
+      }
+      get_rx_suggestions: {
+        Args: { _diagnosis: string; _limit?: number; _practitioner_id: string }
+        Returns: {
+          drug_id: string
+          last_used: string
+          med_key: string
+          name: string
+          score: number
+          strength: string
+          uses: number
         }[]
       }
       get_schedule_k_register: {
@@ -7261,6 +8359,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      import_drug_master: { Args: { _rows: Json }; Returns: Json }
+      import_drug_source_batch: {
+        Args: { _release: string; _rows: Json; _source: string }
+        Returns: Json
+      }
+      import_erx_rules: { Args: { _rules: Json }; Returns: Json }
       import_patients: {
         Args: { _file_name?: string; _rows: Json }
         Returns: Json
@@ -7276,6 +8380,11 @@ export type Database = {
       is_active_team_member: { Args: { _user_id: string }; Returns: boolean }
       is_clinic_slug_available: { Args: { _slug: string }; Returns: Json }
       is_doctor_login: { Args: { _doctor_id: string }; Returns: boolean }
+      issue_prescription: { Args: { _id: string }; Returns: Json }
+      link_pharmacy_items_to_master: {
+        Args: { _dry_run?: boolean }
+        Returns: Json
+      }
       list_verification_requests: {
         Args: { _doctor_id?: string }
         Returns: {
@@ -7293,6 +8402,7 @@ export type Database = {
         }[]
       }
       log_clinical_access: { Args: { _patient_id: string }; Returns: undefined }
+      log_erx_event: { Args: { _kind: string; _ref: Json }; Returns: undefined }
       log_pharmacy_compliance_export: {
         Args: { _format: string; _from: string; _to: string }
         Returns: string
@@ -7311,6 +8421,14 @@ export type Database = {
           strength: string
         }[]
       }
+      mark_erx_rule_reviewed: {
+        Args: { _id: string; _on: string; _reviewer: string }
+        Returns: undefined
+      }
+      mark_mr_commissions_paid: {
+        Args: { _ids: string[]; _reference: string }
+        Returns: number
+      }
       mark_pharmacy_sale_paid: {
         Args: { _method: string; _reference?: string; _sale_id: string }
         Returns: undefined
@@ -7321,6 +8439,10 @@ export type Database = {
       }
       mr_invite_expiry_days: {
         Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      mr_setting_num: {
+        Args: { _fallback: number; _key: string }
         Returns: number
       }
       multi_doctor_setting_valid: {
@@ -7390,6 +8512,10 @@ export type Database = {
       pharmacy_sale_add_lines: {
         Args: { _doctor_id: string; _lines: Json; _sale_id: string }
         Returns: number[]
+      }
+      pharmacy_sale_patient_has_phone: {
+        Args: { _patient_id: string }
+        Returns: boolean
       }
       pharmacy_search_text: {
         Args: {
@@ -7506,7 +8632,16 @@ export type Database = {
         }
         Returns: string
       }
+      record_mr_commission: { Args: { _payment_id: string }; Returns: number }
+      refresh_drug_popularity: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       reinvite_mr_invite: { Args: { _id: string }; Returns: Json }
+      release_due_mr_commissions: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       release_provisional_patient: { Args: { _pid: string }; Returns: boolean }
       renewal_seats_check: {
         Args: { _doctor_id: string; _qty: number }
@@ -7530,12 +8665,17 @@ export type Database = {
         }
         Returns: Json
       }
+      reserve_verify_code: { Args: { _id: string }; Returns: string }
       resolve_clinic_slug: { Args: { _slug: string }; Returns: string }
       return_sale_line: {
         Args: { _qty: number; _reason: string; _sale_line_id: string }
         Returns: undefined
       }
       revenue_nest_modes: { Args: { _j: Json }; Returns: Json }
+      reverse_mr_commission: {
+        Args: { _payment_id: string; _reason: string }
+        Returns: number
+      }
       review_doctor_verification: {
         Args: { _decision: string; _doctor_id: string; _note?: string }
         Returns: Json
@@ -7567,6 +8707,43 @@ export type Database = {
         Returns: undefined
       }
       revoke_user_sessions: { Args: { _user_id: string }; Returns: undefined }
+      rx_dispense_progress: {
+        Args: { _rx: string }
+        Returns: {
+          dispensed_qty: number
+          key: string
+          name: string
+          prescribed_qty: number
+          strength: string
+        }[]
+      }
+      rx_dispense_state: { Args: { _rx: string }; Returns: string }
+      rx_med_key: { Args: { _m: Json }; Returns: string }
+      rx_medicine_done: {
+        Args: { _dispensed: number; _prescribed: number }
+        Returns: boolean
+      }
+      rx_net_lines: {
+        Args: { _rx: string }
+        Returns: {
+          line_id: string
+          net: number
+          prescribed_name: string
+          sale_id: string
+        }[]
+      }
+      rx_norm: { Args: { _t: string }; Returns: string }
+      rx_prescribed_qty: { Args: { _m: Json }; Returns: number }
+      rx_set_payload_valid: { Args: { _p: Json }; Returns: boolean }
+      rx_set_tags_valid: { Args: { _tags: string[] }; Returns: boolean }
+      rx_shortcut_can_read: {
+        Args: { _doctor_id: string; _practitioner_id: string }
+        Returns: boolean
+      }
+      rx_shortcut_can_write: {
+        Args: { _doctor_id: string; _practitioner_id: string }
+        Returns: boolean
+      }
       sa_has_any_permission: {
         Args: { _permissions: string[]; _user_id: string }
         Returns: boolean
@@ -7662,6 +8839,19 @@ export type Database = {
           total_count: number
         }[]
       }
+      search_drug_master: {
+        Args: { _doctor_id: string; _limit?: number; _query: string }
+        Returns: {
+          brand_name: string
+          composition: string
+          form: string
+          generic_name: string
+          id: string
+          schedule_class: string
+          strength: string
+          verified: boolean
+        }[]
+      }
       search_pharmacy_for_prescribing: {
         Args: { _doctor_id: string; _limit?: number; _query: string }
         Returns: {
@@ -7706,11 +8896,41 @@ export type Database = {
         Args: { _active: boolean; _id: string }
         Returns: undefined
       }
+      set_erx_ai_clinic: { Args: { _on: boolean }; Returns: Json }
+      set_erx_ai_platform: { Args: { _on: boolean }; Returns: Json }
+      set_erx_rule_enabled: {
+        Args: { _enabled: boolean; _id: string }
+        Returns: undefined
+      }
+      set_erx_settings: { Args: { _changes: Json }; Returns: Json }
+      set_mr_commission_override: {
+        Args: {
+          _max_cycles: number
+          _mr_id: string
+          _reason: string
+          _tier1_percent: number
+          _tier2_percent: number
+        }
+        Returns: undefined
+      }
+      set_mr_commission_settings: {
+        Args: { _values: Json }
+        Returns: undefined
+      }
       set_mr_status: {
         Args: { _mr_id: string; _status: string }
         Returns: undefined
       }
       set_multi_doctor_settings: { Args: { _changes: Json }; Returns: Json }
+      set_patient_clinical_flags: {
+        Args: {
+          _kidney: string
+          _lactating: boolean
+          _patient_id: string
+          _pregnancy: string
+        }
+        Returns: undefined
+      }
       set_patient_import_override: {
         Args: {
           _doctor_id: string
@@ -7813,6 +9033,10 @@ export type Database = {
         Args: { _name: string }
         Returns: boolean
       }
+      submit_mr_ticket: {
+        Args: { _category: string; _message: string; _subject: string }
+        Returns: string
+      }
       submit_plan_request: {
         Args: {
           _add: string[]
@@ -7830,6 +9054,14 @@ export type Database = {
       suggest_clinic_slug: {
         Args: { _city?: string; _clinic_name: string }
         Returns: string
+      }
+      sweep_mr_commissions: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      sync_prescription_medications: {
+        Args: { _prescription_id: string }
+        Returns: Json
       }
       token_lookup_blocked: {
         Args: { _doctor_id: string; _phone: string }
@@ -7871,16 +9103,26 @@ export type Database = {
         }
         Returns: Json
       }
-      update_my_mr_profile: {
-        Args: {
-          _city: string
-          _company: string
-          _email: string
-          _full_name: string
-          _state: string
-        }
-        Returns: undefined
-      }
+      update_my_mr_profile:
+        | {
+            Args: {
+              _city: string
+              _company: string
+              _email: string
+              _full_name: string
+              _state: string
+            }
+            Returns: undefined
+          }
+        | {
+            Args: {
+              _city: string
+              _company: string
+              _full_name: string
+              _state: string
+            }
+            Returns: undefined
+          }
       update_my_practitioner_profile: {
         Args: { _bio?: string; _photo_url?: string; _signature_url?: string }
         Returns: Json
@@ -7893,6 +9135,7 @@ export type Database = {
         Args: { _data: Json; _id: string }
         Returns: string
       }
+      upsert_erx_rule: { Args: { _rule: Json }; Returns: string }
       upsert_pharmacy_batch_from_grn_line: {
         Args: {
           _batch_number: string
@@ -7947,6 +9190,7 @@ export type Database = {
         Args: { _secret: string }
         Returns: boolean
       }
+      verify_prescription: { Args: { _code: string }; Returns: Json }
       verify_whatsapp_worker_secret: {
         Args: { _secret: string }
         Returns: boolean

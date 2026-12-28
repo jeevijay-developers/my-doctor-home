@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
@@ -30,6 +30,10 @@ vi.mock("@/integrations/supabase/client", () => ({
       signInWithPassword: vi.fn().mockResolvedValue({ data: { session: null }, error: new Error("Not found") }),
       signUp: vi.fn().mockResolvedValue({ data: { session: { user: { id: "dev-user" } } }, error: null }),
     },
+    // MR signup asks check-phone-registration before sending the OTP; default: the number is free.
+    functions: {
+      invoke: vi.fn().mockResolvedValue({ data: { allowed: true }, error: null }),
+    },
     from: vi.fn((table: string) => {
       const data = table === "profiles" ? mrState.existingProfile : table === "mr_profiles" ? mrState.existingMr : null;
       const chain: any = { select: () => chain, eq: () => chain, maybeSingle: () => Promise.resolve({ data, error: null }) };
@@ -37,6 +41,11 @@ vi.mock("@/integrations/supabase/client", () => ({
     }),
   },
 }));
+
+// jsdom has no scrollIntoView; the form scrolls to the first invalid signup field.
+beforeAll(() => {
+  if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = vi.fn();
+});
 
 describe("PhoneOtpForm - phone entry step", () => {
   const onAuthenticated = vi.fn();
@@ -60,9 +69,10 @@ describe("PhoneOtpForm - phone entry step", () => {
     agreeToPolicies();
     fireEvent.click(screen.getByRole("button", { name: /send otp/i }));
 
-    await waitFor(() => expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ accountType: "mr", state: undefined, city: undefined, company: undefined, email: undefined }),
-    ));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const payload = send.mock.calls[0][0];
+    expect(payload).toEqual({ phone: "+919876543299", mode: "signup", fullName: "Raj Kumar", accountType: "mr" });
+    for (const key of ["state", "city", "company", "email"]) expect(payload).not.toHaveProperty(key);
   });
 
   it("does not send city/company when Doctor is selected", async () => {
@@ -74,14 +84,15 @@ describe("PhoneOtpForm - phone entry step", () => {
     agreeToPolicies();
     fireEvent.click(screen.getByRole("button", { name: /send otp/i }));
 
-    await waitFor(() => expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ accountType: "doctor", city: undefined, company: undefined }),
-    ));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const payload = send.mock.calls[0][0];
+    expect(payload).toEqual({ phone: "+919876543298", mode: "signup", fullName: "Dr. Rahul Sharma", accountType: "doctor" });
+    for (const key of ["city", "company"]) expect(payload).not.toHaveProperty(key);
   });
 
   it("defaults to Doctor, unchanged existing fields, no MR-only fields shown", () => {
     renderForm(<PhoneOtpForm mode="signup" onAuthenticated={onAuthenticated} />);
-    expect(screen.getByRole("radio", { name: /^doctor$/i })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^doctor\b/i })).toBeChecked();
     expect(screen.getByLabelText(/full name/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^city$/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/company/i)).not.toBeInTheDocument();
@@ -96,11 +107,21 @@ describe("PhoneOtpForm - phone entry step", () => {
     expect(screen.queryByLabelText(/^email$/i)).not.toBeInTheDocument();
   });
 
-  it("keeps Send OTP disabled until the terms checkbox is checked", () => {
+  // Send OTP is no longer disabled (per-field validation, commit ac188ef): it stays clickable and reports
+  // the missing agreement inline instead, and no OTP goes out until the terms are accepted.
+  it("does not send OTP until the terms checkbox is checked, and says why", async () => {
+    const send = vi.spyOn(otpService, "sendOtp").mockResolvedValueOnce({ success: true });
     renderForm(<PhoneOtpForm mode="signup" onAuthenticated={onAuthenticated} />);
-    expect(screen.getByRole("button", { name: /send otp/i })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: "Dr. Rahul Sharma" } });
+    fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "+919876543297" } });
+    fireEvent.click(screen.getByRole("button", { name: /send otp/i }));
+
+    expect(await screen.findByText(/please agree to the terms of service/i)).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+
     agreeToPolicies();
-    expect(screen.getByRole("button", { name: /send otp/i })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /send otp/i }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   });
 
   it("does not show a terms checkbox on login", () => {
@@ -110,6 +131,7 @@ describe("PhoneOtpForm - phone entry step", () => {
 
   it("shows a validation error and does not send OTP for an invalid phone number", async () => {
     renderForm(<PhoneOtpForm mode="signup" onAuthenticated={onAuthenticated} />);
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: "Dr. Rahul Sharma" } });
     fireEvent.change(screen.getByLabelText(/phone number/i), { target: { value: "123" } });
     agreeToPolicies();
     fireEvent.click(screen.getByRole("button", { name: /send otp/i }));

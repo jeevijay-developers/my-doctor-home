@@ -41,7 +41,12 @@ const SharedPrescription = () => {
     if (r.ok) {
       setData({
         doctor: r.doctor,
-        prescription: { ...r.prescription, medicines: parseMedicineItems(r.prescription.medicines) },
+        prescription: {
+          ...r.prescription,
+          medicines: parseMedicineItems(r.prescription.medicines),
+          // Returned only when verify_prescription() accepts it (issued, smart prescribing on).
+          verifyCode: r.prescription.verify_code ?? null,
+        },
       });
       setPhase("ready");
     } else if (r.error === "PHONE_REQUIRED") {

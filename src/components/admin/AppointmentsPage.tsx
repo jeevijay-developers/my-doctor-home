@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { consultFor, useCanWriteRx, writeRxUrl } from "@/lib/rx/writeRxLink";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePlanAccess } from "@/hooks/usePlanAccess";
 import { LoadErrorAlert, TableRowsSkeleton } from "./skeletons/ListSkeletons";
-import { CalendarCheck, Search, Filter, Phone, ListChecks, Users } from "lucide-react";
+import { CalendarCheck, FilePlus2, Search, Filter, Phone, ListChecks, Users } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +48,7 @@ const APPOINTMENT_LIST_COLUMNS =
 const AppointmentsPage = () => {
   const navigate = useNavigate();
   const { profile, isStaff, can, role, myPractitionerId } = useProfile();
+  const canWriteRx = useCanWriteRx();
   // Multi-doctor clinics only: everything below that reads `isMulti` is invisible to a
   // single-doctor clinic, which renders and requests exactly what it did before.
   const { isMulti, bookable, byId, primary } = usePractitioners();
@@ -667,6 +669,14 @@ const AppointmentsPage = () => {
                         Record payment
                       </Button>
                     </div>
+                  )}
+
+                  {canWriteRx && (
+                    <Button size="sm" variant="outline" className="h-9 text-xs" asChild>
+                      <Link to={writeRxUrl({ appointmentId: viewing.id, consult: consultFor(viewing.appointment_type) }) ?? "/admin/prescriptions"}>
+                        <FilePlus2 className="h-3.5 w-3.5 mr-1" /> Write prescription
+                      </Link>
+                    </Button>
                   )}
 
                   {viewing.appointment_type === "online" && (

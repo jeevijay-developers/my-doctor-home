@@ -7,7 +7,7 @@ export type PermissionKey =
   | "appointments.view" | "appointments.create" | "appointments.edit" | "appointments.cancel"
   | "appointments.all_doctors"
   | "patients.view" | "patients.add" | "patients.edit" | "patients.medical_records"
-  | "prescriptions.view" | "prescriptions.create" | "prescriptions.edit"
+  | "prescriptions.view" | "prescriptions.create" | "prescriptions.edit" | "prescriptions.insights"
   | "reviews.view" | "reviews.manage"
   | "blog.view" | "blog.create" | "blog.edit" | "blog.delete"
   | "billing.view" | "billing.manage"
@@ -51,6 +51,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
     { key: "prescriptions.view", label: "View Prescriptions" },
     { key: "prescriptions.create", label: "Create Prescription" },
     { key: "prescriptions.edit", label: "Edit Prescription" },
+    { key: "prescriptions.insights", label: "View prescribing insights" },
   ]},
   { key: "reviews", label: "Reviews", permissions: [
     { key: "reviews.view", label: "View Reviews" },
@@ -97,7 +98,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
 export const PERMISSION_PRESETS: Record<"doctor" | "reception" | "pharmacist", PermissionKey[]> = {
   doctor: ["dashboard.view", "appointments.view", "appointments.edit",
            "patients.view", "patients.add", "patients.edit", "patients.medical_records",
-           "prescriptions.view", "prescriptions.create", "prescriptions.edit", "profile.view"],
+           "prescriptions.view", "prescriptions.create", "prescriptions.edit", "prescriptions.insights", "profile.view"],
   reception: ["dashboard.view", "appointments.view", "appointments.create", "appointments.edit", "appointments.cancel",
               "appointments.all_doctors", "patients.view", "patients.add", "patients.edit",
               "billing.view", "billing.manage", "inquiries.view", "inquiries.manage", "practitioners.view",
@@ -120,6 +121,8 @@ export const ROUTE_PERMISSIONS: { prefix: string; permission: PermissionKey }[] 
   { prefix: "/admin/my-website", permission: "website.view" },
   { prefix: "/admin/appointments", permission: "appointments.view" },
   { prefix: "/admin/patients", permission: "patients.view" },
+  // Before the bare prefix: permissionForPath returns the first match.
+  { prefix: "/admin/prescriptions/insights", permission: "prescriptions.insights" },
   { prefix: "/admin/prescriptions", permission: "prescriptions.view" },
   { prefix: "/admin/billing", permission: "billing.view" },
   { prefix: "/admin/settings", permission: "profile.view" },

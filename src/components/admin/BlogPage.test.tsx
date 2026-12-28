@@ -48,6 +48,20 @@ global.fetch = vi.fn().mockResolvedValue({
   json: async () => ({ title: "T", excerpt: "E", content: "C", category: "General Health" }),
 });
 
+// A thenable Supabase query builder: every filter/order/range call returns the same chain,
+// and awaiting it resolves to the given rows (list query and head-count queries alike).
+// maybeSingle() resolves to the row picked by .eq("id", ...), as openEdit fetches the body that way.
+const queryChain = (rows: unknown[]) => {
+  const chain: Record<string, unknown> = {};
+  let id: unknown;
+  for (const m of ["select", "or", "order", "range"]) chain[m] = vi.fn().mockReturnValue(chain);
+  chain.eq = vi.fn((col: string, v: unknown) => { if (col === "id") id = v; return chain; });
+  chain.maybeSingle = vi.fn(() =>
+    Promise.resolve({ data: (rows as { id?: unknown }[]).find((r) => r.id === id) ?? null, error: null }));
+  chain.then = (resolve: (v: unknown) => void) => resolve({ data: rows, count: rows.length, error: null });
+  return chain;
+};
+
 describe("BlogPage - AI writer auth", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -142,7 +156,7 @@ describe("BlogPage - ai_assisted is recorded on save", () => {
     insert.mockResolvedValue({ error: null });
     vi.mocked(useFeatureAccess).mockReturnValue({ hasFeature: () => true, sourceOf: () => undefined, loading: false, rows: [], refetch: vi.fn() });
     vi.mocked(supabase.from).mockReturnValue({
-      select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ order: vi.fn().mockResolvedValue({ data: [] }) }) }),
+      ...queryChain([]),
       insert,
     } as never);
   });
@@ -196,7 +210,7 @@ describe("BlogPage - draft vs publish intent", () => {
     update.mockReturnValue({ eq: eqUpdate });
     vi.mocked(useFeatureAccess).mockReturnValue({ hasFeature: () => true, sourceOf: () => undefined, loading: false, rows: [], refetch: vi.fn() });
     vi.mocked(supabase.from).mockReturnValue({
-      select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ order: vi.fn().mockResolvedValue({ data: posts }) }) }),
+      ...queryChain(posts),
       insert,
       update,
     } as never);
@@ -225,7 +239,8 @@ describe("BlogPage - draft vs publish intent", () => {
   it("editing a published post keeps it published with its original date", async () => {
     setup([publishedPost]);
     fireEvent.click(await screen.findByRole("button", { name: /edit/i }));
-    fireEvent.click(screen.getByRole("button", { name: /^save changes$/i }));
+    // The editor opens after the post body is fetched, so wait for it.
+    fireEvent.click(await screen.findByRole("button", { name: /^save changes$/i }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0][0]).toMatchObject({ is_published: true, published_at: "2026-01-05T00:00:00.000Z" });
   });
@@ -233,7 +248,7 @@ describe("BlogPage - draft vs publish intent", () => {
   it("unpublishing is a separate, explicit action", async () => {
     setup([publishedPost]);
     fireEvent.click(await screen.findByRole("button", { name: /edit/i }));
-    fireEvent.click(screen.getByRole("button", { name: /move to drafts/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /move to drafts/i }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0][0]).toMatchObject({ is_published: false, published_at: null });
   });
@@ -241,7 +256,7 @@ describe("BlogPage - draft vs publish intent", () => {
   it("shows live word and character counts for the body", async () => {
     setup([publishedPost]);
     fireEvent.click(await screen.findByRole("button", { name: /edit/i }));
-    expect(screen.getByTestId("blog-stats")).toHaveTextContent(/2 words · 11 characters/);
+    expect(await screen.findByTestId("blog-stats")).toHaveTextContent(/2 words · 11 characters/);
   });
 });
 

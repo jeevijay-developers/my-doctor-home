@@ -46,6 +46,7 @@ const pageTitles: Record<string, string> = {
   "/admin/appointments": "Appointments",
   "/admin/patients": "Patients",
   "/admin/prescriptions": "Prescriptions",
+  "/admin/prescriptions/new": "New Prescription",
   "/admin/my-website/reviews": "My Website",
   "/admin/my-website/blog": "My Website",
   "/admin/billing": "Revenue",
@@ -86,7 +87,7 @@ const AdminLayout = ({ children }: { children: ReactNode }) => {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex w-full overflow-x-hidden">
+      <div className="min-h-screen flex w-full overflow-x-clip">
         <AdminSidebar />
         {/* min-w-0 stops this column's default min-width:auto from letting
             wide/unbreakable descendant content bloat it past the viewport
@@ -227,7 +228,8 @@ const AdminLayout = ({ children }: { children: ReactNode }) => {
               <span>{banner}</span>
             </div>
           )}
-          <main className="flex-1 bg-background p-4 md:p-6 overflow-auto">
+          {/* The New prescription page has a sticky header: an overflow container here would capture it. */}
+          <main className={`flex-1 bg-background p-4 md:p-6 ${location.pathname === "/admin/prescriptions/new" ? "" : "overflow-auto"}`}>
             {children}
           </main>
         </div>

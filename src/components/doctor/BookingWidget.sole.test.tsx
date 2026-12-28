@@ -166,7 +166,7 @@ describe("BookingWidget (several doctors, refused bookings)", () => {
     await gotoDetails("03:00 PM");
     fillDetails();
     fireEvent.click(screen.getByRole("button", { name: /Confirm booking/ }));
-    await waitFor(() => expect(h.toastError).toHaveBeenCalledWith(expect.stringMatching(/seats are in use/)));
+    await waitFor(() => expect(h.toastError).toHaveBeenCalledWith(expect.stringMatching(/maximum number of doctors/)));
     expect(h.refreshPractitioners).toHaveBeenCalled();
     const again = await screen.findByRole("radiogroup", { name: "Doctor" });
     const radios = within(again).getAllByRole("radio");

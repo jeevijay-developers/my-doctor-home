@@ -72,8 +72,11 @@ const LandingNavbar = () => {
   );
 
   return (
-    <header className="fixed left-0 right-0 top-0 z-50 border-b border-border/40 bg-white/90 shadow-[0_1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-4 md:h-20 md:px-8">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-50 md:px-4 md:pt-3">
+      {/* Frosted glass like the doctor site: a full-width bar on phones, a floating pill from md. */}
+      <div
+        className={`pointer-events-auto relative mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 transition-shadow duration-300 md:rounded-full md:pl-6 md:pr-3 ${scrolled ? "shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_8px_24px_rgba(15,23,42,0.10)]" : "shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_1px_2px_rgba(15,23,42,0.06)]"} bg-white/[0.78] backdrop-blur-[18px] backdrop-saturate-[170%] border border-slate-200/70`}
+      >
         <div className="flex flex-shrink-0 items-center">
           <Link to="/" onClick={handleHomeClick} aria-label="Doctylia home" className="flex items-center">
             <img src="/doctylia-logo.webp" alt="Doctylia" width={838} height={298} className="h-8 w-auto md:h-9" />
@@ -106,7 +109,7 @@ const LandingNavbar = () => {
           off-screen panel from causing horizontal overflow. */}
       <div
         ref={mobileMenuRef}
-        className={`fixed right-0 top-16 z-50 max-h-[calc(100vh-4rem)] w-3/4 max-w-xs space-y-3 overflow-y-auto border-l border-border bg-white px-4 pb-10 pt-4 shadow-lg transition-transform duration-300 ease-in-out lg:hidden ${
+        className={`pointer-events-auto fixed right-0 top-16 z-50 max-h-[calc(100vh-4rem)] w-3/4 max-w-xs space-y-3 overflow-y-auto border-l border-border bg-white px-4 pb-10 pt-4 shadow-lg transition-transform duration-300 ease-in-out lg:hidden ${
           mobileOpen ? "translate-x-0" : "translate-x-full"
         }`}
         aria-hidden={!mobileOpen}

@@ -79,3 +79,35 @@ describe("remembered matches", () => {
     Storage.prototype.setItem = orig;
   });
 });
+
+describe("suggestCatalogMatch with a drug id", () => {
+  const D500 = "11111111-1111-4111-8111-111111111111";
+  const D650 = "22222222-2222-4222-8222-222222222222";
+  const dolo = [
+    { id: "d500", name: "Dolo 500", brand_name: null, generic_name: "Paracetamol", master_drug_id: D500 },
+    { id: "d650", name: "Dolo 650", brand_name: null, generic_name: "Paracetamol", master_drug_id: D650 },
+    { id: "plain", name: "Dolo", brand_name: null, generic_name: null },
+  ];
+  it("an item linked to the drug beats any text match", () => {
+    expect(suggestCatalogMatch("Dolo", dolo, { drugId: D650 })?.id).toBe("d650");
+    expect(suggestCatalogMatch("Dolo", dolo, { drugId: D500 })?.id).toBe("d500");
+    expect(suggestCatalogMatch("something else", dolo, { drugId: D650 })?.id).toBe("d650");
+  });
+  it("falls back to text when no item is linked to the drug", () => {
+    expect(suggestCatalogMatch("Dolo", dolo, { drugId: "33333333-3333-4333-8333-333333333333" })?.id).toBe("plain");
+  });
+  it("calls without opts or drug id give the old results", () => {
+    expect(suggestCatalogMatch("Dolo", dolo)?.id).toBe(suggestCatalogMatch("Dolo", dolo, {})?.id);
+    expect(suggestCatalogMatch("Dolo", dolo, { drugId: null })?.id).toBe(suggestCatalogMatch("Dolo", dolo)?.id);
+    expect(suggestCatalogMatch("Tab Paracetamol 500mg", items, { drugId: D500 })?.id).toBe("a");
+  });
+  it("with several items linked to one drug, the prescribed name picks the brand", () => {
+    const two = [
+      { id: "a", name: "Crocin 650", brand_name: null, generic_name: null, master_drug_id: D650 },
+      { id: "b", name: "Dolo 650", brand_name: null, generic_name: null, master_drug_id: D650 },
+    ];
+    expect(suggestCatalogMatch("Dolo 650", two, { drugId: D650 })?.id).toBe("b");
+    expect(suggestCatalogMatch("Crocin 650", two, { drugId: D650 })?.id).toBe("a");
+    expect(suggestCatalogMatch("Unrelated", two, { drugId: D650 })?.id).toBe("a");
+  });
+});

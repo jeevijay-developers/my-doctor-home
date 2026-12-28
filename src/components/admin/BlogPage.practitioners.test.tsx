@@ -43,6 +43,20 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 global.fetch = vi.fn();
 
+// A thenable Supabase query builder: every filter/order/range call returns the same chain,
+// and awaiting it resolves to the given rows (list query and head-count queries alike).
+// maybeSingle() resolves to the row picked by .eq("id", ...), as openEdit fetches the body that way.
+const queryChain = (rows: unknown[]) => {
+  const chain: Record<string, unknown> = {};
+  let id: unknown;
+  for (const m of ["select", "or", "order", "range"]) chain[m] = vi.fn().mockReturnValue(chain);
+  chain.eq = vi.fn((col: string, v: unknown) => { if (col === "id") id = v; return chain; });
+  chain.maybeSingle = vi.fn(() =>
+    Promise.resolve({ data: (rows as { id?: unknown }[]).find((r) => r.id === id) ?? null, error: null }));
+  chain.then = (resolve: (v: unknown) => void) => resolve({ data: rows, count: rows.length, error: null });
+  return chain;
+};
+
 const insert = vi.fn();
 const update = vi.fn();
 const eqUpdate = vi.fn();
@@ -57,7 +71,7 @@ beforeEach(() => {
   update.mockReturnValue({ eq: eqUpdate });
   vi.mocked(useFeatureAccess).mockReturnValue({ hasFeature: () => true, sourceOf: () => undefined, loading: false, rows: [], refetch: vi.fn() });
   vi.mocked(supabase.from).mockImplementation((() => ({
-    select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: h.posts }) }) }),
+    ...queryChain(h.posts),
     insert,
     update,
   })) as never);
@@ -132,7 +146,8 @@ describe("BlogPage - author (multi-doctor)", () => {
     }];
     render(<MemoryRouter><BlogPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: /edit/i }));
-    expect(screen.getByLabelText(/author/i)).toHaveTextContent("Dr. Ravi");
+    // The editor opens after the post body is fetched, so wait for it.
+    expect(await screen.findByLabelText(/author/i)).toHaveTextContent("Dr. Ravi");
     fireEvent.click(screen.getByRole("button", { name: /^save draft$/i }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0][0]).toMatchObject({ practitioner_id: "p-2" });

@@ -81,8 +81,10 @@ describe("RecentSalesTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Today" }));
     await waitFor(() => expect(sales.fetchSalesPage).toHaveBeenLastCalledWith("doc-1", expect.objectContaining({ from: expect.stringMatching(/^\d{4}-/) }), 0));
     const calls = sales.fetchSalesPage.mock.calls.length;
-    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2026-12-10" } });
-    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2026-12-01" } });
+    // Today preset leaves from = to = today, so each edit must be invalid whatever today is.
+    // (A From date before today would be a valid range and rightly fetch.)
+    fireEvent.change(screen.getByLabelText("To date"), { target: { value: "2000-01-01" } });
+    fireEvent.change(screen.getByLabelText("From date"), { target: { value: "2999-01-01" } });
     expect(await screen.findByText(/start date must be on or before/i)).toBeInTheDocument();
     expect(sales.fetchSalesPage.mock.calls.length).toBe(calls);
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));

@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import PrescriptionsPage from "./PrescriptionsPage";
 import { createTableMock } from "@/test/tableMock";
+import { openNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 const h = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -39,9 +40,7 @@ const savedRows = () =>
   mock.current.opsOf("prescriptions").flatMap((q: any) => q.ops.filter((o: any[]) => o[0] === "insert").map((o: any[]) => o[1]));
 
 const openNew = async () => {
-  render(<MemoryRouter><PrescriptionsPage /></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button", { name: /new prescription/i }));
-  return screen.findByRole("dialog");
+  return openNewRx();
 };
 
 const choosePatient = async (dialog: HTMLElement, label: string) => {

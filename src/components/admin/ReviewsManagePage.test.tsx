@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import ReviewsManagePage from "./ReviewsManagePage";
 import { openSelect, pickOption } from "@/test/selectHelpers";
+import { clearAdminCaches } from "@/lib/adminQuery";
 
 const m = vi.hoisted(() => ({ isMulti: false, rows: [] as unknown[] }));
 vi.mock("@/hooks/useProfile", () => ({ useProfile: () => ({ profile: { id: "doc-1" }, can: () => true }) }));
@@ -12,10 +13,23 @@ vi.mock("@/hooks/usePractitioners", () => ({
     byId: (id: string) => (id === "pa" ? { id, display_name: "Asha Rao" } : id === "pb" ? { id, display_name: "Vikram Shah" } : undefined),
   }),
 }));
+// A thenable query builder: .eq / .is filter m.rows (doctor_id is ignored, every row belongs to
+// doc-1), order/range/limit pass through, and awaiting it resolves to the filtered page with a count.
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: () => ({
-      select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: m.rows }) }) }),
+      select: () => {
+        const filters: ((r: Record<string, unknown>) => boolean)[] = [];
+        const chain: Record<string, unknown> = {};
+        chain.eq = (col: string, v: unknown) => { if (col !== "doctor_id") filters.push((r) => r[col] === v); return chain; };
+        chain.is = (col: string, v: unknown) => { filters.push((r) => (r[col] ?? null) === v); return chain; };
+        for (const k of ["order", "range", "limit"]) chain[k] = () => chain;
+        chain.then = (resolve: (v: unknown) => void) => {
+          const data = (m.rows as Record<string, unknown>[]).filter((r) => filters.every((f) => f(r)));
+          resolve({ data, count: data.length, error: null });
+        };
+        return chain;
+      },
       update: () => ({ eq: () => Promise.resolve({ error: null }) }),
     }),
   },
@@ -29,6 +43,8 @@ const rv = (id: string, name: string, rating: number, practitioner_id: string | 
 
 describe("ReviewsManagePage", () => {
   beforeEach(() => {
+    // The review summary is cached per clinic at module level; start each test from the server.
+    clearAdminCaches();
     m.rows = [rv("1", "Meera", 5, "pa"), rv("2", "Ravi", 3, "pb"), rv("3", "Sunita", 1, null)];
   });
 

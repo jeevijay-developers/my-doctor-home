@@ -36,6 +36,7 @@ const BlogListPage = lazy(() => import("./pages/BlogListPage"));
 const BlogPostPage = lazy(() => import("./pages/BlogPostPage"));
 const QueueDisplay = lazy(() => import("./pages/QueueDisplay"));
 const SharedPrescription = lazy(() => import("./pages/SharedPrescription"));
+const RxVerify = lazy(() => import("./pages/RxVerify"));
 const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 const SuperAdminRoute = lazy(() => import("./components/SuperAdminRoute"));
 const SuperAdminLayout = lazy(() => import("./components/superadmin/SuperAdminLayout"));
@@ -174,6 +175,7 @@ const App = () => (
               <Route path="/dr/:slug/manage" element={<DoctorPublicPage openManage />} />
               <Route path="/dr/:slug/queue" element={<QueueDisplay />} />
               <Route path="/rx/:token" element={<SharedPrescription />} />
+              <Route path="/rx-verify/:code" element={<RxVerify />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>

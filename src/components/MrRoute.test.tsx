@@ -47,10 +47,10 @@ describe("MrRoute", () => {
     await waitFor(() => expect(screen.getByText("home page")).toBeInTheDocument());
   });
 
-  it("shows an under-review screen for a pending MR", async () => {
+  // MRs are auto-approved now (commit ac188ef removed the review step), so an onboarded 'pending' MR gets the dashboard.
+  it("renders the dashboard for a pending MR (auto-approve, no review screen)", async () => {
     setup({ user: { id: "u2" } }, { status: "pending" });
-    await waitFor(() => expect(screen.getByText(/under review/i)).toBeInTheDocument());
-    expect(screen.queryByText("inside dashboard")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("inside dashboard")).toBeInTheDocument());
   });
 
   it("shows a suspended screen for a suspended MR", async () => {
@@ -58,9 +58,11 @@ describe("MrRoute", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: /suspended/i })).toBeInTheDocument());
   });
 
-  it("shows a not-approved screen for a rejected MR", async () => {
+  // 'rejected' is a leftover status and now shares the suspended screen; it must never reach the dashboard.
+  it("shows the suspended screen for a leftover rejected MR", async () => {
     setup({ user: { id: "u4" } }, { status: "rejected" });
-    await waitFor(() => expect(screen.getByRole("heading", { name: /not approved/i })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /suspended/i })).toBeInTheDocument());
+    expect(screen.queryByText("inside dashboard")).not.toBeInTheDocument();
   });
 
   it("renders the dashboard for an approved MR", async () => {

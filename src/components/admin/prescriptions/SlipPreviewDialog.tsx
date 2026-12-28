@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import PrescriptionShare from "../PrescriptionShare";
@@ -10,6 +10,7 @@ import { parseMedicineItems } from "@/lib/prescriptionMedicines";
 import { parseExtra } from "@/lib/prescriptionTemplate/extra";
 import { buildShareMessage, buildWhatsAppUrl, prescriptionShareUrl } from "@/lib/prescriptionShare";
 import { announcePrescriptionSend, sendPrescriptionOnWhatsApp } from "@/lib/prescriptionWhatsApp";
+import { ensureErxEnabled, issueIfErxOn } from "@/lib/rx/issue";
 import { slipDoctor } from "@/lib/practitioners/slipDoctor";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { fetchRxDetail, hasRxDetail, type Prescription } from "./rxShared";
@@ -18,6 +19,53 @@ import type { usePractitioners } from "@/hooks/usePractitioners";
 
 type Profile = ReturnType<typeof useProfile>["profile"];
 type ById = ReturnType<typeof usePractitioners>["byId"];
+
+/** Longest a Download waits for the verification code; Print waits less (it is usually warmed when the preview opens). */
+const DOWNLOAD_WAIT_MS = 2500;
+const PRINT_WAIT_MS = 600;
+
+/** The value of `p`, or null when it has not answered after `ms` (the action then goes ahead without it). */
+async function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const r = await Promise.race([p, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); })]);
+  clearTimeout(timer);
+  return r;
+}
+
+// One reservation per clinic + prescription; only a real code is remembered, so a miss is asked again next time.
+const reserved = new Map<string, Promise<string | null>>();
+
+/**
+ * The prescription's public verification code (smart prescribing only). It is RESERVED, not issued: the code
+ * can be printed before the file exists, and the prescription is issued only once it has really left the
+ * clinic. Never throws; null when smart prescribing is off or anything fails.
+ */
+export function reservedCode(clinicId: string, id: string): Promise<string | null> {
+  const key = `${clinicId}:${id}`;
+  const known = reserved.get(key);
+  if (known) return known;
+  const job: Promise<string | null> = (async () => {
+    try {
+      if (!(await ensureErxEnabled(clinicId))) return null;
+      // types.ts lags the new RPC, so the call is cast.
+      const res = await (supabase as unknown as { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data?: unknown; error?: unknown } | undefined> })
+        .rpc("reserve_verify_code", { _id: id });
+      return !res?.error && typeof res?.data === "string" && res.data ? res.data : null;
+    } catch {
+      return null;
+    }
+  })();
+  reserved.set(key, job);
+  void job.then((code) => { if (!code && reserved.get(key) === job) reserved.delete(key); });
+  return job;
+}
+
+/** Test helper. */
+export const clearReservedCodes = () => reserved.clear();
+
+/** Two animation frames: lets React draw the slip with its new code before it is printed or rasterized. */
+const nextPaint = () =>
+  new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
 /**
  * State and actions behind the slip preview: View (dialog), Download (off-screen render) and the
@@ -29,6 +77,9 @@ export function useSlipActions(profile: Profile, byId: ById) {
   const [slipPatientPhone, setSlipPatientPhone] = useState<string | null>(null);
   // Mounted off-screen (not in a dialog) just long enough to rasterize for a direct download.
   const [downloadingPrescription, setDownloadingPrescription] = useState<PrescriptionSlipData | null>(null);
+  // The slip currently open in the preview (null when closed), to spot that another one was opened meanwhile.
+  const openId = useRef<string | null>(null);
+  openId.current = slipOpen ? slipPrescription?.id ?? null : null;
 
   // Shared by the full preview (View) and the direct PDF download (Download):
   // both need the same patient gender/phone + latest visit/vitals lookup.
@@ -45,12 +96,15 @@ export function useSlipActions(profile: Profile, byId: ById) {
         ? supabase.from("patient_vitals").select("blood_pressure, pulse, temperature, respiratory_rate, spo2, height, weight, bmi")
             .eq("visit_id", rx.visit_id).order("recorded_date", { ascending: false }).limit(1).maybeSingle()
         : Promise.resolve({ data: null }),
-      hasRxDetail(rx) ? Promise.resolve({ extra: rx.extra, template_snapshot: rx.template_snapshot }) : fetchRxDetail(rx.id),
+      hasRxDetail(rx) ? Promise.resolve({ extra: rx.extra, template_snapshot: rx.template_snapshot, verify_code: rx.verify_code ?? null }) : fetchRxDetail(rx.id),
     ]);
     const gender: string | null = patientRes.data?.gender ?? null;
     const phone: string | null = patientRes.data?.phone ?? null;
     const visit = (visitRes.data as VisitSummary) || null;
     const vitals = (vitalsRes.data as VitalsSummary) || null;
+    // A stored code is shown only while smart prescribing is on for the clinic (a lapsed clinic's code would not verify).
+    const stored = detail?.verify_code;
+    const storedCode = stored && profile?.id && (await within(ensureErxEnabled(profile.id), PRINT_WAIT_MS)) ? stored : null;
     return {
       phone,
       data: {
@@ -74,6 +128,7 @@ export function useSlipActions(profile: Profile, byId: ById) {
         vitals,
         extra: parseExtra(detail?.extra),
         template_snapshot: detail?.template_snapshot ?? null,
+        ...(storedCode ? { verifyCode: storedCode } : {}),
       },
     };
   };
@@ -97,19 +152,39 @@ export function useSlipActions(profile: Profile, byId: ById) {
     }
   );
 
-  const downloadSlip = () => {
+  // The code is reserved and put on the slip BEFORE the PDF is made; the prescription is issued only after
+  // the file was saved, so a failed download never locks it.
+  const downloadSlip = async () => {
     if (!slipPrescription) return;
-    downloadPdf(slipPrescription);
+    const id = slipPrescription.id;
+    let shown = slipPrescription;
+    if (profile?.id && !shown.verifyCode) {
+      const code = await within(reservedCode(profile.id, id), DOWNLOAD_WAIT_MS);
+      // The slip was closed or another one opened while waiting: capturing now would save the wrong slip.
+      if (openId.current !== id) return;
+      if (code) {
+        shown = { ...shown, verifyCode: code };
+        setSlipPrescription((cur) => (cur?.id === id ? shown : cur));
+        await nextPaint();
+      }
+    }
+    if (await downloadPdf(shown)) void issueIfErxOn(profile?.id, id);
   };
 
   // "Download" — builds the same slip data but renders it off-screen (no dialog) purely
   // to rasterize it for the PDF, exactly like the preview's own Download button does.
   const downloadPrescriptionDirect = async (rx: Prescription) => {
-    const { data } = await buildSlipData(rx);
+    // The code is asked for while the slip data loads.
+    const codeJob = profile?.id ? reservedCode(profile.id, rx.id) : null;
+    let { data } = await buildSlipData(rx);
+    if (codeJob && !data.verifyCode) {
+      const code = await within(codeJob, DOWNLOAD_WAIT_MS);
+      if (code) data = { ...data, verifyCode: code };
+    }
     setDownloadingPrescription(data);
-    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    await nextPaint();
     try {
-      await downloadPdf(data);
+      if (await downloadPdf(data)) void issueIfErxOn(profile?.id, rx.id);
     } finally {
       setDownloadingPrescription(null);
     }
@@ -129,6 +204,7 @@ export function useSlipActions(profile: Profile, byId: ById) {
       toast.error(practitionerErrorMessage(error?.message ?? (data as { error?: string } | null)?.error) ?? "Could not create the share link");
       return;
     }
+    void issueIfErxOn(profile?.id, rx.id); // the link exists, so the prescription is out
     const link = prescriptionShareUrl(window.location.origin, token);
     const doctorName = slipDoctor(profile, byId(rx.practitioner_id))?.full_name || "";
     const manualUrl = buildWhatsAppUrl(phone, buildShareMessage({ patientName: rx.patient_name, doctorName, link }));
@@ -159,13 +235,45 @@ export const SlipPreviewDialog = ({
 }: DialogProps) => {
   // The slip and its share name the prescription's author doctor (clinic details stay the clinic's).
   const slipProfile = slipDoctor(profile, byId(prescription?.practitioner_id));
+
+  // Printing this slip issues the prescription, as soon as the print is requested: a cancelled print cannot
+  // be told apart, and a correction goes through an amendment. window.print() fires beforeprint, and
+  // PrescriptionSlip marks the body for its own print, so other prints (a bill, the browser menu) do not count.
+  const clinicId = profile?.id;
+  const prescriptionId = prescription?.id;
+  // Smart prescribing: the code is reserved as soon as the preview opens, so Print rarely has to wait for it.
+  useEffect(() => {
+    if (open && clinicId && prescriptionId) void reservedCode(clinicId, prescriptionId);
+  }, [open, clinicId, prescriptionId]);
+  const [printCode, setPrintCode] = useState<{ id: string; code: string } | null>(null);
+  const shown = prescription && !prescription.verifyCode && printCode && printCode.id === prescription.id
+    ? { ...prescription, verifyCode: printCode.code }
+    : prescription;
+  const beforePrint = async () => {
+    if (!clinicId || !prescription || shown?.verifyCode) return;
+    const code = await within(reservedCode(clinicId, prescription.id), PRINT_WAIT_MS);
+    if (code) {
+      setPrintCode({ id: prescription.id, code });
+      await nextPaint();
+    }
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onPrint = () => {
+      if (document.body.classList.contains("printing-prescription-slip")) void issueIfErxOn(clinicId, prescriptionId);
+    };
+    window.addEventListener("beforeprint", onPrint);
+    return () => window.removeEventListener("beforeprint", onPrint);
+  }, [open, clinicId, prescriptionId]);
+
   return (
       <PrescriptionSlip
         open={open}
         onClose={onClose}
         profile={slipProfile}
-        prescription={prescription}
+        prescription={shown}
         onDownload={onDownload}
+        onBeforePrint={beforePrint}
         hideShare
         shareSlot={
           prescription?.id && canViewPrescriptions ? (

@@ -7,6 +7,8 @@ import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import {
   buildShareMessage, buildWhatsAppUrl, prescriptionShareUrl, whatsappNumber,
 } from "@/lib/prescriptionShare";
+import { useProfile } from "@/hooks/useProfile";
+import { issueIfErxOn } from "@/lib/rx/issue";
 import { announcePrescriptionSend, sendPrescriptionOnWhatsApp } from "@/lib/prescriptionWhatsApp";
 
 type ShareRow = {
@@ -23,6 +25,10 @@ type Props = {
   /** The phone saved on the patient record (filled in when the appointment was booked). */
   patientPhone: string | null;
   doctorName: string;
+  /** Only the latest link's status and Revoke, for a screen that has its own share button. */
+  statusOnly?: boolean;
+  /** Change it to read the status again (a link was made elsewhere). */
+  refreshKey?: number;
 };
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -37,9 +43,10 @@ const statusText = (s: ShareRow | null): string | null => {
 
 // Share is always a deliberate click: it makes a private link and sends it to the patient's
 // saved number as the approved WhatsApp template. Nothing is sent without that click.
-const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorName }: Props) => {
+const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorName, statusOnly, refreshKey }: Props) => {
   const [latest, setLatest] = useState<ShareRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const { profile } = useProfile(); // the clinic, also for a staff login
 
   const loadStatus = useCallback(async () => {
     const { data } = await supabase
@@ -52,7 +59,7 @@ const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorNa
     setLatest((data as unknown as ShareRow) ?? null);
   }, [prescriptionId]);
 
-  useEffect(() => { loadStatus(); }, [loadStatus]);
+  useEffect(() => { loadStatus(); }, [loadStatus, refreshKey]);
 
   const createToken = async (): Promise<string | null> => {
     const { data, error } = await supabase.rpc("create_prescription_share" as any, { _prescription_id: prescriptionId });
@@ -74,6 +81,7 @@ const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorNa
     try {
       const token = await createToken();
       if (!token) return;
+      void issueIfErxOn(profile?.id, prescriptionId); // the link exists, so the prescription is out
       const link = prescriptionShareUrl(window.location.origin, token);
       const manualUrl = buildWhatsAppUrl(patientPhone, buildShareMessage({ patientName, doctorName, link }));
       announcePrescriptionSend(await sendPrescriptionOnWhatsApp(prescriptionId, token), manualUrl);
@@ -94,22 +102,36 @@ const PrescriptionShare = ({ prescriptionId, patientName, patientPhone, doctorNa
   const hasNumber = whatsappNumber(patientPhone) !== null;
   const text = statusText(latest);
 
+  const revokeButton = active && (
+    <Button variant="ghost" onClick={revoke} className="gap-1.5 text-destructive hover:text-destructive">
+      <Ban className="h-4 w-4" /> Revoke
+    </Button>
+  );
+  const status = (
+    <p aria-live="polite" className="text-[11px] text-muted-foreground">{text}</p>
+  );
+
+  if (statusOnly) {
+    return (
+      <div className="flex flex-wrap items-center gap-2" data-prescription-share>
+        {status}
+        {revokeButton}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col items-start gap-1 mr-auto" data-prescription-share>
       <div className="flex flex-wrap gap-2">
         <Button onClick={shareOnWhatsApp} disabled={busy} className="gap-1.5 bg-[#25D366] hover:bg-[#1ebe5b] text-white">
           <MessageCircle className="h-4 w-4" /> Share on WhatsApp
         </Button>
-        {active && (
-          <Button variant="ghost" onClick={revoke} className="gap-1.5 text-destructive hover:text-destructive">
-            <Ban className="h-4 w-4" /> Revoke
-          </Button>
-        )}
+        {revokeButton}
       </div>
       {!hasNumber && (
         <p className="text-[11px] text-warning">No valid phone saved for this patient. You will be offered WhatsApp to choose the contact yourself.</p>
       )}
-      {text && <p className="text-[11px] text-muted-foreground">{text}</p>}
+      {status}
     </div>
   );
 };

@@ -1,11 +1,12 @@
 // Dispense a prescription: match each medicine to a catalog item, see what is already given, see the price the
 // database will charge, choose how the customer pays, then record it (dispense_prescription). The database is the
 // guard for repeats, stock and price; this screen only shows the same numbers first.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
+import { useErxAccess } from "@/hooks/useErxAccess";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -13,7 +14,11 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { formatIstDate } from "@/lib/istDate";
+import { issueIfErxOn } from "@/lib/rx/issue";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
+import { findLookAlikes } from "@/lib/rx/lookAlike";
+import { findDuplicateTherapy } from "@/lib/rx/safety";
+import { alertKeys, checkSafety, CHECK_TIMEOUT_MS, mergeAlerts, type SafetyAlert } from "@/lib/rx/safetyApi";
 import { getPharmacySubstitutes, searchPharmacyForPrescribing, type RxItem } from "@/lib/pharmacy/rxStock";
 import { SEARCH_CONFIRM_TEXT, SubstitutesPopover } from "./RxStock";
 import { dispensePrescription, dispensingErrorMessage, type PharmacySaleLineInput } from "@/lib/pharmacy/dispensing";
@@ -28,6 +33,7 @@ import PaymentPicker, { paymentArgs, type PayChoice } from "@/components/admin/p
 import { fmtRupees } from "@/components/admin/pharmacy/reports/reportFormat";
 import ItemPicker, { itemLabel, type CatalogItem } from "./dispense/ItemPicker";
 import DispenseDone from "./dispense/DispenseDone";
+import { SafetyAlertList } from "./erx/SafetyPanel";
 
 interface RowState {
   itemId: string | null;
@@ -46,9 +52,79 @@ interface DispenseDialogProps {
 const PREVIEW_DEBOUNCE_MS = 300;
 const SCHEDULE_BADGE = /^(h1?|x|ndps)\b/i;
 
+type Recheck = { alerts: SafetyAlert[]; hasPatient: boolean };
+
+/** The server's safety check for a saved prescription. Null when it could not be done. Never throws, and always ends. */
+async function recheckPrescription(clinicId: string, prescriptionId: string, medicines: MedicineItem[]): Promise<Recheck | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ask = async (): Promise<Recheck | null> => {
+    const { data, error } = await supabase.from("prescriptions").select("patient_id, consult_mode").eq("id", prescriptionId).maybeSingle();
+    if (error || !data) return null;
+    const rx = data as unknown as { patient_id: string | null; consult_mode: string | null }; // types.ts lags consult_mode
+    const r = await checkSafety({ clinicId, patientId: rx.patient_id ?? "", medicines, consultMode: rx.consult_mode ?? "" });
+    return r.ok === true ? { alerts: r.alerts, hasPatient: !!rx.patient_id } : null;
+  };
+  try {
+    return await Promise.race([ask(), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CHECK_TIMEOUT_MS); })]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Asks when the dialog opens, when the prescription changes and when this window is back (the record may have changed). */
+function useSafetyRecheck(on: boolean, clinicId: string, prescriptionId: string, medicines: MedicineItem[]) {
+  const medicinesKey = JSON.stringify(medicines);
+  const key = on ? JSON.stringify([clinicId, prescriptionId, medicinesKey]) : "";
+  const [answer, setAnswer] = useState<{ key: string; last: Recheck | null; failed: boolean } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  useEffect(() => { setTicked({}); setAnswer(null); }, [key]);
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    setAsking(true);
+    void recheckPrescription(clinicId, prescriptionId, JSON.parse(medicinesKey) as MedicineItem[]).then((r) => {
+      if (!live) return;
+      // An alert that was already shown does not go away because a later check failed.
+      setAnswer((prev) => ({ key, last: r ?? (prev?.key === key ? prev.last : null), failed: !r }));
+      setAsking(false);
+    });
+    return () => { live = false; };
+  }, [key, clinicId, prescriptionId, medicinesKey, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  useEffect(() => {
+    if (!key) return;
+    window.addEventListener("focus", retry);
+    return () => window.removeEventListener("focus", retry);
+  }, [key, retry]);
+
+  const current = key && answer?.key === key ? answer : null;
+  const serverAlerts = current?.last?.alerts;
+  const alerts = useMemo(() => {
+    if (!key) return [];
+    const lines = JSON.parse(medicinesKey) as MedicineItem[];
+    // Not compared with the patient's medicine list: this prescription itself may already be on it.
+    return mergeAlerts(serverAlerts ?? [], findDuplicateTherapy(lines, [], ""), findLookAlikes(lines));
+  }, [key, medicinesKey, serverAlerts]);
+  const keys = useMemo(() => alertKeys(alerts, JSON.parse(medicinesKey) as MedicineItem[]), [alerts, medicinesKey]);
+  return {
+    alerts, keys, ticked, retry,
+    tick: (k: string, v: boolean) => setTicked((prev) => ({ ...prev, [k]: v })),
+    checking: !!key && (asking || !current),
+    failed: !!current?.failed,
+    noPatient: current?.last?.hasPatient === false,
+  };
+}
+
 export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, onDispensed }: DispenseDialogProps) {
   const { profile } = useProfile();
   const clinicId = profile?.id ?? "";
+  const erx = useErxAccess();
+  const erxOn = erx.enabled;
+  const erxLoading = erx.loading;
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [stock, setStock] = useState<Record<string, number>>({});
   const [status, setStatus] = useState<RxStatus | null>(null);
@@ -69,7 +145,7 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
   const medicinesKey = JSON.stringify(medicines);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || erxLoading) return;
     let cancelled = false;
     setLoaded(false);
     setLoadError(null);
@@ -81,7 +157,9 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
     (async () => {
       const [itemsRes, stockRes, st] = await Promise.all([
         supabase.from("pharmacy_items")
-          .select("id, name, brand_name, generic_name, strength, unit_of_measure")
+          .select(erxOn
+            ? "id, name, brand_name, generic_name, strength, unit_of_measure, master_drug_id"
+            : "id, name, brand_name, generic_name, strength, unit_of_measure")
           .eq("is_active", true).order("name").limit(3000),
         supabase.from("pharmacy_sellable_batches").select("item_id, stock_qty").limit(20000),
         fetchRxStatus(prescriptionId),
@@ -91,7 +169,7 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
         setLoadError("Could not load your pharmacy catalog. Please try again.");
         return;
       }
-      const catalog = (itemsRes.data ?? []) as CatalogItem[];
+      const catalog = (itemsRes.data ?? []) as unknown as CatalogItem[];
       const totals: Record<string, number> = {};
       for (const b of stockRes.data ?? []) {
         if (b.item_id) totals[b.item_id] = (totals[b.item_id] ?? 0) + Number(b.stock_qty ?? 0);
@@ -102,7 +180,14 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
       setStatus(st);
       setRows(medicinesRef.current.map((m) => {
         const rememberedId = remembered[normalizeMedicineName(m.name)];
-        const match = (rememberedId && catalog.find((c) => c.id === rememberedId)) || suggestCatalogMatch(m.name, catalog);
+        const remItem = rememberedId ? catalog.find((c) => c.id === rememberedId) : undefined;
+        // The remembered key drops strengths, so an item linked to a different drug than this line's must not win.
+        const remDrug = (remItem as { master_drug_id?: string | null } | undefined)?.master_drug_id;
+        // An unlinked remembered item also loses when the catalog has an item linked to this line's drug.
+        const hasLinked = !!(erxOn && m.drug_id && catalog.some((c) => (c as { master_drug_id?: string | null }).master_drug_id === m.drug_id));
+        const rememberedFits = remItem && !(erxOn && m.drug_id && (remDrug ? remDrug !== m.drug_id : hasLinked));
+        const match = (rememberedFits ? remItem : null)
+          || suggestCatalogMatch(m.name, catalog, erxOn && m.drug_id ? { drugId: m.drug_id } : undefined);
         const progress = progressFor(m, st.medicines);
         // A medicine whose whole course was already given starts skipped; the pharmacist can still tick it back in.
         return { itemId: match?.id ?? null, qty: String(suggestedQty(m, progress)), skip: progress?.done === true };
@@ -110,7 +195,16 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
       setLoaded(true);
     })().catch(() => { if (!cancelled) setLoadError("Could not load this prescription. Please try again."); });
     return () => { cancelled = true; };
-  }, [open, prescriptionId, medicinesKey, clinicId]);
+  }, [open, prescriptionId, medicinesKey, clinicId, erxOn, erxLoading]);
+
+  const safetyOn = open && erxOn && !doneSaleId;
+  const safety = useSafetyRecheck(safetyOn, clinicId, prescriptionId, medicines);
+  const safetyId = useId();
+  // A serious alert on a medicine that is not being given now needs no tick.
+  const needsTick = (a: SafetyAlert) =>
+    a.tier === "block" && (a.line === undefined || !rows[a.line] || (!rows[a.line].skip && !!rows[a.line].itemId));
+  const tickMissing = safety.alerts.some((a, i) => needsTick(a) && !safety.ticked[safety.keys[i]]);
+  const safetyHolds = safety.checking || tickMissing;
 
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
@@ -163,7 +257,7 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
   const needsConfirm = repeatsDone || legacyRepeat || forceConfirm;
   const age = rxAgeDays(status?.issued_on ?? null, status?.today ?? null);
   const isOld = age !== null && age > OLD_RX_DAYS;
-  const canSubmit = loaded && !busy && lines.length > 0 && !hasProblem && !previewBlocked && (!needsConfirm || confirmAgain);
+  const canSubmit = loaded && !busy && lines.length > 0 && !hasProblem && !previewBlocked && !safetyHolds && (!needsConfirm || confirmAgain);
 
   const update = (i: number, patch: Partial<RowState>) =>
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
@@ -185,6 +279,7 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
       const saleId = await dispensePrescription(prescriptionId, lines, {
         paymentMethod: p.method ?? undefined, paymentReference: p.reference ?? undefined, confirmRepeat: needsConfirm && confirmAgain,
       });
+      void issueIfErxOn(clinicId, prescriptionId); // it left the clinic; never holds up the sale
       if (clinicId) {
         rememberMatches(clinicId, rows.flatMap((r, i) => (!r.skip && r.itemId ? [{ medicineName: medicines[i].name, itemId: r.itemId }] : [])));
       }
@@ -220,6 +315,44 @@ export function DispenseDialog({ open, onOpenChange, prescriptionId, medicines, 
           <>
             {loadError && <p className="text-sm text-destructive" role="alert">{loadError}</p>}
             {!loaded && !loadError && <p className="text-sm text-muted-foreground">Loading…</p>}
+
+            {loaded && safetyOn && (
+              <section aria-label="Safety checks" aria-live="polite" className="space-y-2 text-xs">
+                <SafetyAlertList
+                  alerts={safety.alerts} keys={safety.keys} lines={medicines} id={safetyId}
+                  serious={(key, i, medicine) => needsTick(safety.alerts[i]) && (
+                    <div className="mt-1 flex items-center gap-2">
+                      <Checkbox
+                        id={`${safetyId}-tick-${i}`} aria-describedby={`${safetyId}-alert-${i}`}
+                        checked={safety.ticked[key] === true} onCheckedChange={(v) => safety.tick(key, v === true)}
+                      />
+                      <Label htmlFor={`${safetyId}-tick-${i}`} className="text-xs">
+                        I have checked this alert{medicine && <span className="sr-only"> for {medicine}</span>}
+                      </Label>
+                    </div>
+                  )}
+                />
+                {safety.checking ? (
+                  <p className="text-muted-foreground">Checking allergies and clinical rules…</p>
+                ) : safety.failed ? (
+                  <p className="flex flex-wrap items-center gap-1 rounded-md border border-warning/40 bg-warning/10 p-2 text-foreground">
+                    <AlertTriangle className="h-3.5 w-3.5 text-warning" aria-hidden />
+                    <span>
+                      <strong>Safety check unavailable.</strong>{" "}
+                      {tickMissing
+                        ? "The latest check failed. Earlier alerts are kept; tick each serious one to dispense."
+                        : "Allergies and clinical rules were not checked just now. You can still dispense."}
+                    </span>
+                    <button type="button" className="font-medium underline" onClick={safety.retry}>Check again</button>
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground">
+                    Safety alerts are for the medicines as prescribed, not for a substitute.
+                    {safety.noPatient && " No patient record: allergies and other patient details were not checked."}
+                  </p>
+                )}
+              </section>
+            )}
 
             {loaded && isOld && (
               <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm" data-testid="old-rx">

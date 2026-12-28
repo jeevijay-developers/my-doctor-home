@@ -10,7 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { ChevronDown, ChevronUp, Clock, Copy, ExternalLink, MoreVertical, PhoneCall, RotateCcw, SkipForward, Star, Users } from "lucide-react";
+import { Link } from "react-router-dom";
+import { consultFor, useCanWriteRx, writeRxUrl } from "@/lib/rx/writeRxLink";
+import { ChevronDown, ChevronUp, Clock, Copy, ExternalLink, FilePlus2, MoreVertical, PhoneCall, RotateCcw, SkipForward, Star, Users } from "lucide-react";
 import { PaymentCollectDialog } from "./PaymentCollect";
 import PractitionerSelect from "./PractitionerSelect";
 import { useProfile } from "@/hooks/useProfile";
@@ -65,6 +67,15 @@ const STALE_AFTER_MS = 45000;
 const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Props) => {
   const { isMulti, active, byId, loading: practitionersLoading } = usePractitioners();
   const { role, myPractitionerId, can } = useProfile();
+  const canWriteRx = useCanWriteRx();
+  const writeRx = (a: { id: string; appointment_type: string }) => {
+    const url = canWriteRx ? writeRxUrl({ appointmentId: a.id, consult: consultFor(a.appointment_type) }) : null;
+    return url ? (
+      <Button size="sm" variant="outline" asChild>
+        <Link to={url}><FilePlus2 className="h-4 w-4 mr-1" /> Write prescription</Link>
+      </Button>
+    ) : null;
+  };
   // A doctor login without "all doctors" access only ever sees their own line.
   const ownOnly = isMulti && role === "doctor" && !can("appointments.all_doctors");
   const tabs = useMemo(
@@ -425,8 +436,10 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
                   </div>
                 </div>
               </div>
-              {canAct && (
+              {(canAct || canWriteRx) && (
                 <div className="flex flex-wrap gap-2">
+                  {writeRx(serving)}
+                  {canAct && (<>
                   <Button className="bg-royal hover:bg-royal/90" disabled={disabled} onClick={() => finish(serving, "next")}>
                     <PhoneCall className="h-4 w-4 mr-1" /> {waitingCount > 0 ? "Complete & call next" : "Complete"}
                   </Button>
@@ -436,6 +449,7 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
                   <Button variant="outline" disabled={disabled} onClick={() => run("skip", serving.id)}>
                     <SkipForward className="h-4 w-4 mr-1" /> Skip
                   </Button>
+                  </>)}
                 </div>
               )}
             </div>
@@ -577,9 +591,12 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
                         </div>
                       </div>
                     </div>
-                    {canAct && isUnpaid(a) && (
-                      <Button size="sm" variant="outline" className="h-8 text-xs" disabled={disabled} onClick={() => setMarkPaidFor(a)}>Mark paid</Button>
-                    )}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {writeRx(a)}
+                      {canAct && isUnpaid(a) && (
+                        <Button size="sm" variant="outline" className="h-8 text-xs" disabled={disabled} onClick={() => setMarkPaidFor(a)}>Mark paid</Button>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
               ))}

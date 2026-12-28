@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   medicineDone, medicineKey, parseRxStatus, prescribedLabel, prescribedQty, progressFor, rxAgeDays, rxNorm, suggestedQty,
 } from "./rxDispense";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
+import type { DoseFields } from "@/lib/rx/medicineLine";
 
 const med = (o: Partial<MedicineItem> = {}): MedicineItem => ({ name: "Dolo", strength: "650", morning: 1, afternoon: 0, evening: 1, durationDays: 5, food: "after", ...o });
 
@@ -17,11 +19,32 @@ describe("rx maths mirrors the database", () => {
     expect(prescribedQty(med({ durationDays: 0 }))).toBeNull();
     expect(prescribedQty(med({ morning: 0, evening: 0 }))).toBeNull();
   });
+  it("prescribed quantity follows the dose kind of a v2 line", () => {
+    expect(prescribedQty(med({ every_hours: 8, durationDays: 3 }))).toBe(9);
+    expect(prescribedQty(med({ stat: true, dose_amount: 2 }))).toBe(2);
+    expect(suggestedQty(med({ sos: true, max_per_day: 3 }), undefined)).toBe(15);
+  });
   it("a medicine is done when the course is covered, or anything given when the course is unknown", () => {
     expect(medicineDone(10, 9)).toBe(false);
     expect(medicineDone(10, 10)).toBe(true);
     expect(medicineDone(null, 0)).toBe(false);
     expect(medicineDone(null, 1)).toBe(true);
+  });
+});
+
+// The database test holds the one table of cases (a JSON line and its quantity per row); reading it here
+// means rx_prescribed_qty and prescribedQty are always checked against the same numbers.
+const sqlCases = [...readFileSync("supabase/tests/erx/03_rx_qty_v2.sql", "utf8")
+  .split("-- shared cases: start")[1].split("-- shared cases: end")[0]
+  .matchAll(/^\s*\('(.+?)', '(\{.*\})', (NULL|\d+)\),?$/gm)]
+  .map(([, label, json, qty]) => ({ label, line: JSON.parse(json) as DoseFields, qty: qty === "NULL" ? null : Number(qty) }));
+
+describe("prescribed quantity: same table as supabase/tests/erx/03_rx_qty_v2.sql", () => {
+  it("reads every row of the table", () => {
+    expect(sqlCases).toHaveLength(36);
+  });
+  it.each(sqlCases)("$label", ({ line, qty }) => {
+    expect(prescribedQty(line)).toBe(qty);
   });
 });
 

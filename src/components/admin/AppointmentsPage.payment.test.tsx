@@ -42,7 +42,11 @@ vi.mock("@/integrations/supabase/client", () => {
   return {
     supabase: {
       from: vi.fn(() => chain({ data: [row], count: 1, error: null })),
-      rpc: (...args: unknown[]) => rpc(...args),
+      // Only queue_action reaches the `rpc` spy the tests assert on. The page also calls other RPCs on
+      // load (feature access via useCanWriteRx, the adminPerf status-count/date helpers); answering
+      // those with null makes each fall back to its default (no features / the original queries).
+      rpc: (name: string, ...rest: unknown[]) =>
+        name === "queue_action" ? rpc(name, ...rest) : Promise.resolve({ data: null, error: null }),
       channel: vi.fn(() => ({ on: vi.fn().mockReturnThis(), subscribe: vi.fn().mockReturnThis() })),
       removeChannel: vi.fn(),
       functions: { invoke: vi.fn().mockResolvedValue({ data: {}, error: null }) },

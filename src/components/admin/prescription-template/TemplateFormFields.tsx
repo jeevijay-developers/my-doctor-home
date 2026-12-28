@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { ClipboardList, HeartPulse, Stethoscope } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
+import { CalendarClock, ClipboardList, HeartPulse, Pill, Stethoscope } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,6 +8,7 @@ import {
   ADVICE_COLUMNS, ADVICE_LABELS, SYS_COMPLAINT, SYS_SYMPTOMS, isCustomBlock, sysVitalKey,
   type CustomBlock, type CustomPlacement, type TemplateConfig, type VitalKey,
 } from "@/lib/prescriptionTemplate/types";
+import { cn } from "@/lib/utils";
 import CustomFieldInput from "./CustomFieldInput";
 
 // The prescription columns the template's sections write to (patient, date, age, weight are
@@ -34,17 +35,27 @@ type Props = {
   onExtraChange: (blockId: string, value: unknown) => void;
   /** The medicines editor lives in PrescriptionsPage; it is placed where the template puts Medicines. */
   renderMedicines: () => ReactNode;
+  /**
+   * Wraps the content of every block (e.g. in a card), so the page can give each block its own visible title.
+   * Called only for blocks that render something; absent = the content as it always was.
+   */
+  renderSection?: (info: SectionInfo, children: ReactNode) => ReactNode;
+  /** "grid" uses responsive columns for a wide page; the default "stack" is the narrow dialog layout. */
+  layout?: "stack" | "grid";
 };
+
+export type SectionInfo = { key: string; title: string; icon?: ReactNode; className?: string };
 
 const asText = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
 // The vitals inputs of the template. BMI follows height and weight once both are filled in.
 const VitalsInputs = ({
   fields, idPrefix, extra, onExtraChange,
-}: { fields: VitalKey[]; idPrefix: string; extra: Record<string, unknown>; onExtraChange: (id: string, v: unknown) => void }) => {
+  grid,
+}: { fields: VitalKey[]; idPrefix: string; extra: Record<string, unknown>; onExtraChange: (id: string, v: unknown) => void; grid?: boolean }) => {
   const bmi = computeBmi(Number(cleanVital("height", extra[sysVitalKey("height")])), Number(cleanVital("weight", extra[sysVitalKey("weight")])));
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+    <div className={grid ? "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3" : "grid grid-cols-2 sm:grid-cols-3 gap-3"}>
       {fields.map((k) => {
         const meta = VITAL_META[k];
         const auto = k === "bmi" && bmi !== undefined;
@@ -70,12 +81,18 @@ const VitalsInputs = ({
 
 // The inputs of the template's enabled sections, in the template's order, including the custom fields
 // placed inside a section. Print-only sections (signature) have no input.
-const TemplateFormFields = ({ config, idPrefix, values, onChange, extra, onExtraChange, renderMedicines }: Props) => {
+const TemplateFormFields = ({ config, idPrefix, values, onChange, extra, onExtraChange, renderMedicines, renderSection, layout = "stack" }: Props) => {
+  const grid = layout === "grid";
   const placed = (where: CustomPlacement): CustomBlock[] =>
     config.blocks.filter((b): b is CustomBlock => isCustomBlock(b) && b.enabled && b.placement === where);
   const field = (b: CustomBlock) => (
     <CustomFieldInput key={b.id} block={b} idPrefix={idPrefix} value={extra[b.id]} onChange={(v) => onExtraChange(b.id, v)} />
   );
+
+  // With a wrapper supplying the visible title, the in-block heading stays in the DOM for aria-labelledby only.
+  const headingClass = (base: string) => (renderSection ? "sr-only" : base);
+  const wrap = (info: SectionInfo, children: ReactNode) =>
+    renderSection ? <Fragment key={info.key}>{renderSection(info, children)}</Fragment> : children;
 
   return (
     <>
@@ -87,10 +104,10 @@ const TemplateFormFields = ({ config, idPrefix, values, onChange, extra, onExtra
             const showSymptoms = b.fields.includes("symptoms");
             const own = placed("patient_info");
             if (!showDiagnosis && !showComplaint && !showSymptoms && own.length === 0) return null;
-            return (
-              <div key={b.id} className="space-y-4">
+            return wrap({ key: b.id, title: "Clinical details", icon: <Stethoscope className="h-4 w-4" aria-hidden /> }, (
+              <div key={b.id} className={grid ? "grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3" : "space-y-4"}>
                 {showDiagnosis && (
-                  <div className="space-y-1.5">
+                  <div className={cn("space-y-1.5", grid && "lg:col-span-2")}>
                     <Label htmlFor={`${idPrefix}-diagnosis`} className="flex items-center gap-1.5"><Stethoscope className="h-3.5 w-3.5" /> Diagnosis</Label>
                     <Input
                       id={`${idPrefix}-diagnosis`} className="h-10" placeholder="e.g. Acute bronchitis"
@@ -108,7 +125,7 @@ const TemplateFormFields = ({ config, idPrefix, values, onChange, extra, onExtra
                   </div>
                 )}
                 {showSymptoms && (
-                  <div className="space-y-1.5">
+                  <div className={cn("space-y-1.5", grid && "sm:col-span-2 lg:col-span-3")}>
                     <Label htmlFor={`${idPrefix}-symptoms`}>Symptoms</Label>
                     <Textarea
                       id={`${idPrefix}-symptoms`} rows={2} maxLength={500}
@@ -116,45 +133,53 @@ const TemplateFormFields = ({ config, idPrefix, values, onChange, extra, onExtra
                     />
                   </div>
                 )}
-                {own.map(field)}
+                {grid ? own.map((o) => <div key={o.id} className="sm:col-span-2 lg:col-span-3">{field(o)}</div>) : own.map(field)}
               </div>
-            );
+            ));
           }
           case "vitals": {
             const own = placed("vitals");
             if (b.fields.length === 0 && own.length === 0) return null;
-            return (
+            return wrap({ key: b.id, title: "Vitals", icon: <HeartPulse className="h-4 w-4" aria-hidden /> }, (
               <div key={b.id} role="group" aria-labelledby={`${idPrefix}-vitals-heading`} className="space-y-3">
-                <p id={`${idPrefix}-vitals-heading`} className="text-sm font-medium leading-none flex items-center gap-1.5"><HeartPulse className="h-3.5 w-3.5" /> Vitals</p>
-                {b.fields.length > 0 && <VitalsInputs fields={b.fields} idPrefix={idPrefix} extra={extra} onExtraChange={onExtraChange} />}
+                <p id={`${idPrefix}-vitals-heading`} className={headingClass("text-sm font-medium leading-none flex items-center gap-1.5")}><HeartPulse className="h-3.5 w-3.5" /> Vitals</p>
+                {b.fields.length > 0 && <VitalsInputs fields={b.fields} idPrefix={idPrefix} extra={extra} onExtraChange={onExtraChange} grid={grid} />}
                 {own.length > 0 && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{own.map(field)}</div>}
               </div>
-            );
+            ));
           }
-          case "medicines":
-            return <div key={b.id}>{renderMedicines()}</div>;
+          case "medicines": {
+            const meds = renderMedicines();
+            if (meds === null || meds === undefined || meds === false) return null;
+            return wrap({ key: b.id, title: "Medicines", icon: <Pill className="h-4 w-4" aria-hidden /> }, <div key={b.id}>{meds}</div>);
+          }
           case "advice": {
             const own = placed("advice");
             if (b.fields.length === 0 && own.length === 0) return null;
-            return (
-              <div key={b.id} role="group" aria-labelledby={`${idPrefix}-advice-heading`} className="space-y-3">
-                <p id={`${idPrefix}-advice-heading`} className="text-sm font-medium leading-none flex items-center gap-1.5"><ClipboardList className="h-3.5 w-3.5" /> Advice</p>
+            const adviceFields = (
+              <>
                 {b.fields.map((k) => {
                   const column = ADVICE_COLUMNS[k];
                   const id = `${idPrefix}-${k === "general" ? "advice" : k}`;
                   return (
-                    <div key={k} className="space-y-1.5">
+                    <div key={k} className={cn("space-y-1.5", grid && k === "general" && "lg:col-span-2")}>
                       <Label htmlFor={id} className="text-xs text-muted-foreground">{ADVICE_LABELS[k]}</Label>
                       <Textarea id={id} rows={2} maxLength={2000} value={values[column]} onChange={(e) => onChange({ [column]: e.target.value })} />
                     </div>
                   );
                 })}
-                {own.map(field)}
-              </div>
+                {grid ? own.map((o) => <div key={o.id} className="lg:col-span-2">{field(o)}</div>) : own.map(field)}
+              </>
             );
+            return wrap({ key: b.id, title: "Advice", icon: <ClipboardList className="h-4 w-4" aria-hidden /> }, (
+              <div key={b.id} role="group" aria-labelledby={`${idPrefix}-advice-heading`} className="space-y-3">
+                <p id={`${idPrefix}-advice-heading`} className={headingClass("text-sm font-medium leading-none flex items-center gap-1.5")}><ClipboardList className="h-3.5 w-3.5" /> Advice</p>
+                {grid ? <div className="grid gap-4 lg:grid-cols-2">{adviceFields}</div> : adviceFields}
+              </div>
+            ));
           }
           case "follow_up":
-            return (
+            return wrap({ key: b.id, title: "Follow-up", icon: <CalendarClock className="h-4 w-4" aria-hidden /> }, (
               <div key={b.id} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <Label htmlFor={`${idPrefix}-follow-date`}>Follow-up date</Label>
@@ -165,10 +190,10 @@ const TemplateFormFields = ({ config, idPrefix, values, onChange, extra, onExtra
                   <Input id={`${idPrefix}-follow-note`} className="h-10" maxLength={500} value={values.follow_up_instructions} onChange={(e) => onChange({ follow_up_instructions: e.target.value })} />
                 </div>
               </div>
-            );
+            ));
           case "custom":
             // A field placed inside a section is asked for by that section.
-            return b.placement === "section" ? field(b) : null;
+            return b.placement === "section" ? wrap({ key: b.id, title: b.label || "Additional details" }, field(b)) : null;
           default:
             return null; // signature is print-only
         }
