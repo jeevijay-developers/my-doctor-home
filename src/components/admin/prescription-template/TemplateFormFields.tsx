@@ -105,7 +105,7 @@ const TemplateFormFields = ({ config, idPrefix, values, onChange, extra, onExtra
             const own = placed("patient_info");
             if (!showDiagnosis && !showComplaint && !showSymptoms && own.length === 0) return null;
             return wrap({ key: b.id, title: "Clinical details", icon: <Stethoscope className="h-4 w-4" aria-hidden /> }, (
-              <div key={b.id} className={grid ? "grid gap-4 sm:grid-cols-2 lg:grid-cols-3" : "space-y-4"}>
+              <div key={b.id} className={grid ? "grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3" : "space-y-4"}>
                 {showDiagnosis && (
                   <div className={cn("space-y-1.5", grid && "lg:col-span-2")}>
                     <Label htmlFor={`${idPrefix}-diagnosis`} className="flex items-center gap-1.5"><Stethoscope className="h-3.5 w-3.5" /> Diagnosis</Label>

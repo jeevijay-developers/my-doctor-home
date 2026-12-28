@@ -149,7 +149,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
     prac.current = { ...multi(), loading: true };
     renderNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     expect(await screen.findByText(/Loading the prescription details/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /save prescription/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /save prescription/i })).toBeDisabled();
     expect(screen.getByTestId("where")).toHaveTextContent(`appointment=${APPT}`);
   });
 

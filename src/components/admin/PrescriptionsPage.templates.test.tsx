@@ -112,7 +112,7 @@ describe("PrescriptionsPage - clinic with a default template", () => {
     const dialog = await openNew();
     expect(await within(dialog).findByLabelText("OPD No.")).toBeInTheDocument();
     expect(within(dialog).getByRole("combobox", { name: "Template" })).toHaveTextContent("Dental case sheet");
-    expect(within(dialog).getByText("Past medical / dental / drug history")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Past medical / dental / drug history")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: /Clinical findings tooth 16/ })).toBeInTheDocument();
   });
 

@@ -93,7 +93,7 @@ const PrescriptionPatientFields = ({ idPrefix, selectLabel, clinicId, practition
     return (
       <>
         {patientPicker}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4" data-testid="patient-fields-grid">
+        <div className="grid grid-cols-2 sm:grid-cols-4 items-end gap-4" data-testid="patient-fields-grid">
           {!linked && (
             <div className="col-span-2 space-y-1.5">
               <Label htmlFor={`${idPrefix}-name`} className="flex items-center gap-1.5"><User className="h-3.5 w-3.5" /> Patient Name *</Label>

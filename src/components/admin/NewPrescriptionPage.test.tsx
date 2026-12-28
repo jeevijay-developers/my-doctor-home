@@ -1,13 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
+import { defaultTemplateConfig } from "@/lib/prescriptionTemplate/defaults";
 import { createTableMock } from "@/test/tableMock";
 import { openNewRx, renderNewRx } from "@/test/renderNewRx";
 
 const mock = vi.hoisted(() => ({ current: null as any }));
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
 const erx = vi.hoisted(() => ({ enabled: false }));
+const view = vi.hoisted(() => ({ desktop: false }));
+vi.mock("@/hooks/useIsDesktop", () => ({ useIsDesktop: () => view.desktop }));
 vi.mock("@/hooks/useErxAccess", () => ({ useErxAccess: () => ({ enabled: erx.enabled, loading: false }) }));
 const trial = vi.hoisted(() => ({ level: "full" }));
 vi.mock("@/contexts/TrialStatusContext", () => ({ useTrialStatus: () => ({ accessLevel: trial.level }) }));
@@ -33,6 +36,7 @@ describe("New prescription page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     erx.enabled = false;
+    view.desktop = false;
     trial.level = "full";
     mock.current = createTableMock();
     mock.current.tables.patients = { data: PATIENTS, error: null };
@@ -160,5 +164,73 @@ describe("New prescription page", () => {
     renderNewRx("/admin/prescriptions?new=1");
     await screen.findByRole("heading", { name: "New prescription" });
     expect(where()).toBe("/admin/prescriptions/new");
+  });
+
+  it("has exactly one Save Prescription button on a phone and on a desktop", async () => {
+    await openNewRx();
+    expect(screen.getAllByRole("button", { name: "Save Prescription" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    cleanup();
+    view.desktop = true;
+    await openNewRx();
+    expect(screen.getAllByRole("button", { name: "Save Prescription" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
+  });
+
+  it("shows name, age and date under the title once a patient is typed", async () => {
+    await openNewRx();
+    expect(screen.queryByText(/ yrs/)).not.toBeInTheDocument();
+    typeName("Meena");
+    fireEvent.change(screen.getByLabelText("Age"), { target: { value: "29" } });
+    expect(await screen.findByText(/^Meena · 29 yrs · \d{4}-\d{2}-\d{2}$/)).toBeInTheDocument();
+  });
+
+  it("cards follow the template's own order (medicines first)", async () => {
+    const cfg = defaultTemplateConfig();
+    const meds = cfg.blocks.filter((b) => b.type === "medicines");
+    const rest = cfg.blocks.filter((b) => b.type !== "medicines");
+    mock.current.tables.prescription_templates = {
+      data: [{ id: "t1", doctor_id: "doc-1", practitioner_id: null, name: "Meds first", preset: "general", config: { ...cfg, blocks: [...meds, ...rest] }, is_default: true, created_at: "2026-11-27T10:00:00Z", updated_at: "2026-11-27T10:00:00Z" }],
+      error: null,
+    };
+    await openNewRx();
+    const medicines = await screen.findByText("Medicines", { selector: "h3, [class*=CardTitle], div" });
+    const clinical = screen.getByText("Clinical details");
+    expect(medicines.compareDocumentPosition(clinical) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("puts the helpers in a side rail on desktop (one of each), and flows them in the page on a phone", async () => {
+    erx.enabled = true;
+    view.desktop = true;
+    mock.current.tables.appointments = { data: [], error: null };
+    await openNewRx();
+    const rail = screen.getByRole("complementary", { name: "Prescription helpers" });
+    expect(within(rail).getByRole("region", { name: /safety/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: /safety/i })).toHaveLength(1);
+    cleanup();
+    view.desktop = false;
+    await openNewRx();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("region", { name: /safety/i })).toHaveLength(1);
+  });
+
+  it("Ctrl+S saves like the button, and not while Save is disabled", async () => {
+    await openNewRx();
+    typeName("Walk In");
+    fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+    await waitFor(() => expect(savedRows()).toHaveLength(1));
+    cleanup();
+    trial.level = "grace";
+    await openNewRx();
+    typeName("Walk In");
+    fireEvent.keyDown(document, { key: "s", ctrlKey: true });
+    expect(savedRows()).toHaveLength(1);
+  });
+
+  it("a failed Save shows the toast and moves focus to the first field with the problem", async () => {
+    await openNewRx();
+    fireEvent.click(screen.getByRole("button", { name: "Save Prescription" }));
+    expect(toast.error).toHaveBeenCalledWith("Patient name is required");
+    await waitFor(() => expect(screen.getByLabelText(/patient name/i)).toHaveFocus());
   });
 });

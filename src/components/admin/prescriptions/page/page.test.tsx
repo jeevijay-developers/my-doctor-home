@@ -25,7 +25,7 @@ describe("RxPageHeader", () => {
     render(<RxPageHeader subtitle="Aaryan" onBack={onBack} onCancel={onCancel} onSave={onSave} aria-describedby="why" />);
     expect(screen.getByRole("heading", { level: 1, name: "New prescription" })).toBeInTheDocument();
     expect(screen.getByText("Aaryan")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /back/i }));
+    fireEvent.click(screen.getByRole("link", { name: "Back to prescriptions" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     const save = screen.getByRole("button", { name: "Save Prescription" });
     expect(save).toHaveAttribute("aria-describedby", "why");

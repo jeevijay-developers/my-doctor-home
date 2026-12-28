@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { prescriptionVitalsError } from "@/lib/prescriptionPatient";
 import { parseWeight } from "@/lib/patientIntake";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
-import { blockEnabled, showsDiagnosis } from "@/lib/prescriptionTemplate/config";
+import { blockEnabled, showsDiagnosis, vitalFields } from "@/lib/prescriptionTemplate/config";
 import { defaultTemplateConfig } from "@/lib/prescriptionTemplate/defaults";
 import { cleanExtra, isEmptyValue, validateExtra } from "@/lib/prescriptionTemplate/extra";
 import { pickDefaultTemplate, templatesForDoctor } from "@/lib/prescriptionTemplate/resolve";
@@ -17,6 +17,7 @@ import { useRxSets } from "./erx/useRxSets";
 import { addFavoriteToForm, applySetToForm, hasFavoriteLine, lineToFormItem, type RxFavorite, type RxSet } from "@/lib/rx/sets";
 import type { RxPrefill } from "./erx/useRxPrefill";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
+import { scrollToFirstError } from "./page/scrollToFirstError";
 import { lineSignature } from "./MedicinesEditor";
 import { usePrescriptionAutoFill, type AutoFilled } from "./usePrescriptionAutoFill";
 import {
@@ -312,14 +313,18 @@ export function useNewPrescription({
 
   const addPrescription = async () => {
     if (writeDisabled) { toast.error("Upgrade to continue editing"); return; }
-    if (!profile || !form.patient_name.trim()) { toast.error("Patient name is required"); return; }
+    if (!profile || !form.patient_name.trim()) { toast.error("Patient name is required"); scrollToFirstError(["new-rx-name", "new-rx-patient"]); return; }
     const vitalsError = prescriptionVitalsError(form);
-    if (vitalsError) { toast.error(vitalsError); return; }
+    if (vitalsError) { toast.error(vitalsError); scrollToFirstError(["new-rx-age", "new-rx-weight"]); return; }
     const medError = blockEnabled(formConfig, "medicines") ? validateMedicines(formMedicines) : null;
-    if (medError) { toast.error(medError); return; }
+    if (medError) { toast.error(medError); scrollToFirstError(["new-rx-medicines"]); return; }
     const extraError = validateExtra(formConfig, formExtra);
-    if (extraError) { toast.error(extraError); return; }
-    if (needsDoctorPick && !rxDoctor) { toast.error(practitionerErrorMessage("PRACTITIONER_REQUIRED")); return; }
+    if (extraError) {
+      toast.error(extraError);
+      scrollToFirstError(vitalFields(formConfig).map((k) => `new-rx-vital-${k}`));
+      return;
+    }
+    if (needsDoctorPick && !rxDoctor) { toast.error(practitionerErrorMessage("PRACTITIONER_REQUIRED")); scrollToFirstError(["new-rx-doctor"]); return; }
     if (safety && !safety.settled) { setWaitingToSave(content); return; }
     if (safety && safety.missing > 0) { toast.error("Write a reason for each serious safety alert to continue."); return; }
     const extra = cleanExtra(formConfig, formExtra);
