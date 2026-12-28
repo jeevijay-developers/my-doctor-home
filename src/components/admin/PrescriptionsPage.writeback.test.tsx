@@ -26,15 +26,15 @@ const inserted = () =>
   mock.current.opsOf("prescriptions").flatMap((q: any) => q.ops.filter((o: any[]) => o[0] === "insert"));
 
 const choosePatient = async (dialog: HTMLElement) => {
-  fireEvent.click(await within(dialog).findByRole("combobox", { name: /patient/i }));
+  fireEvent.click(await within(dialog).findByRole("combobox", { name: /^patient(:|$)/i }));
   fireEvent.click(await screen.findByRole("option", { name: /Aaryan/ }));
-  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
+  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Aaryan"));
 };
 
 // Opens the form for the patient, types one medicine and saves.
 const fillAndSave = async (opts: { untick?: boolean } = {}) => {
   const dialog = await openNewRx(`/admin/prescriptions/new?patient=${PAT}`);
-  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient/ })).toHaveTextContent("Aaryan"));
+  await waitFor(() => expect(within(dialog).getByRole("combobox", { name: /^Patient(:|$)/ })).toHaveTextContent("Aaryan"));
   fireEvent.change(within(dialog).getByPlaceholderText("e.g. Paracetamol"), { target: { value: "Crocin" } });
   fireEvent.change(within(dialog).getByPlaceholderText("e.g. 500 mg"), { target: { value: "650 mg" } });
   fireEvent.change(within(dialog).getByPlaceholderText("e.g. 5"), { target: { value: "5" } });

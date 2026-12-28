@@ -233,4 +233,59 @@ describe("New prescription page", () => {
     expect(toast.error).toHaveBeenCalledWith("Patient name is required");
     await waitFor(() => expect(screen.getByLabelText(/patient name/i)).toHaveFocus());
   });
+
+  describe("patient schedule", () => {
+    const pick = async (name: string) => {
+      fireEvent.click(screen.getByRole("combobox", { name: "Patient schedule" }));
+      fireEvent.click(await screen.findByRole("option", { name }));
+    };
+    const save = async () => {
+      typeName("Walk In");
+      fireEvent.click(screen.getByRole("button", { name: /save prescription/i }));
+      await waitFor(() => expect(savedRows()).toHaveLength(1));
+      return savedRows()[0];
+    };
+    beforeEach(() => window.localStorage.removeItem("rx.schedule.choice"));
+
+    it("is Off by default and sends no key", async () => {
+      await openNewRx();
+      expect(screen.getByRole("combobox", { name: "Patient schedule" })).toHaveTextContent("Off");
+      expect(screen.getByText("Printed under the medicines on the slip and the patient's link.")).toBeInTheDocument();
+      expect(await save()).not.toHaveProperty("extra");
+    });
+
+    it("writes the chosen language to extra.sys_schedule and remembers it", async () => {
+      await openNewRx();
+      await pick("English + Hindi");
+      expect((await save()).extra).toEqual({ sys_schedule: "both" });
+      expect(window.localStorage.getItem("rx.schedule.choice")).toBe("both");
+    });
+
+    it("starts the next prescription on the remembered choice", async () => {
+      window.localStorage.setItem("rx.schedule.choice", "hi");
+      await openNewRx();
+      expect(screen.getByRole("combobox", { name: "Patient schedule" })).toHaveTextContent("Hindi");
+      expect((await save()).extra).toEqual({ sys_schedule: "hi" });
+    });
+
+    it("choosing Off again is remembered and omits the key", async () => {
+      window.localStorage.setItem("rx.schedule.choice", "en");
+      await openNewRx();
+      await pick("Off");
+      expect(window.localStorage.getItem("rx.schedule.choice")).toBe("off");
+      expect(await save()).not.toHaveProperty("extra");
+    });
+
+    it("is not offered when the template has no medicines block", async () => {
+      const cfg = defaultTemplateConfig();
+      cfg.blocks = cfg.blocks.filter((b) => b.type !== "medicines");
+      mock.current.tables.prescription_templates = {
+        data: [{ id: "t1", doctor_id: "doc-1", practitioner_id: null, name: "No meds", config: cfg, is_default: true, sort_order: 0 }], error: null,
+      };
+      window.localStorage.setItem("rx.schedule.choice", "en");
+      await openNewRx();
+      await waitFor(() => expect(screen.queryByRole("combobox", { name: "Patient schedule" })).not.toBeInTheDocument());
+      expect(await save()).not.toHaveProperty("extra");
+    });
+  });
 });
