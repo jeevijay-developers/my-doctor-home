@@ -15,6 +15,8 @@ export type ScheduleWords = {
   stat: string;
   everyHours: string;
   taper: string;
+  /** A medicine whose times of day were not given. */
+  unscheduled: string;
   afterFood: string;
   beforeFood: string;
   day: string;
@@ -45,6 +47,7 @@ export const SCHEDULE_TEXT: Record<ScheduleLanguage, ScheduleWords> = {
     stat: "One time, now",
     everyHours: "At regular gaps",
     taper: "Reducing course",
+    unscheduled: "Timing not given. Ask your doctor",
     afterFood: "After food",
     beforeFood: "Before food",
     day: "day",
@@ -75,6 +78,7 @@ export const SCHEDULE_TEXT: Record<ScheduleLanguage, ScheduleWords> = {
     stat: "अभी एक बार",
     everyHours: "नियमित अंतराल पर",
     taper: "धीरे-धीरे कम करने का क्रम",
+    unscheduled: "समय नहीं लिखा है, डॉक्टर से पूछें",
     afterFood: "खाने के बाद",
     beforeFood: "खाने से पहले",
     day: "दिन",

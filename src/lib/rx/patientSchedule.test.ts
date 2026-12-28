@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MedicineItem } from "@/lib/prescriptionMedicines";
+import { emptyMedicineItem, type MedicineItem } from "@/lib/prescriptionMedicines";
 import { buildSchedule, scheduleChoice, scheduleLanguages, type ScheduleView } from "./patientSchedule";
 import { SCHEDULE_TEXT } from "./patientScheduleText";
 
@@ -216,5 +216,17 @@ describe("numbers are never changed", () => {
       const out = numbersIn(texts(buildSchedule([{ ...m, name: "Xyz" }], lang)));
       for (const n of out) expect(allowed.has(n)).toBe(true);
     }
+  });
+});
+
+describe("a plain line with no time of day", () => {
+  it("is listed under its own group so no medicine is missing", () => {
+    const m = { ...emptyMedicineItem(), name: "Zincovit", strength: "1", durationDays: 10 };
+    const en = buildSchedule([m], "en");
+    expect(en.slots).toEqual([]);
+    expect(en.other).toHaveLength(1);
+    expect(en.other[0].kind).toBe("unscheduled");
+    expect(en.other[0].items[0].name).toBe("Zincovit");
+    expect(buildSchedule([m], "hi").other[0].label).toContain("डॉक्टर");
   });
 });

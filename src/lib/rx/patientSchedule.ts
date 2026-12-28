@@ -23,7 +23,7 @@ export type ScheduleItem = {
 };
 
 export type ScheduleSlot = { key: "morning" | "afternoon" | "night"; label: string; items: ScheduleItem[] };
-export type ScheduleOther = { kind: "sos" | "stat" | "every_hours" | "taper"; label: string; items: ScheduleItem[] };
+export type ScheduleOther = { kind: "sos" | "stat" | "every_hours" | "taper" | "unscheduled"; label: string; items: ScheduleItem[] };
 export type ScheduleView = { language: ScheduleLanguage; title: string; slots: ScheduleSlot[]; other: ScheduleOther[] };
 
 /** Reads the doctor's choice from a prescription's `extra`; anything else is "no schedule". */
@@ -73,6 +73,8 @@ export function buildSchedule(medicines: MedicineItem[], language: ScheduleLangu
     { kind: "stat", label: w.stat, items: [] },
     { kind: "every_hours", label: w.everyHours, items: [] },
     { kind: "taper", label: w.taper, items: [] },
+    // A plain line with no time ticked still belongs on the sheet, so no medicine is missing from it.
+    { kind: "unscheduled", label: w.unscheduled, items: [] },
   ];
 
   for (const m of medicines) {
@@ -94,6 +96,7 @@ export function buildSchedule(medicines: MedicineItem[], language: ScheduleLangu
       if (m.morning) slots[0].items.push(item);
       if (m.afternoon) slots[1].items.push(item);
       if (m.evening) slots[2].items.push(item);
+      if (!m.morning && !m.afternoon && !m.evening) others[4].items.push(item);
       continue;
     }
 
