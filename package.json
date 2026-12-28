@@ -10,10 +10,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "orch": "node tools/orchestrator/src/cli.ts",
-    "orch:test": "vitest run --config tools/orchestrator/vitest.config.ts",
-    "orch:typecheck": "tsc --noEmit -p tools/orchestrator/tsconfig.json"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
