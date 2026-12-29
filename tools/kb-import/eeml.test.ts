@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildRows } from "./eeml";
+import { alternativeNames, parseDetails, type Detail } from "./docx";
+import { buildRows, MORE_NOTES, NOT_FOUND } from "./eeml";
 import { readXlsx } from "./xlsx";
 
 // A zip with stored (uncompressed) entries is enough for the reader; it does not check CRCs.
@@ -30,26 +31,69 @@ describe("readXlsx", () => {
   });
 });
 
+const head = ["Medicine name", "EML section", "Formulations", "Indication", "ATC codes", "Combined with", "Status"];
+const line = (medicine: string, indication: string, extra: { section?: string; form?: string; with?: string; status?: string } = {}) =>
+  [medicine, extra.section ?? "Zzkb medicines", extra.form ?? "", indication, "J00", extra.with ?? "", extra.status ?? "Added"];
+const detail = (medicine: string, indication: string, extra: Partial<Detail> = {}): Detail => ({
+  medicine, indication, listType: "Core", age: "Adolescents and adults", ageRestriction: "", weightRestriction: "",
+  footnote: "", alternatives: "", ...extra,
+});
+
+describe("Word export", () => {
+  it("reads one record per medicine and indication, and the names of its alternatives", () => {
+    const records = parseDetails(["Zzkb section", "Zzkbcillin", "Indication", "Zzkb fever", "List type", "Core", "Age", "Adolescents and adults",
+      "Age restriction", "", "> 8 years", "Weight restriction", "", "Therapeutic alternatives", "zzkbmycin (ATC codes: J00)",
+      "", "Zzkbdine", "Indication", "Zzkb cough", "Footnote", "Zzkb note"]);
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({ medicine: "Zzkbcillin", indication: "Zzkb fever", ageRestriction: "> 8 years", weightRestriction: "" });
+    expect(records[1]).toMatchObject({ medicine: "Zzkbdine", footnote: "Zzkb note" });
+    expect(alternativeNames(records[0].alternatives)).toEqual(["zzkbmycin"]);
+    expect(alternativeNames("The recommendation is for this specific medicine")).toEqual([]);
+  });
+});
+
 describe("buildRows", () => {
-  const head = ["Medicine name", "Indication", "ICD11", "ATC codes", "List type", "Antibiotic groups", "Age restriction"];
-  it("maps a row and finds the header below a title line", () => {
-    const { rows } = buildRows([["Export"], head, ["Zzkbcillin", "Zzkb  pneumonia", "ZZ1", "J00", "Complementary", "ACCESS", "> 1\nmonth"]]);
+  it("never loads a medicine WHO removed, and refuses a status it does not know", () => {
+    const built = buildRows([head, line("zzkbcillin", "Zzkb"), line("zzkbold", "Zzkb", { status: "Removed" })], []);
+    expect(built.rows.map((r) => r.medicine)).toEqual(["zzkbcillin"]);
+    expect(built.rejected).toEqual({ REMOVED_BY_WHO: 1 });
+    expect(() => buildRows([head, line("zzkbcillin", "Zzkb", { status: "Deferred" })], [])).toThrow(/Unknown Status/);
+  });
+  it("makes one row per medicine and indication with every limit on it", () => {
+    const { rows } = buildRows(
+      [["Export"], head,
+        line("zzkbcillin", "Zzkb  fever", { form: "Oral: 1 mg", section: "Watch group antibiotics" }),
+        line("Zzkbcillin", "zzkb fever", { form: "Oral: 2 mg", with: "zzkbmycin" })],
+      [detail("Zzkbcillin", "Zzkb fever", { ageRestriction: "> 8 years", footnote: "Zzkb note." }),
+        detail("Zzkbcillin", "Zzkb fever", { listType: "Complementary", age: "Newborn (< 1 month)", weightRestriction: "> 3 kg" })]);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ medicine: "Zzkbcillin", condition_label: "Zzkb pneumonia", icd11_code: "ZZ1", atc_code: "J00",
-      list_type: "complementary", aware_group: "access", restrictions: "Age: > 1 month", children_list: false });
+    expect(rows[0]).toMatchObject({ condition_label: "Zzkb fever", list_type: "complementary", children_list: true,
+      aware_group: "watch", formulations: "Oral: 1 mg\nOral: 2 mg", atc_code: "J00",
+      restrictions: "Alone, or together with zzkbmycin. Listed for adolescents and adults; newborn (< 1 month). Age: > 8 years. Weight: > 3 kg. Zzkb note" });
   });
-  it("gives one indication one spelling and drops duplicates and incomplete rows", () => {
-    const { rows, rejected } = buildRows([head,
-      ["Zzkbcillin", "Zzkb type-2", "A1"], ["Zzkbmycin", "Zzkb Type 2", "A2"], ["zzkbcillin", "zzkb type 2", ""],
-      ["", "Zzkb", ""], ["Zzkbx", "", ""], ["x".repeat(161), "Zzkb", ""], ["", "", ""]]);
-    expect(rows.map((r) => [r.condition_label, r.icd11_code])).toEqual([["Zzkb type-2", "A1"], ["Zzkb type-2", "A1"]]);
-    expect(rejected).toEqual({ DUPLICATE: 1, NO_MEDICINE: 1, NO_INDICATION: 1, MEDICINE_TOO_LONG: 1 });
+  it("takes an alternative's limits from the medicine it is listed under", () => {
+    const { rows, withoutDetails } = buildRows([head, line("zzkbmycin", "Zzkb")],
+      [detail("Zzkbcillin", "Zzkb", { ageRestriction: "> 1 month", alternatives: "zzkbmycin (ATC codes: J00)" })]);
+    expect(withoutDetails).toBe(0);
+    expect(rows[0].restrictions).toBe("Listed for adolescents and adults. Age: > 1 month. WHO lists it as an alternative to Zzkbcillin");
   });
-  it("keeps an adult and a children row of the same medicine", () => {
-    const { rows } = buildRows([head, ["Zzkbcillin", "Zzkb", "", "", "Core", "", ""], ["Zzkbcillin", "Zzkb", "", "", "Core", "", "> 8 years"]]);
-    expect(rows).toHaveLength(2);
+  it("carries a note about an alternative from the medicine it is written under", () => {
+    const main = detail("Zzkbcillin", "Zzkb", { footnote: "Zzkbmycin is not first choice.", alternatives: "zzkbmycin (ATC codes: J00)" });
+    const { rows } = buildRows([head, line("zzkbmycin", "Zzkb")], [detail("Zzkbmycin", "Zzkb"), main]);
+    expect(rows[0].restrictions).toBe("Listed for adolescents and adults. Zzkbmycin is not first choice");
   });
-  it("throws without the two needed columns", () => {
-    expect(() => buildRows([["A", "B"], ["1", "2"]])).toThrow(/No header row/);
+  it("says so when the limits are not in the export, and never borrows them from another use", () => {
+    const { rows, withoutDetails } = buildRows([head, line("zzkbcillin", "Zzkb")], [detail("Zzkbcillin", "Zzkb other", { ageRestriction: "> 8 years" })]);
+    expect(withoutDetails).toBe(1);
+    expect(rows[0].restrictions).toBe(NOT_FOUND.replace(/\.$/, ""));
+  });
+  it("drops whole notes, never part of one, when they do not fit", () => {
+    const { rows } = buildRows([head, line("zzkbcillin", "Zzkb")],
+      [detail("Zzkbcillin", "Zzkb", { footnote: "first note" }), detail("Zzkbcillin", "Zzkb", { footnote: "y".repeat(480) })]);
+    expect(rows[0].restrictions).toBe(`Listed for adolescents and adults. first note. ${MORE_NOTES}`);
+    expect(rows[0].restrictions!.length).toBeLessThanOrEqual(500);
+  });
+  it("throws when a column is missing", () => {
+    expect(() => buildRows([head.slice(0, 6), line("a", "b")], [])).toThrow(/No header row/);
   });
 });
