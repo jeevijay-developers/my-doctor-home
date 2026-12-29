@@ -86,7 +86,9 @@ export function buildRows(sheet: string[][]): Built {
     const restrictions = [cell("ageRestriction") && `Age: ${oneLine(cell("ageRestriction"))}`,
       cell("weightRestriction") && `Weight: ${oneLine(cell("weightRestriction"))}`].filter(Boolean).join("; ");
     const atc = oneLine(cell("atc"));
-    const source_ref = createHash("sha256").update(`${medicine.toLowerCase()}|${key}`).digest("hex").slice(0, 40);
+    // Rows that differ in who they are for (an adult and a children row) are both kept.
+    const source_ref = createHash("sha256")
+      .update(`${medicine.toLowerCase()}|${key}|${list}|${restrictions.toLowerCase()}`).digest("hex").slice(0, 40);
     if (rows.has(source_ref)) { reject("DUPLICATE"); continue; }
     rows.set(source_ref, {
       source_ref,

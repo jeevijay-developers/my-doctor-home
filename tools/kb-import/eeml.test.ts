@@ -45,6 +45,10 @@ describe("buildRows", () => {
     expect(rows.map((r) => [r.condition_label, r.icd11_code])).toEqual([["Zzkb type-2", "A1"], ["Zzkb type-2", "A1"]]);
     expect(rejected).toEqual({ DUPLICATE: 1, NO_MEDICINE: 1, NO_INDICATION: 1, MEDICINE_TOO_LONG: 1 });
   });
+  it("keeps an adult and a children row of the same medicine", () => {
+    const { rows } = buildRows([head, ["Zzkbcillin", "Zzkb", "", "", "Core", "", ""], ["Zzkbcillin", "Zzkb", "", "", "Core", "", "> 8 years"]]);
+    expect(rows).toHaveLength(2);
+  });
   it("throws without the two needed columns", () => {
     expect(() => buildRows([["A", "B"], ["1", "2"]])).toThrow(/No header row/);
   });

@@ -61,7 +61,7 @@ async function leaveNewRx(page: Page) {
 
 async function pickPatient(dlg: Locator, p: { name: string; phone: string }) {
   const page = dlg.page();
-  await dlg.getByRole("combobox", { name: /^Patient/ }).click();
+  await dlg.getByRole("combobox", { name: /^Patient(: |$)/ }).click();
   await page.getByRole("combobox", { name: "Search patients" }).or(page.getByLabel("Search patients")).first().fill(p.name);
   await page.getByRole("option", { name: `${p.name} (${p.phone})` }).click({ timeout: 30_000 });
   await expect(dlg.getByRole("combobox", { name: `Patient: ${p.name} (${p.phone})` })).toBeVisible();

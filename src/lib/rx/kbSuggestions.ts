@@ -97,6 +97,13 @@ export function useGuidelineSuggestions(input: GuidelineInput, enabled: boolean)
   const [nonce, setNonce] = useState(0);
   const refresh = useCallback(() => { cache.clear(); setNonce((n) => n + 1); }, []);
 
+  // The patient record may have been changed in another tab: ask again on return.
+  useEffect(() => {
+    if (!active) return;
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [active, refresh]);
+
   useEffect(() => {
     if (!active) return;
     let live = true;

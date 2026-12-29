@@ -16,12 +16,16 @@ type Props = { id: string; canEdit: boolean; onClose: () => void; onChanged: () 
 const Field = ({ label, value }: { label: string; value: string | null | undefined }) =>
   value ? <div className="grid grid-cols-[8rem_1fr] gap-2 text-sm"><dt className="text-muted-foreground">{label}</dt><dd className="whitespace-pre-wrap break-words">{value}</dd></div> : null;
 
+const drugLabel = (d: KbDrug) =>
+  `${d.generic_name} ${d.strength ?? ""} (${d.form})${d.schedule_known ? `, schedule ${d.schedule_class}` : ""}`;
+
 /** One row: what the source says (read-only), what the reviewer records, approval and the separate on switch. */
 const SAKnowledgeRowDialog = ({ id, canEdit, onClose, onChanged, onTerms }: Props) => {
   const [row, setRow] = useState<KbRecommendation | null>(null);
   const [schedule, setSchedule] = useState("unchecked");
   const [drugId, setDrugId] = useState<string | null>(null);
-  const [drugName, setDrugName] = useState("");
+  const [drugName, setDrugName] = useState(""); // the search box
+  const [linked, setLinked] = useState<{ id: string; name: string } | null>(null);
   const [drugs, setDrugs] = useState<KbDrug[]>([]);
   const [note, setNote] = useState("");
   const [citation, setCitation] = useState("");
@@ -48,6 +52,16 @@ const SAKnowledgeRowDialog = ({ id, canEdit, onClose, onChanged, onTerms }: Prop
     return () => { live = false; };
   }, [id]);
 
+  // What is linked is read from the database, never from what was typed in the search box.
+  useEffect(() => {
+    if (!drugId || linked?.id === drugId) return;
+    let live = true;
+    kbRpc<KbDrug[]>("kb_get_drug", { _id: drugId })
+      .then((d) => { if (live && d?.[0]) setLinked({ id: drugId, name: drugLabel(d[0]) }); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [drugId, linked?.id]);
+
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError("");
@@ -64,7 +78,7 @@ const SAKnowledgeRowDialog = ({ id, canEdit, onClose, onChanged, onTerms }: Prop
 
   const dirty = !!row && (schedule !== row.reviewer_schedule || drugId !== row.drug_id || note !== (row.india_note ?? "") || citation !== (row.citation ?? ""));
   const patch = { reviewer_schedule: schedule, drug_id: drugId, india_note: note, citation };
-  const canApprove = !!row && canEdit && row.is_active && !dirty && schedule !== "unchecked" && attest && reviewer.trim() !== "" && on !== "";
+  const canApprove = !!row && canEdit && row.is_active && !dirty && (!drugId || linked?.id === drugId) && schedule !== "unchecked" && attest && reviewer.trim() !== "" && on !== "";
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -102,7 +116,7 @@ const SAKnowledgeRowDialog = ({ id, canEdit, onClose, onChanged, onTerms }: Prop
               <div className="space-y-1">
                 <Label htmlFor="kb-drug">Drug list entry (generic only, optional)</Label>
                 <p className="text-xs text-muted-foreground">
-                  {drugId ? drugName || "Linked" : "Not linked"}
+                  {drugId ? (linked?.id === drugId ? linked.name : "Linked, loading the entry") : "Not linked"}
                   {drugId && <button type="button" className="ml-2 underline" onClick={() => setDrugId(null)}>Remove</button>}
                 </p>
                 <div className="flex gap-2">
@@ -112,7 +126,7 @@ const SAKnowledgeRowDialog = ({ id, canEdit, onClose, onChanged, onTerms }: Prop
                 <ul>
                   {drugs.map((d) => (
                     <li key={d.id}>
-                      <button type="button" className="text-left text-xs underline" onClick={() => { setDrugId(d.id); setDrugName(`${d.generic_name} ${d.strength ?? ""} ${d.form}`.trim()); setDrugs([]); }}>
+                      <button type="button" className="text-left text-xs underline" onClick={() => { setDrugId(d.id); setLinked({ id: d.id, name: drugLabel(d) }); setDrugs([]); }}>
                         {d.generic_name} {d.strength} ({d.form}){d.schedule_known ? `, schedule ${d.schedule_class}` : ""}
                       </button>
                     </li>

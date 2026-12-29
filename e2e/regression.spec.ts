@@ -134,7 +134,7 @@ test.describe("1. gating: FREE clinic sees the old prescription form", () => {
     await page.getByRole("link", { name: "New Prescription" }).click();
     const dlg = page.getByRole("main");
     await expect(dlg).toBeVisible();
-    await dlg.getByRole("combobox", { name: /^Patient/ }).click();
+    await dlg.getByRole("combobox", { name: /^Patient(: |$)/ }).click();
     await page.getByRole("combobox", { name: "Search patients" }).or(page.getByLabel("Search patients")).first().fill(pat!.name);
     await page.getByRole("option", { name: new RegExp(`^${pat!.name}`) }).first().click(LONG);
     await page.waitForTimeout(1500);

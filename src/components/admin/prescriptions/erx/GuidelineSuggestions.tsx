@@ -68,9 +68,10 @@ const GuidelineSuggestions = ({ historyNames, onAddLine, ...input }: Props) => {
 
   const inHistory = new Set(historyNames.map((n) => ingredientKey({ name: n } as MedicineItem)));
   const items = answer.items.filter((i) => !dismissed.has(i.recId) && !inHistory.has(ingredientKey({ name: i.medicine } as MedicineItem)));
+  const alsoHistory = answer.items.filter((i) => inHistory.has(ingredientKey({ name: i.medicine } as MedicineItem))).map((i) => i.medicine);
   const fuzzy = answer.matched.find((m) => m.how === "fuzzy");
   const unmatched = answer.matched.length === 0;
-  if (!unmatched && items.length === 0 && answer.hidden === 0) return null;
+  if (!unmatched && items.length === 0 && answer.hidden === 0 && alsoHistory.length === 0) return null;
 
   const search = async (query: string) => {
     setPicker({ query, list: [] });
@@ -142,6 +143,7 @@ const GuidelineSuggestions = ({ historyNames, onAddLine, ...input }: Props) => {
           <li key={i.recId} className="flex items-center gap-0.5">
             <button type="button" className={chip} title={hint(i)} aria-label={`Add ${i.medicine} from guideline`} onClick={() => add(i)}>
               {i.medicine}
+              {i.condition && <span className="text-muted-foreground">for {i.condition}</span>}
               {badge(i) && <span className="rounded bg-muted px-1 text-[10px]">{badge(i)}</span>}
             </button>
             <button type="button" className="rounded-full p-1 text-muted-foreground hover:bg-muted" aria-label={`Dismiss ${i.medicine}`} onClick={() => dismiss(i)}>
@@ -153,6 +155,12 @@ const GuidelineSuggestions = ({ historyNames, onAddLine, ...input }: Props) => {
       {items.flatMap((i) => i.warnings.map((w) => (
         <p key={`${i.recId}-${w.code}-${w.message}`} className="text-xs text-warning">{i.medicine}: {w.message}</p>
       )))}
+      {items.filter((i) => i.restrictions || i.indiaNote).map((i) => (
+        <p key={`limit-${i.recId}`} className="text-xs">{i.medicine}: {[i.restrictions, i.indiaNote].filter(Boolean).join(". ")}</p>
+      ))}
+      {alsoHistory.length > 0 && (
+        <p className="text-xs text-muted-foreground">Also in the guideline, offered above: {alsoHistory.join(", ")}.</p>
+      )}
       {answer.hidden > 0 && (
         <p className="text-xs text-muted-foreground">
           {answer.hidden} suggestion{answer.hidden === 1 ? "" : "s"} hidden because of this patient's record.

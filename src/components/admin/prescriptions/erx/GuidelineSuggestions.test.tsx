@@ -55,6 +55,7 @@ describe("GuidelineSuggestions", () => {
   it("does not repeat a medicine the history row offers", async () => {
     await show(answer(), { historyNames: ["Tab. Zzkbcillin 500 mg"] });
     expect(screen.queryByRole("button", { name: /Add Zzkbcillin/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Also in the guideline, offered above: Zzkbcillin.")).toBeInTheDocument();
   });
   it("dismisses one chip and logs it", async () => {
     await show(answer());
@@ -69,6 +70,15 @@ describe("GuidelineSuggestions", () => {
   it("stays out of the way while nothing is approved, even with the switch on", async () => {
     const empty = await show(answer({ items: [], matched: [] }), {}, []);
     expect(empty.container).toBeEmptyDOMElement();
+  });
+  it("shows limits and the condition on screen, and asks again on return to the tab", async () => {
+    await show(answer({ items: [item({ restrictions: "Age: > 8 years" })] }));
+    expect(screen.getByText("Zzkbcillin: Age: > 8 years")).toBeInTheDocument();
+    expect(screen.getByText("for Zzkbitis")).toBeInTheDocument();
+    rpc.mockClear();
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(rpc.mock.calls.filter((c) => c[0] === "get_rx_kb_suggestions")).toHaveLength(1);
   });
   it("asks for the patient", async () => {
     await show({ ok: false, error: "PATIENT_REQUIRED" }, { patientId: "" });
