@@ -22,6 +22,7 @@ import TemplateFormFields from "./prescription-template/TemplateFormFields";
 import ConsultModeSelect from "./prescriptions/erx/ConsultModeSelect";
 import QuickAddPanel from "./prescriptions/erx/QuickAddPanel";
 import DiagnosisSuggestions from "./prescriptions/erx/DiagnosisSuggestions";
+import LastDiagnosisChip from "./prescriptions/erx/LastDiagnosisChip";
 import PreviousRxPanel from "./prescriptions/erx/PreviousRxPanel";
 import SafetyPanel from "./prescriptions/erx/SafetyPanel";
 import PatientFlagsStrip from "./prescriptions/erx/PatientFlagsStrip";
@@ -75,7 +76,7 @@ const NewPrescriptionPage = () => {
   const {
     form, setForm, formMedicines, setFormMedicines, formExtra, setFormExtra, schedule, chooseSchedule, formConfig, formDoctor, formTemplate, pickerTemplates,
     templateTouched, setFormTemplateId, rxDoctor, rxDoctorHint, chooseNewDoctor, suggestDoctor, consultMode, setConsultMode,
-    consultTouched, prefillAppt, carryHint, visitHint, dropCopied, copyPreviousLine, repeatPrevious, addSuggestedLine,
+    consultTouched, prefillAppt, carryHint, visitHint, apptHint, dropCopied, copyPreviousLine, repeatPrevious, addSuggestedLine,
     undoSuggestedLine, applySet, rxSets, addFavoriteLine, undoFavoriteLine, saveRowAsFavorite, setSafety, loggedAlerts,
     safety, waitingToSave, reasonsMissing, canWriteBack, addToCurrent, setAddToCurrent, authUserId, addPrescription,
   } = rx;
@@ -181,11 +182,11 @@ const NewPrescriptionPage = () => {
                           // A consult mode taken from the appointment is not kept for a different patient: clear it so the
                           // select shows what will be saved.
                           const linked = prefillAppt.current?.patientId;
-                          if ("patient_id" in patch && linked && (patch.patient_id ?? "") !== linked && !consultTouched.current) setConsultMode("");
+                          if ("patient_id" in patch && linked && (patch.patient_id ?? "") !== linked && !consultTouched.current) setConsultMode("in_person");
                           if ("patient_id" in patch) void suggestDoctor(patch.patient_id ?? "", patch.patient_name);
                         }}
                       />
-                      {[visitHint, carryHint].filter(Boolean).map((hint) => (
+                      {[apptHint, visitHint, carryHint].filter(Boolean).map((hint) => (
                         <p key={hint} className="text-xs text-muted-foreground rounded-md bg-secondary/60 px-3 py-2">{hint}</p>
                       ))}
                     </CardContent>
@@ -208,6 +209,13 @@ const NewPrescriptionPage = () => {
                     )}
                     renderMedicines={() => (
                       <div id="new-rx-medicines" tabIndex={-1} className="space-y-3 outline-none">
+                        {erxEnabled && showsDiagnosis(formConfig) && (
+                          <LastDiagnosisChip
+                            patientId={form.patient_id}
+                            diagnosis={form.diagnosis}
+                            onUse={(d) => setForm((prev) => (prev.diagnosis.trim() ? prev : { ...prev, diagnosis: d }))}
+                          />
+                        )}
                         {erxEnabled && showsDiagnosis(formConfig) && !(isMulti && !formDoctor) && (
                           <DiagnosisSuggestions
                             diagnosis={form.diagnosis}
