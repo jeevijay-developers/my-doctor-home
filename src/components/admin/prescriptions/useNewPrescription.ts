@@ -460,6 +460,7 @@ export function useNewPrescription({
     rxDoctor, rxDoctorHint, chooseNewDoctor, suggestDoctor,
     consultMode, setConsultMode, consultTouched, prefillAppt,
     carryHint, visitHint, apptHint, dropCopied,
+    apptReason: appointmentData && form.patient_id === appointmentData.patientId ? appointmentData.complaint : "",
     copyPreviousLine, repeatPrevious, addSuggestedLine, undoSuggestedLine, applySet, rxSets,
     addFavoriteLine, undoFavoriteLine, saveRowAsFavorite,
     safety, setSafety, loggedAlerts, waitingToSave, reasonsMissing,

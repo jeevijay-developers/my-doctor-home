@@ -158,7 +158,8 @@ export function usePrescriptionAutoFill({
       // What the clearing above removes is not on the form any more, whatever the ref still says.
       const base = { ...formExtraRef.current };
       for (const k of Object.keys(stale)) if (JSON.stringify(base[k]) === JSON.stringify(stale[k])) delete base[k];
-      if (applyAutoFill(add, "visit", base)) {
+      // The diagnosis is filled by the form itself; it still needs the "check it" note.
+      if (applyAutoFill(add, "visit", base) || known.diagnosis) {
         const time = vitalsFilled ? recordedTime(known.vitals?.created_at) : "";
         setApptHint(`From the appointment${time ? `, vitals recorded ${time}` : ""}. Check it before saving.`);
       }

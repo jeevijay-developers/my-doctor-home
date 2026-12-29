@@ -43,7 +43,7 @@ type Props = {
 };
 
 const COLUMNS =
-  "id, patient_name, service_name, status, payment_status, payment_method, amount, time_slot, sort_time, created_at, queue_number, serving_started_at, skipped_at, completed_at, priority, priority_reason, appointment_type";
+  "id, patient_name, service_name, chief_complaint, status, payment_status, payment_method, amount, time_slot, sort_time, created_at, queue_number, serving_started_at, skipped_at, completed_at, priority, priority_reason, appointment_type";
 
 // Multi-doctor clinics also load who each patient is seeing; single-doctor clinics send
 // exactly the request they always did.
@@ -436,6 +436,7 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
                   <div className="font-heading font-semibold text-lg text-foreground truncate">{serving.patient_name}</div>
                   <div className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
                     <span>{serving.service_name || "Clinic Visit"}</span>
+                    {serving.chief_complaint && <span className="text-foreground truncate max-w-full">{serving.chief_complaint}</span>}
                     <span>·</span>
                     <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {minutesSince(serving.serving_started_at)} min in room</span>
                     {isUnpaid(serving) && <Badge variant="outline" className="text-[10px] bg-warning/10 text-warning border-warning/30">Unpaid ₹{serving.amount}</Badge>}
@@ -514,6 +515,7 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
                           {doctor && <Badge variant="outline" className="text-[10px] text-muted-foreground">{doctor}</Badge>}
                           {isUnpaid(a) && <span>· ₹{a.amount} due</span>}
                         </div>
+                        {a.chief_complaint && <div className="text-xs text-foreground truncate">{a.chief_complaint}</div>}
                         {a.priority && a.priority_reason ? <div className="text-[11px] text-destructive mt-0.5">{a.priority_reason}</div> : null}
                       </div>
                     </div>

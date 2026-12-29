@@ -653,7 +653,7 @@ const AppointmentsPage = () => {
                       { label: "Date", value: viewing.date },
                       { label: "Time", value: viewing.time_slot ? viewing.time_slot.slice(0, 5) : "Walk-in" },
                       ...(isMulti && byId(viewing.practitioner_id) ? [{ label: "Doctor", value: byId(viewing.practitioner_id)!.display_name }] : []),
-                      { label: "Diagnosis", value: viewing.service_name },
+                      { label: "Service", value: viewing.service_name },
                       { label: "Type", value: viewing.appointment_type },
                       { label: "Amount", value: `₹${viewing.amount}` },
                       { label: "Payment", value: paymentLabel(viewing) },
@@ -708,7 +708,7 @@ const AppointmentsPage = () => {
                     <div className="space-y-2">
                       {viewing.chief_complaint && (
                         <div>
-                          <div className="text-[11px] text-muted-foreground mb-1">Chief complaint</div>
+                          <div className="text-[11px] text-muted-foreground mb-1">Reason for visit</div>
                           <p className="text-sm text-foreground">{viewing.chief_complaint}</p>
                         </div>
                       )}

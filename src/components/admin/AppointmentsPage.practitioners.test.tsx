@@ -116,7 +116,7 @@ async function openAndFillNewAppointment() {
   fireEvent.change(within(dialog).getByLabelText(/phone/i), { target: { value: "9876543210" } });
   fireEvent.change(within(dialog).getByLabelText(/^age/i), { target: { value: "40" } });
   await pick(dialog, /gender/i, "Male");
-  fireEvent.change(within(dialog).getByLabelText(/diagnosis/i), { target: { value: "Clinic Visit" } });
+  fireEvent.change(within(dialog).getByLabelText(/reason for visit/i), { target: { value: "Clinic Visit" } });
   fireEvent.change(within(dialog).getByLabelText(/^date$/i), { target: { value: tomorrow } });
   fireEvent.change(within(dialog).getByLabelText(/time slot/i), { target: { value: "10:00" } });
   return dialog;
@@ -161,7 +161,7 @@ describe("AppointmentsPage - per doctor", () => {
       fireEvent.change(within(dialog).getByLabelText(/patient name/i), { target: { value: "Ravi Kumar" } });
       fireEvent.change(within(dialog).getByLabelText(/phone/i), { target: { value: "9876543210" } });
       fireEvent.change(within(dialog).getByLabelText(/^age/i), { target: { value: "40" } });
-      fireEvent.change(within(dialog).getByLabelText(/diagnosis/i), { target: { value: "Clinic Visit" } });
+      fireEvent.change(within(dialog).getByLabelText(/reason for visit/i), { target: { value: "Clinic Visit" } });
     };
 
     it("single-doctor clinic with hours: shows no working-hours text and accepts a time inside them", async () => {

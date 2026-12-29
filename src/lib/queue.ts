@@ -15,6 +15,7 @@ export type QueueAppointment = {
   id: string;
   patient_name: string;
   service_name: string | null;
+  chief_complaint?: string | null;
   status: string;
   payment_status: string;
   payment_method: string | null;

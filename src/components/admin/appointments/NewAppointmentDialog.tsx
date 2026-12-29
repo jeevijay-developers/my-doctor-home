@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import VitalsFormFields from "./VitalsFormFields";
+import ReasonForVisitField from "./ReasonForVisitField";
+import ServiceSelect, { DEFAULT_SERVICE, type ServiceOption } from "./ServiceSelect";
 import { blankVitalsForm, buildVitalsPayload, recordAppointmentVitals, validateVitalsForm } from "@/lib/rx/recordVitals";
 import { toast } from "sonner";
 import { isValidIndianPhone, normalizeIndianPhone, phoneErrorMessage } from "@/lib/phone";
@@ -42,7 +44,7 @@ type Props = {
 const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId, getDefaultPractitionerId, onSaved }: Props) => {
   const [showNew, setShowNew] = useState(false);
   const blankNewAppt = () => ({
-    patient_name: "", patient_phone: "", service_name: "", appointment_type: "clinic",
+    patient_name: "", patient_phone: "", chief_complaint: "", service_name: DEFAULT_SERVICE, appointment_type: "clinic",
     patient_age: "", patient_gender: "", patient_weight: "",
     // Starts on the next minute that can still be booked; staff can type any other time.
     date: clinicToday(), time_slot: nextBookableTime(),
@@ -60,6 +62,11 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
   // The time the form suggested itself; anything else was typed by staff and is left alone.
   const autoTimeRef = useRef("");
   const [newPractitionerId, setNewPractitionerId] = useState<string | null>(null);
+  // Suggestions for the reason box and the service list; a failed load just leaves them out.
+  const [pastReasons, setPastReasons] = useState<string[]>([]);
+  const [services, setServices] = useState<ServiceOption[]>([]);
+  // A typed amount is never replaced by a service price.
+  const amountTypedRef = useRef(false);
   // Optional vitals taken at the counter, saved right after the booking (weight is asked above).
   const [vitals, setVitals] = useState(blankVitalsForm);
   const [vitalsOpen, setVitalsOpen] = useState(false);
@@ -71,6 +78,7 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
       const blank = blankNewAppt();
       autoTimeRef.current = blank.time_slot;
       setVitals(blankVitalsForm()); setVitalsOpen(false);
+      amountTypedRef.current = false;
       setNewAppt(blank); setCountersPaid(true); setPayMethod("cash"); setPayRef(""); setSubmitAttempted(false);
       // Default to the doctor being filtered on, else the logged-in doctor; otherwise the
       // front desk must choose.
@@ -95,7 +103,7 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
     if (nameProblem) { toast.error(nameProblem); return; }
     if (!newAppt.patient_phone.trim()) { toast.error("Phone number is required"); return; }
     if (!isValidIndianPhone(newAppt.patient_phone)) { toast.error(phoneErrorMessage); return; }
-    if (!newAppt.service_name.trim()) { toast.error("Diagnosis is required"); return; }
+    if (!newAppt.chief_complaint.trim()) { toast.error("Reason for visit is required"); return; }
     const vitalsProblem = Object.values(vitalsErrors({ age: newAppt.patient_age, gender: newAppt.patient_gender, weight: newAppt.patient_weight }))[0];
     if (vitalsProblem) { toast.error(vitalsProblem); return; }
     const vitalsPayload = buildVitalsPayload(blankVitalsForm(), { ...vitals, weight: "" });
@@ -151,7 +159,7 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
       const token = generateBookingToken();
       const { status, time_slot: _typedSlot, patient_age, patient_gender, patient_weight, ...rest } = newAppt;
       const { error } = await supabase.from("appointments").insert({
-        doctor_id: profile.id, ...practitionerPatch, ...rest, time_slot: slotTime, service_name: rest.service_name.trim(),
+        doctor_id: profile.id, ...practitionerPatch, ...rest, time_slot: slotTime, service_name: rest.service_name.trim(), chief_complaint: rest.chief_complaint.trim(),
         patient_name: rest.patient_name.trim(),
         appointment_type: "clinic",
         patient_phone: normalizedPhone,
@@ -230,6 +238,35 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
     })();
     return () => { cancelled = true; };
   }, [showNew, clinicId]);
+
+  useEffect(() => {
+    if (!showNew || !clinicId) return;
+    let cancelled = false;
+    setServices([]);
+    (async () => {
+      try {
+        const { data } = await supabase.from("services").select("name, price").eq("doctor_id", clinicId).eq("active", true).order("sort_order");
+        if (!cancelled) setServices((data ?? []) as ServiceOption[]);
+      } catch { /* only "Consultation" is offered */ }
+    })();
+    return () => { cancelled = true; };
+  }, [showNew, clinicId]);
+
+  const historyDoctorId = isMulti ? newPractitionerId : null;
+  useEffect(() => {
+    if (!showNew || !clinicId) return;
+    let cancelled = false;
+    setPastReasons([]);
+    (async () => {
+      try {
+        let query = supabase.from("appointments").select("chief_complaint").eq("doctor_id", clinicId).not("chief_complaint", "is", null);
+        if (historyDoctorId) query = query.eq("practitioner_id", historyDoctorId);
+        const { data } = await query.order("created_at", { ascending: false }).limit(500);
+        if (!cancelled) setPastReasons((data ?? []).map((r) => r.chief_complaint ?? "").filter(Boolean));
+      } catch { /* no suggestions */ }
+    })();
+    return () => { cancelled = true; };
+  }, [showNew, clinicId, historyDoctorId]);
 
   const todayStr = clinicToday();
   const slotPlan = hoursState.status === "loading"
@@ -330,13 +367,21 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
                 )}
               </div>
             )}
-            <div className="space-y-1.5">
-              <Label htmlFor="new-appt-service">Diagnosis / Reason for visit *</Label>
-              <Input id="new-appt-service" maxLength={100} value={newAppt.service_name} onChange={(e) => setNewAppt({ ...newAppt, service_name: e.target.value })} placeholder="e.g. Dengue, fever, follow-up" aria-invalid={submitAttempted && !newAppt.service_name.trim()} className="h-10" />
-              {submitAttempted && !newAppt.service_name.trim() && (
-                <p className="text-[11px] text-destructive">Diagnosis is required</p>
-              )}
-            </div>
+            <ReasonForVisitField
+              value={newAppt.chief_complaint}
+              onChange={(chief_complaint) => setNewAppt((prev) => ({ ...prev, chief_complaint }))}
+              history={pastReasons}
+              invalid={submitAttempted && !newAppt.chief_complaint.trim()}
+            />
+            <ServiceSelect
+              value={newAppt.service_name}
+              services={services}
+              onChange={(service_name, price) => setNewAppt((prev) => ({
+                ...prev,
+                service_name,
+                ...(amountTypedRef.current ? {} : { amount: price && price > 0 ? price : defaultAppointmentAmount(profile?.consultation_fee) }),
+              }))}
+            />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="new-appt-date">Date</Label>
@@ -374,7 +419,7 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
               </div>
               <div className="space-y-1.5">
                 <Label>Amount (₹)</Label>
-                <AmountInput placeholder="0" value={newAppt.amount === 0 ? "" : newAppt.amount} onChange={(e) => setNewAppt({ ...newAppt, amount: e.target.value === "" ? 0 : Number(e.target.value) })} className="h-10" />
+                <AmountInput placeholder="0" value={newAppt.amount === 0 ? "" : newAppt.amount} onChange={(e) => { amountTypedRef.current = true; setNewAppt({ ...newAppt, amount: e.target.value === "" ? 0 : Number(e.target.value) }); }} className="h-10" />
               </div>
             </div>
             <div className="rounded-xl border border-border p-3 space-y-2">

@@ -72,6 +72,7 @@ export const AppointmentRow = memo(function AppointmentRow({
               </span>
             </div>
             <div className="text-xs text-muted-foreground truncate">{a.service_name}</div>
+            {a.chief_complaint && <div className="text-xs text-foreground truncate max-w-[18rem]">{a.chief_complaint}</div>}
             {doctorName && (
               <Badge variant="outline" className="mt-0.5 text-[10px] font-normal text-muted-foreground">{doctorName}</Badge>
             )}
@@ -172,6 +173,7 @@ export const AppointmentCard = memo(function AppointmentCard({
                   <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">{doctorName}</Badge>
                 )}
               </div>
+              {a.chief_complaint && <div className="text-xs text-foreground line-clamp-2 break-words">{a.chief_complaint}</div>}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

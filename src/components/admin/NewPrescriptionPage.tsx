@@ -23,6 +23,7 @@ import ConsultModeSelect from "./prescriptions/erx/ConsultModeSelect";
 import QuickAddPanel from "./prescriptions/erx/QuickAddPanel";
 import DiagnosisSuggestions from "./prescriptions/erx/DiagnosisSuggestions";
 import LastDiagnosisChip from "./prescriptions/erx/LastDiagnosisChip";
+import UseAsDiagnosisChip from "./prescriptions/erx/UseAsDiagnosisChip";
 import PreviousRxPanel from "./prescriptions/erx/PreviousRxPanel";
 import SafetyPanel from "./prescriptions/erx/SafetyPanel";
 import PatientFlagsStrip from "./prescriptions/erx/PatientFlagsStrip";
@@ -76,7 +77,7 @@ const NewPrescriptionPage = () => {
   const {
     form, setForm, formMedicines, setFormMedicines, formExtra, setFormExtra, schedule, chooseSchedule, formConfig, formDoctor, formTemplate, pickerTemplates,
     templateTouched, setFormTemplateId, rxDoctor, rxDoctorHint, chooseNewDoctor, suggestDoctor, consultMode, setConsultMode,
-    consultTouched, prefillAppt, carryHint, visitHint, apptHint, dropCopied, copyPreviousLine, repeatPrevious, addSuggestedLine,
+    consultTouched, prefillAppt, carryHint, visitHint, apptHint, apptReason, dropCopied, copyPreviousLine, repeatPrevious, addSuggestedLine,
     undoSuggestedLine, applySet, rxSets, addFavoriteLine, undoFavoriteLine, saveRowAsFavorite, setSafety, loggedAlerts,
     safety, waitingToSave, reasonsMissing, canWriteBack, addToCurrent, setAddToCurrent, authUserId, addPrescription,
   } = rx;
@@ -209,6 +210,13 @@ const NewPrescriptionPage = () => {
                     )}
                     renderMedicines={() => (
                       <div id="new-rx-medicines" tabIndex={-1} className="space-y-3 outline-none">
+                        {erxEnabled && showsDiagnosis(formConfig) && (
+                          <UseAsDiagnosisChip
+                            reason={apptReason}
+                            diagnosis={form.diagnosis}
+                            onUse={(d) => setForm((prev) => (prev.diagnosis.trim() ? prev : { ...prev, diagnosis: d }))}
+                          />
+                        )}
                         {erxEnabled && showsDiagnosis(formConfig) && (
                           <LastDiagnosisChip
                             patientId={form.patient_id}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { isKnownDiagnosis } from "@/lib/rx/visitReason";
 import { fetchAppointmentVitals, hasAnyVital, vitalsRecordedToday, type AppointmentVitals } from "@/lib/rx/appointmentVitals";
 import { CONSULT_MODES, type ConsultMode } from "../rxShared";
 
@@ -22,7 +23,10 @@ export type RxPrefillInitial = {
 export type RxPrefillKnown = {
   complaint: string;
   symptoms: string;
-  /** Only a diagnosis written on a visit linked to THIS appointment; never one from an earlier illness. */
+  /**
+   * About THIS appointment only: its linked visit, else its reason when this clinic has written those words as a
+   * diagnosis before, else what the counter typed in the old single box. Never an earlier illness.
+   */
   diagnosis: string;
   /** Vitals recorded at the appointment today (IST), or null. */
   vitals: AppointmentVitals | null;
@@ -39,6 +43,18 @@ export type RxPrefill = {
 const NONE: RxPrefill = { open: false, initial: null, pending: false };
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const numText = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" ? v : "");
+
+/**
+ * Appointments without a reason for visit: the counter's old "Diagnosis / Reason for visit" box was saved in `service_name`, where an online booking puts the
+ * service or package the patient picked. Only text that is none of the clinic's own names is a diagnosis. When the
+ * names cannot be read, nothing is taken.
+ */
+function counterDiagnosis(a: Record<string, unknown>, ...lists: ({ data: unknown; error: unknown } | null)[]): string {
+  const typed = text(a.service_name);
+  if (!typed || a.appointment_type === "online" || lists.some((l) => !l || l.error || !Array.isArray(l.data))) return "";
+  const offered = lists.flatMap((l) => (l!.data as { name?: unknown }[]).map((r) => text(r.name).toLowerCase()));
+  return offered.includes(typed.toLowerCase()) ? "" : typed;
+}
 
 /**
  * Reads `?appointment=<id>` (or `?patient=<id>`, optional `&consult=<mode>`) on the New prescription page
@@ -78,10 +94,12 @@ export function useRxPrefill(enabled: boolean, clinicId: string | undefined): Rx
         if (apptId) {
           // The visit linked to the appointment and the vitals recorded at it are read in parallel with the
           // appointment itself. Both are optional extras: a failure of either is just "nothing known".
-          const [apptRes, visitRes, vitalsRes] = await Promise.all([
+          const names = (table: "services" | "packages") =>
+            Promise.resolve(supabase.from(table).select("name").eq("doctor_id", clinicId)).catch(() => null);
+          const [apptRes, visitRes, vitalsRes, servicesRes, packagesRes, pastRes] = await Promise.all([
             supabase
               .from("appointments")
-              .select("id, patient_id, patient_name, patient_age, patient_weight, practitioner_id, appointment_type, chief_complaint, status")
+              .select("id, patient_id, patient_name, patient_age, patient_weight, practitioner_id, appointment_type, chief_complaint, service_name, status")
               .eq("id", apptId)
               .eq("doctor_id", clinicId)
               .maybeSingle(),
@@ -96,6 +114,18 @@ export function useRxPrefill(enabled: boolean, clinicId: string | undefined): Rx
                 .limit(1),
             ).catch(() => null),
             fetchAppointmentVitals(apptId, clinicId),
+            names("services"),
+            names("packages"),
+            // What this clinic has written as a diagnosis before, to recognise the appointment's reason.
+            Promise.resolve(
+              supabase
+                .from("prescriptions")
+                .select("diagnosis")
+                .eq("doctor_id", clinicId)
+                .not("diagnosis", "is", null)
+                .order("created_at", { ascending: false })
+                .limit(500),
+            ).catch(() => null),
           ]);
           const { data, error } = apptRes;
           const a = data as Record<string, unknown> | null;
@@ -115,11 +145,14 @@ export function useRxPrefill(enabled: boolean, clinicId: string | undefined): Rx
               const rows = visitRes && !visitRes.error && Array.isArray(visitRes.data) ? visitRes.data : [];
               const v = (rows[0] ?? {}) as Record<string, unknown>;
               const vit = vitalsRecordedToday(vitalsRes);
+              const reason = text(a.chief_complaint);
+              const past = pastRes && !pastRes.error && Array.isArray(pastRes.data) ? pastRes.data : [];
+              const diagnosedReason = isKnownDiagnosis(reason, past.map((r) => text((r as { diagnosis?: unknown }).diagnosis))) ? reason : "";
               return {
                 // The form's boxes hold at most 500 characters.
                 complaint: (text(a.chief_complaint) || text(v.reason_for_visit)).slice(0, 500),
                 symptoms: text(v.symptoms).slice(0, 500),
-                diagnosis: text(v.diagnosis),
+                diagnosis: text(v.diagnosis) || (reason ? diagnosedReason : counterDiagnosis(a, servicesRes, packagesRes)),
                 vitals: hasAnyVital(vit) ? vit : null,
               };
             })();

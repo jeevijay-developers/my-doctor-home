@@ -42,7 +42,7 @@ const open = async (onSaved = vi.fn()) => {
   await screen.findByText("Add Appointment", { selector: "h2" });
   fireEvent.change(screen.getByLabelText(/patient name/i), { target: { value: "Ravi Kumar" } });
   fireEvent.change(screen.getByLabelText(/phone/i), { target: { value: "9876543210" } });
-  fireEvent.change(screen.getByLabelText(/diagnosis/i), { target: { value: "Fever" } });
+  fireEvent.change(screen.getByLabelText(/reason for visit/i), { target: { value: "Fever" } });
   fireEvent.click(screen.getByRole("button", { name: "fill intake" }));
   return onSaved;
 };

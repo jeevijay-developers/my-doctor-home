@@ -79,6 +79,41 @@ describe("PrescriptionsPage - e-prescribing link", () => {
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/admin\/prescriptions\/new$/);
   });
 
+  // What the counter types in "Diagnosis / Reason for visit" is stored in service_name.
+  it.each([
+    ["counter text", "clinic", "Dengue", "Dengue"],
+    ["a clinic service picked online or at the counter", "clinic", "consultation", ""],
+    ["an online booking", "online", "Dengue", ""],
+  ])("fills the diagnosis from the appointment only for %s", async (_n, type, typed, expected) => {
+    mock.current.tables.appointments = {
+      data: { id: APPT, patient_id: PAT, patient_name: "Aaryan", practitioner_id: DOC_B, appointment_type: type, service_name: typed },
+      error: null,
+    };
+    mock.current.tables.services = { data: [{ name: "Consultation" }], error: null };
+    mock.current.tables.packages = { data: [], error: null };
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
+    expect(within(dialog).getByLabelText(/^diagnosis/i)).toHaveValue(expected);
+  });
+
+  it.each([
+    ["a reason the clinic has diagnosed before", "dengue", "dengue"],
+    ["a symptom", "knee pain", ""],
+  ])("fills the complaint, and the diagnosis only for %s", async (_n, reason, expected) => {
+    mock.current.tables.appointments = {
+      data: { id: APPT, patient_id: PAT, patient_name: "Aaryan", practitioner_id: DOC_B, appointment_type: "clinic", service_name: "Root canal", chief_complaint: reason },
+      error: null,
+    };
+    mock.current.tables.prescriptions = { data: [{ diagnosis: "Dengue" }], count: 0, error: null };
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
+    expect(await within(dialog).findByDisplayValue(reason, undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^diagnosis/i)).toHaveValue(expected);
+    if (!expected) {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Use as diagnosis" }));
+      expect(within(dialog).getByLabelText(/^diagnosis/i)).toHaveValue(reason);
+    }
+    expect(within(dialog).queryByRole("button", { name: "Use as diagnosis" })).not.toBeInTheDocument();
+  });
+
   it("saves appointment_id and consult_mode, and no visit_id when no visit was found", async () => {
     const row = await save(await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`));
     expect(row).toMatchObject({ appointment_id: APPT, consult_mode: "video", patient_id: PAT });

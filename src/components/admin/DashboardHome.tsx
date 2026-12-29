@@ -35,7 +35,7 @@ import { permissionForPath, type PermissionKey } from "@/lib/staffPermissions";
 const RevenueChart = lazy(() => import("./RevenueChart"));
 
 type DashboardStats = { appointments: number; patients: number; revenue: number; todayCount: number; pendingTodayCount: number; reviewCount: number; avgRating: number };
-type DashboardData = { stats: DashboardStats; today: { id: string; patient_name: string | null; service_name: string | null; appointment_type: string | null; time_slot: string | null; status: string }[]; monthlyRevenue: number; series: { day: string; value: number }[] };
+type DashboardData = { stats: DashboardStats; today: { id: string; patient_name: string | null; service_name: string | null; chief_complaint?: string | null; appointment_type: string | null; time_slot: string | null; status: string }[]; monthlyRevenue: number; series: { day: string; value: number }[] };
 const EMPTY_STATS: DashboardStats = { appointments: 0, patients: 0, revenue: 0, todayCount: 0, pendingTodayCount: 0, reviewCount: 0, avgRating: 0 };
 // A burst of realtime changes (an import, a morning of check-ins) reloads once, not once per row.
 const RELOAD_DEBOUNCE_MS = 1500;
@@ -99,7 +99,7 @@ const DashboardHome = () => {
     Promise.all([
       fetchDashboardStats(scopedPractitioner, canSeeRevenue),
       // Only the columns the schedule shows.
-      mine(supabase.from("appointments").select("id, patient_name, service_name, appointment_type, time_slot, status").eq("doctor_id", id).eq("date", today)).order("time_slot"),
+      mine(supabase.from("appointments").select("id, patient_name, service_name, chief_complaint, appointment_type, time_slot, status").eq("doctor_id", id).eq("date", today)).order("time_slot"),
     ]).then(async ([rpcStats, todayRes]) => {
       const todayData = todayRes.data || [];
       // Today's Schedule only shows what's still outstanding — not yet
@@ -435,6 +435,7 @@ const DashboardHome = () => {
                         <div className="min-w-0">
                           <div className="font-medium text-sm text-foreground truncate">{a.patient_name}</div>
                           <div className="text-xs text-muted-foreground truncate">{a.service_name} · {a.appointment_type}</div>
+                          {a.chief_complaint && <div className="text-xs text-foreground truncate">{a.chief_complaint}</div>}
                         </div>
                       </div>
                       <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 flex-shrink-0">
