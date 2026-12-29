@@ -21,7 +21,7 @@ import type { RxPrefill } from "./erx/useRxPrefill";
 import type { MedicineItem } from "@/lib/prescriptionMedicines";
 import { scrollToFirstError } from "./page/scrollToFirstError";
 import { lineSignature } from "./MedicinesEditor";
-import { usePrescriptionAutoFill, type AutoFilled } from "./usePrescriptionAutoFill";
+import { usePrescriptionAutoFill, type AppointmentData, type AutoFilled } from "./usePrescriptionAutoFill";
 import {
   emptyForm, type ConsultMode, templateColumns, toMedicineItems, validateMedicines, validateSingleMedicine,
   type MedicineFormItem, type Prescription,
@@ -46,6 +46,7 @@ type Props = {
   onSaved: (rx: Prescription | null) => void;
 };
 
+const DEFAULT_CONSULT: ConsultMode = "in_person";
 const ADVICE_KEYS = ["diagnosis", "advice", "diet_advice", "lifestyle_advice"] as const;
 type AdviceKey = (typeof ADVICE_KEYS)[number];
 // types.ts lags the new function, so it is called through a cast.
@@ -73,7 +74,8 @@ export function useNewPrescription({
   const [formMedicines, setFormMedicines] = useState<MedicineFormItem[]>([]);
   // Links stored on the prescription (smart prescribing only): the appointment it came from and how it was held.
   const prefillAppt = useRef<{ id: string; patientId: string | null } | null>(null);
-  const [consultMode, setConsultMode] = useState<ConsultMode | "">("");
+  // Starts on "In person" once smart prescribing is known to be on (below); an appointment link still wins.
+  const [consultMode, setConsultMode] = useState<ConsultMode | "">(erxEnabled ? DEFAULT_CONSULT : "");
   // True once the consult mode was picked by hand; a mode that came from the appointment is dropped with it.
   const consultTouched = useRef(false);
   // Copy the saved medicines to the patient's current medicines (smart prescribing only; ticked by default).
@@ -117,10 +119,23 @@ export function useNewPrescription({
     setFormTemplateId(pickDefaultTemplate(templates, formDoctor)?.id ?? null);
   }, [showNew, templates, formDoctor]);
 
-  const { carryHint, visitHint } = usePrescriptionAutoFill({
+  // What the appointment link knew (complaint, symptoms, vitals), for the patient of that appointment only.
+  const [appointmentData, setAppointmentData] = useState<AppointmentData | null>(null);
+  // The diagnosis a visit linked to the appointment already had: put on the form once, and taken off again with the patient.
+  const prefillDiagnosis = useRef("");
+  useEffect(() => {
+    if (appointmentData && form.patient_id !== appointmentData.patientId) setAppointmentData(null);
+  }, [form.patient_id, appointmentData]);
+
+  const { carryHint, visitHint, apptHint } = usePrescriptionAutoFill({
     showNew, profile, patientId: form.patient_id, date: form.date, formConfig, formDoctor, isMulti,
-    setFormExtra, autoFilled, formExtraRef,
+    setFormExtra, autoFilled, formExtraRef, appointmentData,
   });
+
+  // Smart prescribing turned on after the page opened (its access answers late): the type starts as In person.
+  useEffect(() => {
+    if (erxEnabled && !consultTouched.current) setConsultMode((cur) => cur || DEFAULT_CONSULT);
+  }, [erxEnabled]);
 
   // The doctor this patient was last seen by: most recent non-cancelled appointment, then the
   // most recent visit. Null when neither names a doctor.
@@ -187,16 +202,21 @@ export function useNewPrescription({
     doctorTouched.current = false;
     templateTouched.current = false;
     setFormExtra({});
+    setAppointmentData(null);
+    prefillDiagnosis.current = "";
     setRxDoctorHint(null);
     const init = prefill.initial;
     setRxDoctor(myPractitionerId);
     if (init) {
-      const prefilled = { ...emptyForm, patient_id: init.patient_id, patient_name: init.patient_name, patient_age: init.patient_age, patient_weight: init.patient_weight };
+      const diagnosis = init.known.diagnosis;
+      prefillDiagnosis.current = diagnosis;
+      const prefilled = { ...emptyForm, patient_id: init.patient_id, patient_name: init.patient_name, patient_age: init.patient_age, patient_weight: init.patient_weight, diagnosis };
       baselineForm.current = prefilled;
       setForm(prefilled);
       prefillAppt.current = init.appointment_id ? { id: init.appointment_id, patientId: init.patient_id || null } : null;
       consultTouched.current = false;
-      setConsultMode(init.consult_mode);
+      setConsultMode(init.consult_mode || DEFAULT_CONSULT);
+      setAppointmentData({ ...init.known, patientId: init.patient_id });
       setFormMedicines([]);
       if (needsDoctorPick) {
         const doc = init.practitioner_id ? byId(init.practitioner_id) : undefined;
@@ -260,6 +280,10 @@ export function useNewPrescription({
   const dropCopied = () => {
     const fields = copiedFields.current;
     copiedFields.current = {};
+    // A diagnosis that came from the appointment's visit belongs to that patient too (unless the doctor changed it).
+    const fromVisit = prefillDiagnosis.current;
+    prefillDiagnosis.current = "";
+    if (fromVisit) setForm((prev) => (prev.diagnosis === fromVisit ? { ...prev, diagnosis: "" } : prev));
     setFormMedicines((prev) => prev.filter((m) => !(m as CopiedRow).copied));
     setForm((prev) => {
       const patch: Partial<typeof prev> = {};
@@ -315,7 +339,7 @@ export function useNewPrescription({
   const content = [form, formMedicines, formExtra, rxDoctor, formTemplateId, consultMode, schedule];
   const [waitingToSave, setWaitingToSave] = useState<typeof content | null>(null);
 
-  const resetLinks = () => { setWaitingToSave(null); loggedAlerts.current = new Set(); copiedFields.current = {}; prefillAppt.current = null; consultTouched.current = false; setConsultMode(""); setAddToCurrent(true); };
+  const resetLinks = () => { setWaitingToSave(null); loggedAlerts.current = new Set(); copiedFields.current = {}; prefillAppt.current = null; prefillDiagnosis.current = ""; setAppointmentData(null); consultTouched.current = false; setConsultMode(erxEnabled ? DEFAULT_CONSULT : ""); setAddToCurrent(true); };
 
   const addPrescription = async () => {
     if (writeDisabled) { toast.error("Upgrade to continue editing"); return; }
@@ -435,7 +459,7 @@ export function useNewPrescription({
     formTemplate, pickerTemplates, templateTouched, setFormTemplateId,
     rxDoctor, rxDoctorHint, chooseNewDoctor, suggestDoctor,
     consultMode, setConsultMode, consultTouched, prefillAppt,
-    carryHint, visitHint, dropCopied,
+    carryHint, visitHint, apptHint, dropCopied,
     copyPreviousLine, repeatPrevious, addSuggestedLine, undoSuggestedLine, applySet, rxSets,
     addFavoriteLine, undoFavoriteLine, saveRowAsFavorite,
     safety, setSafety, loggedAlerts, waitingToSave, reasonsMissing,

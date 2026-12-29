@@ -5,6 +5,11 @@ import { carryForwardValues, hasCarryForward, isEmptyValue } from "@/lib/prescri
 import { sysVitalKey, SYS_COMPLAINT, SYS_PREFIX, SYS_SYMPTOMS } from "@/lib/prescriptionTemplate/types";
 import type { TemplateConfig } from "@/lib/prescriptionTemplate/types";
 import { cleanVital } from "@/lib/prescriptionTemplate/vitals";
+import { recordedTime } from "@/lib/rx/appointmentVitals";
+import type { RxPrefillKnown } from "./erx/useRxPrefill";
+
+/** What the appointment the form was opened from already knows, and the patient it belongs to ("" = no patient record). */
+export type AppointmentData = RxPrefillKnown & { patientId: string };
 
 // Values filled in automatically, by where they came from: "visit" (the patient's visit of the prescription's
 // date) and "carry" (the patient's last prescription). They are patient-specific, so they are tracked to be
@@ -24,6 +29,8 @@ type Options = {
   // always was) reads them too.
   autoFilled: MutableRefObject<AutoFilled>;
   formExtraRef: MutableRefObject<Record<string, unknown>>;
+  /** From the appointment link (smart prescribing): complaint, symptoms and vitals the template asks for start from it. */
+  appointmentData?: AppointmentData | null;
 };
 
 /**
@@ -33,9 +40,11 @@ type Options = {
  */
 export function usePrescriptionAutoFill({
   showNew, profile, patientId, date, formConfig, formDoctor, isMulti, setFormExtra, autoFilled, formExtraRef,
+  appointmentData = null,
 }: Options) {
   const [carryHint, setCarryHint] = useState<string | null>(null);
   const [visitHint, setVisitHint] = useState<string | null>(null);
+  const [apptHint, setApptHint] = useState<string | null>(null);
 
   // Another patient: nothing about the previous one may stay on the form. That is everything filled in
   // automatically (even if edited since), and the patient-specific answers the doctor typed: complaint, symptoms,
@@ -48,6 +57,7 @@ export function usePrescriptionAutoFill({
     autoFilled.current = { visit: {}, carry: {} };
     setCarryHint(null);
     setVisitHint(null);
+    setApptHint(null);
     if (!before || before === patientId) {
       // First pick (or a closed form): only drop automatic values, there is nothing else tied to a patient yet.
       const keys = Object.keys(filled);
@@ -73,8 +83,9 @@ export function usePrescriptionAutoFill({
   }, [patientId, showNew]);
 
   // Fills only fields that are still empty, remembers what it filled and where from, and says whether it filled anything.
-  const applyAutoFill = (add: Record<string, unknown>, source: "visit" | "carry"): boolean => {
-    const current = formExtraRef.current;
+  const applyAutoFill = (
+    add: Record<string, unknown>, source: "visit" | "carry", current: Record<string, unknown> = formExtraRef.current,
+  ): boolean => {
     const fresh = Object.fromEntries(Object.entries(add).filter(([k]) => isEmptyValue(current[k])));
     if (Object.keys(fresh).length === 0) return false;
     Object.assign(autoFilled.current[source], fresh);
@@ -130,6 +141,28 @@ export function usePrescriptionAutoFill({
       });
       setVisitHint(null);
     }
+    setApptHint(null);
+    // The appointment's own complaint and vitals come first (the visit of the day below only fills what is still
+    // empty). They belong to that appointment's patient: for anyone else nothing is applied. They are tracked
+    // like the visit's values, so another patient removes them and typing over them keeps the typed text.
+    const known = appointmentData;
+    if (showNew && known && patientId === known.patientId) {
+      const add: Record<string, unknown> = {};
+      if (showsComplaint(formConfig, "complaint") && known.complaint) add[SYS_COMPLAINT] = known.complaint;
+      if (showsComplaint(formConfig, "symptoms") && known.symptoms) add[SYS_SYMPTOMS] = known.symptoms;
+      let vitalsFilled = false;
+      for (const k of vitalFields(formConfig)) {
+        const v = cleanVital(k, known.vitals?.[k]);
+        if (v !== undefined) { add[sysVitalKey(k)] = String(v); vitalsFilled = true; }
+      }
+      // What the clearing above removes is not on the form any more, whatever the ref still says.
+      const base = { ...formExtraRef.current };
+      for (const k of Object.keys(stale)) if (JSON.stringify(base[k]) === JSON.stringify(stale[k])) delete base[k];
+      if (applyAutoFill(add, "visit", base)) {
+        const time = vitalsFilled ? recordedTime(known.vitals?.created_at) : "";
+        setApptHint(`From the appointment${time ? `, vitals recorded ${time}` : ""}. Check it before saving.`);
+      }
+    }
     if (!showNew || !profile || !patientId || !wantsVisitData) return;
     void (async () => {
       let q = supabase
@@ -165,7 +198,7 @@ export function usePrescriptionAutoFill({
       if (applyAutoFill(add, "visit")) setVisitHint(`Filled in from this patient's visit on ${date}. Check it before saving.`);
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showNew, profile, patientId, date, formConfig, wantsVisitData, formDoctor, isMulti]);
+  }, [showNew, profile, patientId, date, formConfig, wantsVisitData, formDoctor, isMulti, appointmentData]);
 
-  return { carryHint, visitHint };
+  return { carryHint, visitHint, apptHint };
 }

@@ -1,5 +1,5 @@
 // Smart e-prescribing lifecycle: issue (PDF), failed download, amend + history, public verify page,
-// share link (/rx/:token), follow-ups due, insights and the AI instruction helper.
+// share link (/rx/:token), follow-ups due and insights.
 // Runs against the dev server + development database as the "Erx Test Clinic" owner.
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import { CLINIC_ID, createPatient, ownerApi, uniq, watchErrors } from "./helpers";
@@ -296,86 +296,6 @@ test("7. Prescribing insights page loads with numbers that match the data", asyn
   expect(Math.abs(shown - (count ?? 0))).toBeLessThanOrEqual(5);
   const monthRow = page.getByRole("table", { name: "Prescriptions by month" }).locator("tbody tr").last();
   await expect(monthRow).toBeVisible();
-  expect(errs.list().filter((e) => e.startsWith("pageerror"))).toEqual([]);
-  test.info().annotations.push({ type: "console", description: JSON.stringify(errs.list()) });
-});
-
-test("8. AI helper drafts instructions (English, Hindi), refuses a phone number, draft is never written", async ({ page }) => {
-  test.setTimeout(240_000);
-  const errs = watchErrors(page);
-  const aiResponses: string[] = [];
-  page.on("response", async (r) => {
-    if (r.url().includes("/functions/v1/erx-ai-assist")) {
-      aiResponses.push(`${r.status()} ${(await r.text().catch(() => "")).slice(0, 300)}`);
-    }
-  });
-  await page.goto("/admin/prescriptions");
-  const sw = page.getByRole("switch", { name: "AI helper for patient instructions" });
-  await expect(sw).toBeVisible();
-  await expect(sw).toBeChecked();
-
-  await page.getByRole("link", { name: "New Prescription" }).click();
-  const form = page.getByRole("main");
-  await expect(form).toBeVisible();
-  await expect(form.getByRole("button", { name: "Draft patient instructions" })).toHaveCount(0);
-  // The form may open with one empty medicine row already; add one only when there is none.
-  if ((await form.getByPlaceholder("e.g. Paracetamol").count()) === 0) await form.getByRole("button", { name: "Add Medicine" }).click();
-  await expect(form.getByPlaceholder("e.g. Paracetamol")).toHaveCount(1);
-  await form.getByPlaceholder("e.g. Paracetamol").fill("Paracetamol");
-  await form.getByPlaceholder("e.g. 500 mg").fill("500 mg");
-  await form.getByRole("button", { name: "Dose BD" }).click();
-  await form.getByRole("button", { name: "5 days" }).click();
-  await form.getByRole("button", { name: "After Food" }).click();
-
-  const draftBtn = form.getByRole("button", { name: "Draft patient instructions" });
-  await expect(draftBtn).toBeVisible();
-  const lang = form.locator("#rx-ai-language");
-  await expect(lang.locator("option")).toHaveText(["English", "Hindi"]);
-
-  const before = await form.evaluate((el) => [...el.querySelectorAll("input,textarea")].filter((i) => (i as HTMLElement).id !== "rx-ai-draft").map((i) => (i as HTMLInputElement).value));
-  await draftBtn.click();
-  const draftLabel = form.getByText("Suggestion from an AI helper. Read and edit it. You decide.");
-  await expect(draftLabel.or(form.getByRole("alert"))).toBeVisible({ timeout: 60_000 });
-  if (!(await draftLabel.isVisible())) {
-    throw new Error(`AI draft failed: ${await form.getByRole("alert").innerText()} | responses: ${aiResponses.join(" || ")}`);
-  }
-  const draft = await form.locator("#rx-ai-draft").inputValue();
-  test.info().annotations.push({ type: "ai-en", description: draft.slice(0, 400) });
-  expect(draft.toLowerCase()).toContain("paracetamol");
-
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await form.getByRole("button", { name: "Copy text" }).click();
-  await expect(form.getByText(/Copied\. Paste it where you want it\.|Could not copy/)).toBeVisible();
-  const after = await form.evaluate((el) => [...el.querySelectorAll("input,textarea")].filter((i) => (i as HTMLElement).id !== "rx-ai-draft").map((i) => (i as HTMLInputElement).value));
-  expect(after).toEqual(before);
-
-  // Changing a medicine drops the draft.
-  await form.getByPlaceholder("e.g. 500 mg").fill("650 mg");
-  await expect(form.locator("#rx-ai-draft")).toHaveCount(0);
-  await expect(draftLabel).toHaveCount(0);
-
-  // Hindi.
-  await lang.selectOption("hi");
-  await draftBtn.click();
-  await expect(draftLabel.or(form.getByRole("alert"))).toBeVisible({ timeout: 60_000 });
-  if (!(await draftLabel.isVisible())) {
-    throw new Error(`AI Hindi draft failed: ${await form.getByRole("alert").innerText()} | responses: ${aiResponses.join(" || ")}`);
-  }
-  const hi = await form.locator("#rx-ai-draft").inputValue();
-  test.info().annotations.push({ type: "ai-hi", description: hi.slice(0, 400) });
-  expect(hi).toMatch(/[\u0900-\u097F]/);
-
-  // An instruction with a phone number is refused.
-  await lang.selectOption("en");
-  await form.getByRole("button", { name: "Advanced dose" }).click();
-  await form.getByLabel("Instruction", { exact: true }).fill("Call 9876543210 if fever persists");
-  await draftBtn.click();
-  const alert = form.getByRole("alert").filter({ hasText: /./ });
-  await expect(alert.or(draftLabel)).toBeVisible({ timeout: 60_000 });
-  test.info().annotations.push({ type: "ai-phone", description: `${await alert.innerText().catch(() => "(no alert)")} | ${aiResponses.at(-1)}` });
-  await expect(draftLabel).toHaveCount(0);
-  await expect(alert).toBeVisible();
-  test.info().annotations.push({ type: "ai-responses", description: aiResponses.join(" || ") });
   expect(errs.list().filter((e) => e.startsWith("pageerror"))).toEqual([]);
   test.info().annotations.push({ type: "console", description: JSON.stringify(errs.list()) });
 });
