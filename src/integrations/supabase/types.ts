@@ -932,6 +932,36 @@ export type Database = {
         }
         Relationships: []
       }
+      doctor_payment_routing: {
+        Row: {
+          doctor_id: string
+          easebuzz_split_label: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          doctor_id: string
+          easebuzz_split_label?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          doctor_id?: string
+          easebuzz_split_label?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "doctor_payment_routing_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       doctor_verifications: {
         Row: {
           certificate_path: string | null
@@ -1132,33 +1162,6 @@ export type Database = {
           status?: string
         }
         Relationships: []
-      }
-      erx_ai_clinic_settings: {
-        Row: {
-          doctor_id: string
-          enabled: boolean
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          doctor_id: string
-          enabled?: boolean
-          updated_at?: string
-        }
-        Update: {
-          doctor_id?: string
-          enabled?: boolean
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "erx_ai_clinic_settings_doctor_id_fkey"
-            columns: ["doctor_id"]
-            isOneToOne: true
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       erx_events: {
         Row: {
@@ -2937,6 +2940,7 @@ export type Database = {
       }
       patient_vitals: {
         Row: {
+          appointment_id: string | null
           blood_pressure: string | null
           bmi: number | null
           created_at: string
@@ -2950,11 +2954,12 @@ export type Database = {
           respiratory_rate: number | null
           spo2: number | null
           temperature: number | null
-          visit_id: string
+          visit_id: string | null
           weight: number | null
         }
         ComputedFields: never
         Insert: {
+          appointment_id?: string | null
           blood_pressure?: string | null
           bmi?: number | null
           created_at?: string
@@ -2968,10 +2973,11 @@ export type Database = {
           respiratory_rate?: number | null
           spo2?: number | null
           temperature?: number | null
-          visit_id: string
+          visit_id?: string | null
           weight?: number | null
         }
         Update: {
+          appointment_id?: string | null
           blood_pressure?: string | null
           bmi?: number | null
           created_at?: string
@@ -2985,10 +2991,17 @@ export type Database = {
           respiratory_rate?: number | null
           spo2?: number | null
           temperature?: number | null
-          visit_id?: string
+          visit_id?: string | null
           weight?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "patient_vitals_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "patient_vitals_doctor_id_fkey"
             columns: ["doctor_id"]
@@ -3107,6 +3120,7 @@ export type Database = {
           currency: string
           doctor_id: string
           doctor_share: number
+          gateway: string | null
           id: string
           is_mock: boolean
           method: string | null
@@ -3131,6 +3145,7 @@ export type Database = {
           currency?: string
           doctor_id: string
           doctor_share?: number
+          gateway?: string | null
           id?: string
           is_mock?: boolean
           method?: string | null
@@ -3154,6 +3169,7 @@ export type Database = {
           currency?: string
           doctor_id?: string
           doctor_share?: number
+          gateway?: string | null
           id?: string
           is_mock?: boolean
           method?: string | null
@@ -4662,6 +4678,7 @@ export type Database = {
           discount_source: string | null
           doctor_id: string
           from_tier: string
+          gateway: string | null
           id: string
           is_mock: boolean
           kind: string
@@ -4692,6 +4709,7 @@ export type Database = {
           discount_source?: string | null
           doctor_id: string
           from_tier: string
+          gateway?: string | null
           id?: string
           is_mock?: boolean
           kind?: string
@@ -4721,6 +4739,7 @@ export type Database = {
           discount_source?: string | null
           doctor_id?: string
           from_tier?: string
+          gateway?: string | null
           id?: string
           is_mock?: boolean
           kind?: string
@@ -7224,7 +7243,6 @@ export type Database = {
         Args: { _doctor_id: string }
         Returns: number
       }
-      clinic_erx_ai_enabled: { Args: { _doctor_id?: string }; Returns: boolean }
       clinic_erx_enabled: { Args: { _doctor_id: string }; Returns: boolean }
       clinic_multi_doctor_enabled: {
         Args: { _doctor_id: string }
@@ -8632,6 +8650,10 @@ export type Database = {
         }
         Returns: string
       }
+      record_appointment_vitals: {
+        Args: { _appointment_id: string; _vitals: Json }
+        Returns: Json
+      }
       record_mr_commission: { Args: { _payment_id: string }; Returns: number }
       refresh_drug_popularity: {
         Args: Record<PropertyKey, never>
@@ -8896,8 +8918,10 @@ export type Database = {
         Args: { _active: boolean; _id: string }
         Returns: undefined
       }
-      set_erx_ai_clinic: { Args: { _on: boolean }; Returns: Json }
-      set_erx_ai_platform: { Args: { _on: boolean }; Returns: Json }
+      set_doctor_easebuzz_split_label: {
+        Args: { _doctor_id: string; _label: string }
+        Returns: Json
+      }
       set_erx_rule_enabled: {
         Args: { _enabled: boolean; _id: string }
         Returns: undefined
