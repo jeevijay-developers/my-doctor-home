@@ -8659,6 +8659,17 @@ export type Database = {
           reorder_qty: number
         }[]
       }
+      get_rx_kb_suggestions: {
+        Args: {
+          _consult_mode?: string
+          _diagnosis: string
+          _limit?: number
+          _medicines?: Json
+          _patient_id: string
+          _practitioner_id: string
+        }
+        Returns: Json
+      }
       get_rx_medicine_stats: {
         Args: { _keys: string[]; _practitioner_id: string }
         Returns: {
@@ -8843,7 +8854,38 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      kb_caller_clinic: { Args: Record<PropertyKey, never>; Returns: string }
+      kb_condition_live: { Args: { _condition_id: string }; Returns: boolean }
+      kb_coverage: { Args: Record<PropertyKey, never>; Returns: Json }
+      kb_edit_distance: { Args: { _a: string; _b: string }; Returns: number }
+      kb_get_drug: {
+        Args: { _id: string }
+        Returns: {
+          form: string
+          generic_name: string
+          id: string
+          schedule_class: string
+          schedule_known: boolean
+          strength: string
+        }[]
+      }
       kb_import_row_error: { Args: { _r: Json }; Returns: string }
+      kb_is_platform_viewer: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      kb_is_typo: { Args: { _term: string; _typed: string }; Returns: boolean }
+      kb_link_clinic_term: {
+        Args: { _condition_id: string; _typed: string }
+        Returns: undefined
+      }
+      kb_list_conditions: {
+        Args: { _doctor: string; _query: string }
+        Returns: {
+          id: string
+          label: string
+        }[]
+      }
       kb_log_event: {
         Args: {
           _action: string
@@ -8854,6 +8896,24 @@ export type Database = {
           _version: number
         }
         Returns: undefined
+      }
+      kb_match_conditions: {
+        Args: { _doctor: string; _typed: string }
+        Returns: {
+          condition_id: string
+          how: string
+          matched_term: string
+          score: number
+        }[]
+      }
+      kb_match_parts: {
+        Args: { _doctor: string; _typed: string }
+        Returns: {
+          condition_id: string
+          how: string
+          matched_term: string
+          score: number
+        }[]
       }
       kb_save_recommendation: {
         Args: { _id: string; _patch: Json }
@@ -8880,6 +8940,7 @@ export type Database = {
         Returns: undefined
       }
       kb_term_key: { Args: { _text: string }; Returns: string }
+      kb_unlink_clinic_term: { Args: { _term_key: string }; Returns: undefined }
       link_pharmacy_items_to_master: {
         Args: { _dry_run?: boolean }
         Returns: Json

@@ -1,5 +1,5 @@
 // Guideline suggestions on the New prescription page: the test clinic is made a pilot, obviously fake approved rows
-// are added for one fake diagnosis, and everything added here is removed afterwards. The platform switch is not touched.
+// are added for one fake diagnosis, and everything added here is removed afterwards (an existing pilot is restored). The platform switch is not touched.
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -11,6 +11,8 @@ test.setTimeout(150_000);
 const LONG = { timeout: 45_000 };
 const TAG = `Zzkbe2e${Date.now().toString(36)}`;
 const SOURCE = "zzkb_e2e";
+// Holds what the clinic had before the run, so the run puts it back instead of deleting a real pilot.
+const SAVED = `public.zz_kb_e2e_saved_${TAG.toLowerCase()}`;
 
 function sql(statements: string) {
   const file = path.join(os.tmpdir(), `kb-e2e-${uniq()}.sql`);
@@ -20,6 +22,9 @@ function sql(statements: string) {
 
 test.beforeAll(() => {
   sql(`
+    CREATE TABLE ${SAVED} AS SELECT * FROM public.doctor_feature_overrides
+      WHERE doctor_id = '${CLINIC_ID}' AND feature_key = 'erx_kb';
+    ALTER TABLE ${SAVED} ENABLE ROW LEVEL SECURITY;
     INSERT INTO public.kb_sources (code, title, publisher, licence, attribution, commercial_use_ok)
     VALUES ('${SOURCE}', 'Zzkb test list', 'test', 'none', 'Zzkb test attribution.', true) ON CONFLICT (code) DO NOTHING;
     INSERT INTO public.doctor_feature_overrides (doctor_id, feature_key, enabled, granted_by)
@@ -39,6 +44,8 @@ test.afterAll(() => {
     DELETE FROM public.kb_conditions WHERE source = '${SOURCE}';
     DELETE FROM public.kb_sources WHERE code = '${SOURCE}';
     DELETE FROM public.doctor_feature_overrides WHERE doctor_id = '${CLINIC_ID}' AND feature_key = 'erx_kb';
+    INSERT INTO public.doctor_feature_overrides SELECT * FROM ${SAVED};
+    DROP TABLE ${SAVED};
   `);
 });
 

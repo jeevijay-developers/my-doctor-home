@@ -64,6 +64,8 @@ test("rx autofill from the appointment: complaint, vitals, In person, last-diagn
 
   // (2) Record vitals from the Appointments page.
   await page.goto("/admin/appointments");
+  // Earlier runs leave appointments behind, so the new one can be on a later page.
+  await page.getByPlaceholder("Search patient or service...").fill(p.name);
   await page.getByRole("button", { name: `Actions for ${p.name}` }).filter({ visible: true }).first().click({ timeout: 45_000 });
   await page.getByRole("menuitem", { name: "Record vitals" }).click();
   const dialog = page.getByRole("dialog", { name: "Record vitals" });
