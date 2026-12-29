@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { consultFor, useCanWriteRx, writeRxUrl } from "@/lib/rx/writeRxLink";
-import { ChevronDown, ChevronUp, Clock, Copy, ExternalLink, FilePlus2, MoreVertical, PhoneCall, RotateCcw, SkipForward, Star, Users } from "lucide-react";
+import { Activity, Check, ChevronDown, ChevronUp, Clock, Copy, ExternalLink, FilePlus2, MoreVertical, PhoneCall, RotateCcw, SkipForward, Star, Users } from "lucide-react";
 import { PaymentCollectDialog } from "./PaymentCollect";
+import { canRecordVitalsFor } from "@/lib/rx/recordVitals";
+// Loaded only when someone opens it, so the queue stays light.
+const RecordVitalsDialog = lazy(() => import("./appointments/RecordVitalsDialog"));
 import PractitionerSelect from "./PractitionerSelect";
 import { useProfile } from "@/hooks/useProfile";
 import { usePractitioners } from "@/hooks/usePractitioners";
@@ -96,6 +99,9 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
   const [lastOkAt, setLastOkAt] = useState<number | null>(null);
   const [payFor, setPayFor] = useState<PendingPayment | null>(null);
   const [markPaidFor, setMarkPaidFor] = useState<QueueAppointment | null>(null);
+  const [vitalsFor, setVitalsFor] = useState<QueueAppointment | null>(null);
+  // Appointments whose vitals were saved from this screen (no polling: updated after a save only).
+  const [vitalsDone, setVitalsDone] = useState<Set<string>>(new Set());
   const [priorityFor, setPriorityFor] = useState<QueueAppointment | null>(null);
   const [priorityReason, setPriorityReason] = useState("");
   const [transferFor, setTransferFor] = useState<QueueAppointment | null>(null);
@@ -513,6 +519,16 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
                     </div>
                     {canAct && (
                       <div className="flex items-center gap-1 shrink-0">
+                        {vitalsDone.has(a.id) && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] text-success" title="Vitals taken">
+                            <Check className="h-3.5 w-3.5" aria-hidden /> Vitals taken
+                          </span>
+                        )}
+                        {canRecordVitalsFor(a.status) && (
+                          <Button size="sm" variant="ghost" className="h-8 text-xs" disabled={writeDisabled} aria-label={`Vitals for ${a.patient_name}`} onClick={() => setVitalsFor(a)}>
+                            <Activity className="h-3.5 w-3.5 mr-1" /> Vitals
+                          </Button>
+                        )}
                         <Button size="sm" variant="outline" className="h-8 text-xs" disabled={disabled} onClick={() => callNow(a)}>Call now</Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -603,6 +619,18 @@ const LiveQueue = ({ doctorId, doctorSlug, canAct, writeDisabled = false }: Prop
             </div>
           )}
         </div>
+      )}
+
+      {vitalsFor && (
+        <Suspense fallback={null}>
+          <RecordVitalsDialog
+            appointmentId={vitalsFor.id}
+            patientName={vitalsFor.patient_name}
+            open
+            onOpenChange={(o) => !o && setVitalsFor(null)}
+            onSaved={() => setVitalsDone((prev) => new Set(prev).add(vitalsFor.id))}
+          />
+        </Suspense>
       )}
 
       {/* Payment prompt */}

@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CLICKABLE_ROW_CLASSES, clickableRowProps, stopRowClick } from "@/lib/clickableRow";
+import { canRecordVitalsFor } from "@/lib/rx/recordVitals";
 import { canRescheduleAppointment, statusConfig, statusOptionsFor, type Appointment } from "./shared";
 
 /** Props shared by the desktop row and the mobile card. Handlers must be stable (useCallback) for memo to help. */
@@ -22,20 +23,23 @@ type ItemProps = {
   onToggle: (id: string) => void;
   onReschedule: (a: Appointment) => void;
   onStatusChange: (a: Appointment, nextStatus: string) => void;
+  /** Opens the Record vitals dialog; leave out to hide the action. */
+  onRecordVitals?: (a: Appointment) => void;
 };
 
-const useRowActions = (a: Appointment, canEdit: boolean, canCancel: boolean) => {
+const useRowActions = (a: Appointment, canEdit: boolean, canCancel: boolean, hasVitals: boolean) => {
   const options = useMemo(() => statusOptionsFor(a.status, canEdit, canCancel), [a.status, canEdit, canCancel]);
   const reschedulable = canRescheduleAppointment(a.status, canEdit);
-  return { options, reschedulable };
+  const vitals = hasVitals && canEdit && canRecordVitalsFor(a.status);
+  return { options, reschedulable, vitals };
 };
 
 /** Desktop table row. */
 export const AppointmentRow = memo(function AppointmentRow({
-  appointment: a, serialNumber, isSelected, isStaff, doctorName, canEdit, canCancel, onView, onToggle, onReschedule, onStatusChange,
+  appointment: a, serialNumber, isSelected, isStaff, doctorName, canEdit, canCancel, onView, onToggle, onReschedule, onStatusChange, onRecordVitals,
 }: ItemProps) {
   const sc = statusConfig[a.status] || statusConfig.pending;
-  const { options, reschedulable } = useRowActions(a, canEdit, canCancel);
+  const { options, reschedulable, vitals } = useRowActions(a, canEdit, canCancel, !!onRecordVitals);
   return (
     <tr
       {...clickableRowProps(() => onView(a), `View appointment for ${a.patient_name}`)}
@@ -88,7 +92,7 @@ export const AppointmentRow = memo(function AppointmentRow({
       </td>
       <td className="px-4 py-3 font-semibold text-foreground whitespace-nowrap">₹{a.amount}</td>
       <td className="px-4 py-3 w-10" onClick={stopRowClick}>
-        {(options.length > 0 || reschedulable) && (
+        {(options.length > 0 || reschedulable || vitals) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -106,7 +110,10 @@ export const AppointmentRow = memo(function AppointmentRow({
                   Reschedule
                 </DropdownMenuItem>
               )}
-              {reschedulable && options.length > 0 && <DropdownMenuSeparator />}
+              {vitals && (
+                <DropdownMenuItem onClick={() => onRecordVitals!(a)}>Record vitals</DropdownMenuItem>
+              )}
+              {(reschedulable || vitals) && options.length > 0 && <DropdownMenuSeparator />}
               {options.map((o) => (
                 <DropdownMenuItem key={o.next} onClick={() => onStatusChange(a, o.next)}>
                   {o.label}
@@ -122,10 +129,10 @@ export const AppointmentRow = memo(function AppointmentRow({
 
 /** Mobile card. */
 export const AppointmentCard = memo(function AppointmentCard({
-  appointment: a, serialNumber, isSelected, isStaff, doctorName, canEdit, canCancel, onView, onToggle, onReschedule, onStatusChange,
+  appointment: a, serialNumber, isSelected, isStaff, doctorName, canEdit, canCancel, onView, onToggle, onReschedule, onStatusChange, onRecordVitals,
 }: ItemProps) {
   const sc = statusConfig[a.status] || statusConfig.pending;
-  const { options, reschedulable } = useRowActions(a, canEdit, canCancel);
+  const { options, reschedulable, vitals } = useRowActions(a, canEdit, canCancel, !!onRecordVitals);
   return (
     <Card
       {...clickableRowProps(() => onView(a), `View appointment for ${a.patient_name}`)}
@@ -183,7 +190,7 @@ export const AppointmentCard = memo(function AppointmentCard({
               </Badge>
             )}
             <span className="font-semibold text-sm text-foreground">₹{a.amount}</span>
-            {(options.length > 0 || reschedulable) && (
+            {(options.length > 0 || reschedulable || vitals) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -202,7 +209,10 @@ export const AppointmentCard = memo(function AppointmentCard({
                       Reschedule
                     </DropdownMenuItem>
                   )}
-                  {reschedulable && options.length > 0 && <DropdownMenuSeparator />}
+                  {vitals && (
+                    <DropdownMenuItem onClick={() => onRecordVitals!(a)}>Record vitals</DropdownMenuItem>
+                  )}
+                  {(reschedulable || vitals) && options.length > 0 && <DropdownMenuSeparator />}
                   {options.map((o) => (
                     <DropdownMenuItem key={o.next} onClick={() => onStatusChange(a, o.next)}>
                       {o.label}

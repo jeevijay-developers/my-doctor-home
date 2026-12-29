@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useDebouncedCallback } from "@/hooks/useDebouncedCallback";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { consultFor, useCanWriteRx, writeRxUrl } from "@/lib/rx/writeRxLink";
@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/hooks/useProfile";
 import { usePlanAccess } from "@/hooks/usePlanAccess";
 import { LoadErrorAlert, TableRowsSkeleton } from "./skeletons/ListSkeletons";
-import { CalendarCheck, FilePlus2, Search, Filter, Phone, ListChecks, Users } from "lucide-react";
+import { Activity, CalendarCheck, FilePlus2, Search, Filter, Phone, ListChecks, Users } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +31,9 @@ import { usePractitioners } from "@/hooks/usePractitioners";
 import PractitionerSelect, { ALL_DOCTORS } from "./PractitionerSelect";
 import NewAppointmentDialog from "./appointments/NewAppointmentDialog";
 import RescheduleDialog from "./appointments/RescheduleDialog";
+import { canRecordVitalsFor } from "@/lib/rx/recordVitals";
+// Loaded only when someone opens it, so the list stays light.
+const RecordVitalsDialog = lazy(() => import("./appointments/RecordVitalsDialog"));
 import BulkDeleteDialog from "./appointments/BulkDeleteDialog";
 import { AppointmentRow, AppointmentCard } from "./appointments/AppointmentRow";
 import { FINAL_STATUSES, paymentLabel, statusConfig, statusOptionsFor, syncZoom, type Appointment } from "./appointments/shared";
@@ -92,6 +95,8 @@ const AppointmentsPage = () => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [viewing, setViewing] = useState<Appointment | null>(null);
+  const [vitalsFor, setVitalsFor] = useState<Appointment | null>(null);
+  const openVitals = useCallback((a: Appointment) => setVitalsFor(a), []);
   const [confirmingChange, setConfirmingChange] = useState<{ appointment: Appointment; nextStatus: string } | null>(null);
 
   // Keep detail view in sync with the latest data after mutations
@@ -551,6 +556,7 @@ const AppointmentsPage = () => {
                       onToggle={toggleSelected}
                       onReschedule={openReschedule}
                       onStatusChange={handleStatusChange}
+                onRecordVitals={canEdit && !writeDisabled ? openVitals : undefined}
                     />
                   ))}
                 </tbody>
@@ -574,6 +580,7 @@ const AppointmentsPage = () => {
                 onToggle={toggleSelected}
                 onReschedule={openReschedule}
                 onStatusChange={handleStatusChange}
+                onRecordVitals={canEdit && !writeDisabled ? openVitals : undefined}
               />
             ))}
           </div>
@@ -671,6 +678,12 @@ const AppointmentsPage = () => {
                     </div>
                   )}
 
+                  {canEdit && canRecordVitalsFor(viewing.status) && (
+                    <Button size="sm" variant="outline" className="h-9 text-xs mr-2" disabled={writeDisabled} onClick={() => setVitalsFor(viewing)}>
+                      <Activity className="h-3.5 w-3.5 mr-1" /> Record vitals
+                    </Button>
+                  )}
+
                   {canWriteRx && (
                     <Button size="sm" variant="outline" className="h-9 text-xs" asChild>
                       <Link to={writeRxUrl({ appointmentId: viewing.id, consult: consultFor(viewing.appointment_type) }) ?? "/admin/prescriptions"}>
@@ -714,6 +727,18 @@ const AppointmentsPage = () => {
           })()}
         </SheetContent>
       </Sheet>
+
+      {vitalsFor && (
+        <Suspense fallback={null}>
+          <RecordVitalsDialog
+            appointmentId={vitalsFor.id}
+            patientName={vitalsFor.patient_name}
+            open
+            onOpenChange={(o) => !o && setVitalsFor(null)}
+            onSaved={() => setVitalsFor(null)}
+          />
+        </Suspense>
+      )}
 
       <RescheduleDialog
         appointment={rescheduling}
