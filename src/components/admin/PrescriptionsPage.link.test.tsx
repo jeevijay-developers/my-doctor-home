@@ -86,8 +86,12 @@ describe("PrescriptionsPage - e-prescribing link", () => {
     expect(row).not.toHaveProperty("practitioner_id");
   });
 
+  // The patient's visit of the day (found by date); the visit linked to the appointment is a separate question.
+  const visitOfTheDay = (row: Record<string, unknown>) => (ops: any[]) =>
+    ({ data: ops.some((o) => o[0] === "eq" && o[1] === "appointment_id") ? [] : [row], error: null });
+
   it("does not save visit_id yet, even when the auto-fill found the patient's visit", async () => {
-    mock.current.tables.patient_visits = { data: [{ id: "v1", reason_for_visit: "Fever", symptoms: "" }], error: null };
+    mock.current.tables.patient_visits = visitOfTheDay({ id: "v1", reason_for_visit: "Fever", symptoms: "" });
     const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     await screen.findByText(/Filled in from this patient's visit/);
     const row = await save(dialog);
@@ -101,7 +105,8 @@ describe("PrescriptionsPage - e-prescribing link", () => {
     const row = await save(dialog);
     expect(row).toMatchObject({ patient_id: PAT });
     expect(row).not.toHaveProperty("appointment_id");
-    expect(row).not.toHaveProperty("consult_mode");
+    // With smart prescribing on, a consultation without any link starts as (and is saved as) "In person".
+    expect(row).toMatchObject({ consult_mode: "in_person" });
     expect(row).not.toHaveProperty("visit_id");
   });
 
@@ -154,7 +159,7 @@ describe("PrescriptionsPage - e-prescribing link", () => {
   });
 
   it("a visit value the doctor cleared is not brought back by linking the visit", async () => {
-    mock.current.tables.patient_visits = { data: [{ id: "v1", reason_for_visit: "Private reason", symptoms: "" }], error: null };
+    mock.current.tables.patient_visits = visitOfTheDay({ id: "v1", reason_for_visit: "Private reason", symptoms: "" });
     const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
     await screen.findByText(/Filled in from this patient's visit/);
     fireEvent.change(within(dialog).getByLabelText("Complaint"), { target: { value: "" } });
@@ -190,7 +195,8 @@ describe("PrescriptionsPage - e-prescribing link", () => {
     fireEvent.change(await within(dialog).findByLabelText(/patient name/i), { target: { value: "Someone Else" } });
     const row = await save(dialog);
     expect(row).not.toHaveProperty("appointment_id");
-    expect(row).not.toHaveProperty("consult_mode");
+    // The mode that came from the appointment (Video) goes; the default (In person) takes its place.
+    expect(row).toMatchObject({ consult_mode: "in_person" });
   });
 
   it("tells the user when the appointment could not be loaded", async () => {
