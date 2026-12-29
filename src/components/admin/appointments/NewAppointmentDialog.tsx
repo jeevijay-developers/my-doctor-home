@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Plus, User, Phone } from "lucide-react";
+import { ChevronDown, Plus, User, Phone } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,9 @@ import { AmountInput } from "@/components/ui/amount-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import VitalsFormFields from "./VitalsFormFields";
+import { blankVitalsForm, buildVitalsPayload, recordAppointmentVitals, validateVitalsForm } from "@/lib/rx/recordVitals";
 import { toast } from "sonner";
 import { isValidIndianPhone, normalizeIndianPhone, phoneErrorMessage } from "@/lib/phone";
 import { clinicToday, nextBookableTime } from "@/lib/queue";
@@ -57,6 +60,9 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
   // The time the form suggested itself; anything else was typed by staff and is left alone.
   const autoTimeRef = useRef("");
   const [newPractitionerId, setNewPractitionerId] = useState<string | null>(null);
+  // Optional vitals taken at the counter, saved right after the booking (weight is asked above).
+  const [vitals, setVitals] = useState(blankVitalsForm);
+  const [vitalsOpen, setVitalsOpen] = useState(false);
   const [slotConflict, setSlotConflict] = useState<{ time: string } | null>(null);
 
   const handleNewOpenChange = (open: boolean) => {
@@ -64,10 +70,21 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
     if (open) {
       const blank = blankNewAppt();
       autoTimeRef.current = blank.time_slot;
+      setVitals(blankVitalsForm()); setVitalsOpen(false);
       setNewAppt(blank); setCountersPaid(true); setPayMethod("cash"); setPayRef(""); setSubmitAttempted(false);
       // Default to the doctor being filtered on, else the logged-in doctor; otherwise the
       // front desk must choose.
       setNewPractitionerId(getDefaultPractitionerId());
+    }
+  };
+
+  const saveVitalsAfterBooking = async (token: string, payload: NonNullable<ReturnType<typeof buildVitalsPayload>>): Promise<boolean> => {
+    try {
+      const { data } = await supabase.from("appointments").select("id").eq("doctor_id", profile!.id).eq("token_number", token).maybeSingle();
+      if (!data?.id) return false;
+      return (await recordAppointmentVitals(data.id, payload)).ok;
+    } catch {
+      return false;
     }
   };
 
@@ -81,6 +98,9 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
     if (!newAppt.service_name.trim()) { toast.error("Diagnosis is required"); return; }
     const vitalsProblem = Object.values(vitalsErrors({ age: newAppt.patient_age, gender: newAppt.patient_gender, weight: newAppt.patient_weight }))[0];
     if (vitalsProblem) { toast.error(vitalsProblem); return; }
+    const vitalsPayload = buildVitalsPayload(blankVitalsForm(), { ...vitals, weight: "" });
+    const vitalsProblem2 = Object.values(validateVitalsForm({ ...vitals, weight: "" }))[0];
+    if (vitalsProblem2) { setVitalsOpen(true); toast.error(vitalsProblem2); return; }
     if (newAppt.amount < 0) { toast.error("Amount cannot be negative"); return; }
     if (isMulti && !newPractitionerId) { toast.error(practitionerErrorMessage("PRACTITIONER_REQUIRED")); return; }
     const practitionerPatch = isMulti && newPractitionerId ? { practitioner_id: newPractitionerId } : {};
@@ -168,8 +188,16 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
       const blank = blankNewAppt();
       autoTimeRef.current = blank.time_slot;
       setNewAppt(blank);
+      setVitals(blankVitalsForm());
       onSaved();
-      toast.success("Appointment added");
+      if (vitalsPayload) {
+        // The booking stands whatever happens here: a failure only means the vitals must be added later.
+        const saved = await saveVitalsAfterBooking(token, vitalsPayload);
+        if (saved) toast.success("Appointment added with vitals");
+        else toast.warning("Booked, but vitals not saved. Add them from the appointment.");
+      } else {
+        toast.success("Appointment added");
+      }
     } finally {
       addingRef.current = false;
       setAdding(false);
@@ -365,6 +393,21 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
                 />
               )}
             </div>
+            <Collapsible open={vitalsOpen} onOpenChange={setVitalsOpen} className="rounded-xl border border-border">
+              <CollapsibleTrigger className="flex w-full items-center justify-between px-3 py-2.5 text-sm font-medium text-foreground">
+                Vitals (optional)
+                <ChevronDown className={`h-4 w-4 transition-transform ${vitalsOpen ? "rotate-180" : ""}`} aria-hidden />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="px-3 pb-3">
+                <VitalsFormFields
+                  idPrefix="new-appt-vitals"
+                  values={vitals}
+                  errors={validateVitalsForm({ ...vitals, weight: "" })}
+                  omit={["weight"]}
+                  onChange={(k, v) => setVitals((prev) => ({ ...prev, [k]: v }))}
+                />
+              </CollapsibleContent>
+            </Collapsible>
             <Button onClick={() => addAppointment()} disabled={writeDisabled || adding || (isMulti && !newPractitionerId)} className="w-full h-10 bg-royal hover:bg-royal/90">{adding ? "Adding…" : "Add Appointment"}</Button>
           </div>
         </DialogContent>
