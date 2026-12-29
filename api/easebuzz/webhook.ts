@@ -1,7 +1,7 @@
 // Easebuzz webhook forwarder (pattern taken from Hostylia, where it runs in production).
 //
 // Easebuzz only calls URLs on the merchant's registered domain, so the Easebuzz dashboard points at
-// https://www.doctylia.com/api/easebuzz/webhook and this route passes the request, byte for byte, to the
+// https://doctylia.com/api/easebuzz/webhook and this route passes the request, byte for byte, to the
 // `easebuzz-callback` Edge Function, which checks the signature, confirms the payment with Easebuzz and
 // settles it. Nothing is parsed, trusted or stored here; the function's status code goes back to Easebuzz
 // unchanged, so a 5xx there still makes Easebuzz retry.

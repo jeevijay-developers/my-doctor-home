@@ -16,7 +16,7 @@
 //   test: EASEBUZZ_TEST_KEY + EASEBUZZ_TEST_SALT_KEY
 //   prod: EASEBUZZ_PRODUCTION_KEY + EASEBUZZ_PROD_SALT_KEY
 //   EASEBUZZ_KEY / EASEBUZZ_SALT: older generic names, used only when the pair above is not set.
-//   EASEBUZZ_RETURN_URL (optional): surl/furl, e.g. https://www.doctylia.com/api/easebuzz/return.
+//   EASEBUZZ_RETURN_URL (optional): surl/furl, e.g. https://doctylia.com/api/easebuzz/return.
 //   EASEBUZZ_MID: informational.
 
 export type EasebuzzEnv = "test" | "prod";
@@ -429,7 +429,7 @@ export function callbackUrl(source: "browser" | "webhook"): string {
 }
 
 /**
- * surl/furl sent to Easebuzz. EASEBUZZ_RETURN_URL (https://www.doctylia.com/api/easebuzz/return, the
+ * surl/furl sent to Easebuzz. EASEBUZZ_RETURN_URL (https://doctylia.com/api/easebuzz/return, the
  * forwarder on the registered domain, like Hostylia) once that route is deployed; until then the
  * callback function directly.
  */

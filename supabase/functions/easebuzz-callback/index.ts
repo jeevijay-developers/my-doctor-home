@@ -5,7 +5,7 @@
 //     back to the page it came from (return_url saved at order time, our origins only) with
 //     ?ebz_payment=<id>&ebz_order=<txnid>&ebz_kind=booking|plan so the page can show the result.
 //  2. no src       : Easebuzz's server webhook. Easebuzz only calls the merchant's registered domain,
-//     so the dashboard points at https://www.doctylia.com/api/easebuzz/webhook, which forwards the raw
+//     so the dashboard points at https://doctylia.com/api/easebuzz/webhook, which forwards the raw
 //     body here (api/easebuzz/webhook.ts, as in Hostylia). Lets a booking or plan be applied even when
 //     the browser was closed right after paying. A webhook is acted on only when its key is ours AND its
 //     reverse hash matches (a "%25" double-encoded body is accepted too); unsigned refund notifications
