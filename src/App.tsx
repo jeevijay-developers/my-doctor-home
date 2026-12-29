@@ -50,6 +50,7 @@ const SAModeration = lazy(() => import("./components/superadmin/SAModeration"));
 const SABilling = lazy(() => import("./components/superadmin/SABilling"));
 const SAPayments = lazy(() => import("./components/superadmin/SAPayments"));
 const SAFlags = lazy(() => import("./components/superadmin/SAFlags"));
+const SAKnowledge = lazy(() => import("./components/superadmin/SAKnowledge"));
 const SAAuditLog = lazy(() => import("./components/superadmin/SAAuditLog"));
 const SANotificationTesting = lazy(() => import("./components/superadmin/SANotificationTesting"));
 const SATeam = lazy(() => import("./components/superadmin/SATeam"));
@@ -153,6 +154,7 @@ const App = () => (
                 <Route path="billing" element={<SAPermissionGate permission={"billing.view"}><SABilling /></SAPermissionGate>} />
                 <Route path="payments" element={<SAPermissionGate permission={"payments.view"}><SAPayments /></SAPermissionGate>} />
                 <Route path="flags" element={<SAPermissionGate permission={"flags.view"}><SAFlags /></SAPermissionGate>} />
+                <Route path="knowledge" element={<SAPermissionGate permission={"flags.view"}><SAKnowledge /></SAPermissionGate>} />
                 <Route path="audit-log" element={<SAPermissionGate permission={"audit.view"}><SAAuditLog /></SAPermissionGate>} />
                 <Route path="notifications" element={<SAPermissionGate permission={"notifications.view"}><SANotificationTesting /></SAPermissionGate>} />
                 <Route path="team" element={<SAPermissionGate permission={null}><SATeam /></SAPermissionGate>} />

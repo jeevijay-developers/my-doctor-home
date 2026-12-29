@@ -226,6 +226,8 @@ const NewPrescriptionPage = () => {
                             onAddLine={addSuggestedLine}
                             onUndoLine={undoSuggestedLine}
                             onApplySet={applySet}
+                            patientId={form.patient_id}
+                            consultMode={consultMode}
                           />
                         )}
                         {erxEnabled && (

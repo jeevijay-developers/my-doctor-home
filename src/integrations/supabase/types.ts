@@ -1163,6 +1163,36 @@ export type Database = {
         }
         Relationships: []
       }
+      erx_clinic_prefs: {
+        Row: {
+          doctor_id: string
+          kb_suggestions: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          doctor_id: string
+          kb_suggestions?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          doctor_id?: string
+          kb_suggestions?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "erx_clinic_prefs_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       erx_events: {
         Row: {
           created_at: string
@@ -1448,6 +1478,374 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      kb_clinic_term_links: {
+        Row: {
+          condition_id: string
+          created_at: string
+          created_by: string
+          doctor_id: string
+          term_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          condition_id: string
+          created_at?: string
+          created_by: string
+          doctor_id: string
+          term_key: string
+        }
+        Update: {
+          condition_id?: string
+          created_at?: string
+          created_by?: string
+          doctor_id?: string
+          term_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_clinic_term_links_condition_id_fkey"
+            columns: ["condition_id"]
+            isOneToOne: false
+            referencedRelation: "kb_conditions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kb_clinic_term_links_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kb_condition_terms: {
+        Row: {
+          condition_id: string
+          enabled: boolean
+          id: string
+          lang: string
+          origin: string
+          reviewed_by: string | null
+          reviewed_on: string | null
+          term: string
+          term_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          condition_id: string
+          enabled?: boolean
+          id?: string
+          lang: string
+          origin: string
+          reviewed_by?: string | null
+          reviewed_on?: string | null
+          term: string
+          term_key: string
+        }
+        Update: {
+          condition_id?: string
+          enabled?: boolean
+          id?: string
+          lang?: string
+          origin?: string
+          reviewed_by?: string | null
+          reviewed_on?: string | null
+          term?: string
+          term_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_condition_terms_condition_id_fkey"
+            columns: ["condition_id"]
+            isOneToOne: false
+            referencedRelation: "kb_conditions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kb_conditions: {
+        Row: {
+          icd11_code: string | null
+          id: string
+          is_active: boolean
+          label: string
+          load_no: number | null
+          release: string | null
+          source: string
+          source_code: string
+        }
+        ComputedFields: never
+        Insert: {
+          icd11_code?: string | null
+          id?: string
+          is_active?: boolean
+          label: string
+          load_no?: number | null
+          release?: string | null
+          source: string
+          source_code: string
+        }
+        Update: {
+          icd11_code?: string | null
+          id?: string
+          is_active?: boolean
+          label?: string
+          load_no?: number | null
+          release?: string | null
+          source?: string
+          source_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_conditions_source_fkey"
+            columns: ["source"]
+            isOneToOne: false
+            referencedRelation: "kb_sources"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      kb_recommendations: {
+        Row: {
+          atc_code: string | null
+          aware_group: string | null
+          children_list: boolean
+          citation: string | null
+          condition_id: string
+          created_at: string
+          drug_id: string | null
+          enabled: boolean
+          formulations: string | null
+          generic_key: string
+          id: string
+          india_note: string | null
+          is_active: boolean
+          list_type: string | null
+          load_no: number | null
+          medicine: string
+          origin: string
+          release: string
+          restrictions: string | null
+          reviewed_by: string | null
+          reviewed_on: string | null
+          reviewer_registration: string | null
+          reviewer_schedule: string
+          source: string
+          source_ref: string
+          updated_at: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          atc_code?: string | null
+          aware_group?: string | null
+          children_list?: boolean
+          citation?: string | null
+          condition_id: string
+          created_at?: string
+          drug_id?: string | null
+          enabled?: boolean
+          formulations?: string | null
+          generic_key: string
+          id?: string
+          india_note?: string | null
+          is_active?: boolean
+          list_type?: string | null
+          load_no?: number | null
+          medicine: string
+          origin: string
+          release: string
+          restrictions?: string | null
+          reviewed_by?: string | null
+          reviewed_on?: string | null
+          reviewer_registration?: string | null
+          reviewer_schedule?: string
+          source: string
+          source_ref: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          atc_code?: string | null
+          aware_group?: string | null
+          children_list?: boolean
+          citation?: string | null
+          condition_id?: string
+          created_at?: string
+          drug_id?: string | null
+          enabled?: boolean
+          formulations?: string | null
+          generic_key?: string
+          id?: string
+          india_note?: string | null
+          is_active?: boolean
+          list_type?: string | null
+          load_no?: number | null
+          medicine?: string
+          origin?: string
+          release?: string
+          restrictions?: string | null
+          reviewed_by?: string | null
+          reviewed_on?: string | null
+          reviewer_registration?: string | null
+          reviewer_schedule?: string
+          source?: string
+          source_ref?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_recommendations_condition_id_fkey"
+            columns: ["condition_id"]
+            isOneToOne: false
+            referencedRelation: "kb_conditions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kb_recommendations_drug_id_fkey"
+            columns: ["drug_id"]
+            isOneToOne: false
+            referencedRelation: "drug_master"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kb_recommendations_source_fkey"
+            columns: ["source"]
+            isOneToOne: false
+            referencedRelation: "kb_sources"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      kb_releases: {
+        Row: {
+          file_sha256: string | null
+          finished_at: string | null
+          inserted: number
+          load_no: number
+          notes: string | null
+          release: string
+          retired: number
+          retrieved_on: string
+          source: string
+          started_at: string
+          unchanged: number
+          updated: number
+        }
+        ComputedFields: never
+        Insert: {
+          file_sha256?: string | null
+          finished_at?: string | null
+          inserted?: number
+          load_no?: number
+          notes?: string | null
+          release: string
+          retired?: number
+          retrieved_on: string
+          source: string
+          started_at?: string
+          unchanged?: number
+          updated?: number
+        }
+        Update: {
+          file_sha256?: string | null
+          finished_at?: string | null
+          inserted?: number
+          load_no?: number
+          notes?: string | null
+          release?: string
+          retired?: number
+          retrieved_on?: string
+          source?: string
+          started_at?: string
+          unchanged?: number
+          updated?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kb_releases_source_fkey"
+            columns: ["source"]
+            isOneToOne: false
+            referencedRelation: "kb_sources"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      kb_review_events: {
+        Row: {
+          action: string
+          actor: string | null
+          after: Json | null
+          at: string
+          before: Json | null
+          id: number
+          target_id: string
+          target_table: string
+          version: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor?: string | null
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          id?: never
+          target_id: string
+          target_table: string
+          version?: number | null
+        }
+        Update: {
+          action?: string
+          actor?: string | null
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          id?: never
+          target_id?: string
+          target_table?: string
+          version?: number | null
+        }
+        Relationships: []
+      }
+      kb_sources: {
+        Row: {
+          attribution: string
+          code: string
+          commercial_use_ok: boolean
+          homepage: string | null
+          licence: string
+          licence_url: string | null
+          notes: string | null
+          publisher: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          attribution: string
+          code: string
+          commercial_use_ok: boolean
+          homepage?: string | null
+          licence: string
+          licence_url?: string | null
+          notes?: string | null
+          publisher: string
+          title: string
+        }
+        Update: {
+          attribution?: string
+          code?: string
+          commercial_use_ok?: boolean
+          homepage?: string | null
+          licence?: string
+          licence_url?: string | null
+          notes?: string | null
+          publisher?: string
+          title?: string
+        }
+        Relationships: []
       }
       mr_commission_checked: {
         Row: {
@@ -7244,6 +7642,10 @@ export type Database = {
         Returns: number
       }
       clinic_erx_enabled: { Args: { _doctor_id: string }; Returns: boolean }
+      clinic_kb_suggestions_enabled: {
+        Args: { _doctor: string }
+        Returns: boolean
+      }
       clinic_multi_doctor_enabled: {
         Args: { _doctor_id: string }
         Returns: boolean
@@ -7543,6 +7945,10 @@ export type Database = {
         Returns: Json
       }
       finish_drug_source_release: {
+        Args: { _release: string; _sha: string; _source: string }
+        Returns: Json
+      }
+      finish_kb_release: {
         Args: { _release: string; _sha: string; _source: string }
         Returns: Json
       }
@@ -8383,6 +8789,10 @@ export type Database = {
         Returns: Json
       }
       import_erx_rules: { Args: { _rules: Json }; Returns: Json }
+      import_kb_batch: {
+        Args: { _release: string; _rows: Json; _source: string }
+        Returns: Json
+      }
       import_patients: {
         Args: { _file_name?: string; _rows: Json }
         Returns: Json
@@ -8399,6 +8809,77 @@ export type Database = {
       is_clinic_slug_available: { Args: { _slug: string }; Returns: Json }
       is_doctor_login: { Args: { _doctor_id: string }; Returns: boolean }
       issue_prescription: { Args: { _id: string }; Returns: Json }
+      kb_add_condition: {
+        Args: { _label: string; _source: string }
+        Returns: string
+      }
+      kb_add_source_term: {
+        Args: { _condition_id: string; _label: string }
+        Returns: undefined
+      }
+      kb_add_term: {
+        Args: { _condition_id: string; _lang: string; _term: string }
+        Returns: string
+      }
+      kb_approve_recommendation: {
+        Args: {
+          _id: string
+          _on: string
+          _registration: string
+          _reviewer: string
+          _version: number
+        }
+        Returns: undefined
+      }
+      kb_approve_term: {
+        Args: { _id: string; _on: string; _reviewer: string }
+        Returns: undefined
+      }
+      kb_assert_can_import: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      kb_assert_can_review: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      kb_import_row_error: { Args: { _r: Json }; Returns: string }
+      kb_log_event: {
+        Args: {
+          _action: string
+          _after: Json
+          _before: Json
+          _id: string
+          _table: string
+          _version: number
+        }
+        Returns: undefined
+      }
+      kb_save_recommendation: {
+        Args: { _id: string; _patch: Json }
+        Returns: string
+      }
+      kb_search_generic_drugs: {
+        Args: { _query: string }
+        Returns: {
+          form: string
+          generic_name: string
+          id: string
+          schedule_class: string
+          schedule_known: boolean
+          source: string
+          strength: string
+        }[]
+      }
+      kb_set_recommendation_enabled: {
+        Args: { _enabled: boolean; _id: string }
+        Returns: undefined
+      }
+      kb_set_term_enabled: {
+        Args: { _enabled: boolean; _id: string }
+        Returns: undefined
+      }
+      kb_term_key: { Args: { _text: string }; Returns: string }
       link_pharmacy_items_to_master: {
         Args: { _dry_run?: boolean }
         Returns: Json
@@ -8922,6 +9403,11 @@ export type Database = {
         Args: { _doctor_id: string; _label: string }
         Returns: Json
       }
+      set_erx_clinic_prefs: {
+        Args: { _kb_suggestions: boolean }
+        Returns: undefined
+      }
+      set_erx_kb_settings: { Args: { _changes: Json }; Returns: Json }
       set_erx_rule_enabled: {
         Args: { _enabled: boolean; _id: string }
         Returns: undefined

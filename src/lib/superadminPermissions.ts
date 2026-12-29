@@ -120,6 +120,7 @@ export const SA_ROUTE_PERMISSIONS: { prefix: string; permission: SAPermissionKey
   { prefix: "/superadmin/moderation", permission: "moderation.view" },
   { prefix: "/superadmin/billing", permission: "billing.view" },
   { prefix: "/superadmin/flags", permission: "flags.view" },
+  { prefix: "/superadmin/knowledge", permission: "flags.view" },
   { prefix: "/superadmin/audit-log", permission: "audit.view" },
   { prefix: "/superadmin/notifications", permission: "notifications.view" },
   { prefix: "/superadmin/mr-program", permission: "mr.view" },

@@ -380,7 +380,7 @@ const DashboardHome = () => {
           RIGHT = Monthly Revenue (top) + Share Your Website (bottom), equally split */}
       <div className="grid gap-3 lg:grid-cols-2 lg:flex-1 lg:min-h-[420px] lg:grid-rows-[minmax(0,1fr)]">
         {/* LEFT — Today's Schedule */}
-        <Card className="rounded-2xl flex flex-col lg:min-h-0">
+        <Card className="rounded-2xl flex flex-col min-w-0 lg:min-h-0">
           <CardHeader className="pb-3 shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -427,7 +427,7 @@ const DashboardHome = () => {
                       }`} />
                       {i < todayAppointments.length - 1 && <div className="w-0.5 flex-1 bg-border min-h-[40px]" />}
                     </div>
-                    <div className="flex-1 pb-4 flex items-start justify-between gap-3 p-3 -mt-1 rounded-xl group-hover:bg-secondary/60 transition-colors">
+                    <div className="flex-1 min-w-0 pb-4 flex items-start justify-between gap-3 p-3 -mt-1 rounded-xl group-hover:bg-secondary/60 transition-colors">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary flex-shrink-0">
                           {a.patient_name?.charAt(0)?.toUpperCase() || "P"}
@@ -456,7 +456,7 @@ const DashboardHome = () => {
 
         {/* RIGHT — Monthly Revenue + Share Your Website, stacked and equally sized
             so their combined height matches Today's Schedule on the left */}
-        <div className="flex flex-col gap-3 lg:min-h-0">
+        <div className="flex flex-col gap-3 min-w-0 lg:min-h-0">
           {/* Monthly Revenue */}
           {canSeeRevenue && (
           <Card className="rounded-2xl flex flex-col lg:flex-1 lg:min-h-0">

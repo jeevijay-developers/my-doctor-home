@@ -32,6 +32,7 @@ import CustomPlanSection from "./CustomPlanSection";
 import { useCustomPlan } from "@/hooks/useCustomPlan";
 import { applyCustomPlanToBullets, customPlanApplication } from "@/lib/customPlan";
 import { usePractitioners } from "@/hooks/usePractitioners";
+import ErxSuggestionPrefsCard from "./ErxSuggestionPrefsCard";
 import MyDoctorDetailsCard from "./MyDoctorDetailsCard";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 
@@ -524,6 +525,7 @@ const SettingsPage = () => {
         <TabsContent value="account">
           <div className="space-y-6">
             {isMulti && role === "owner" && profile?.id && <ClinicalVisibilityCard clinicId={profile.id} />}
+            {role === "owner" && profile?.id && <ErxSuggestionPrefsCard clinicId={profile.id} />}
             {isMulti && role === "owner" && profile?.id && <DoctorEarningsCard clinicId={profile.id} />}
             {!isStaff && <ReferralPage embedded />}
             <Card className="border-destructive/30 shadow-none">

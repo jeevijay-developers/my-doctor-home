@@ -1,4 +1,4 @@
-import { LayoutDashboard, Users, Inbox, CreditCard, Wallet, LifeBuoy, ShieldAlert, Receipt, Flag, ScrollText, UserCog, LogOut, Shield, FlaskConical, SlidersHorizontal, Contact, Gift, Percent } from "lucide-react";
+import { LayoutDashboard, Users, Inbox, CreditCard, Wallet, LifeBuoy, ShieldAlert, Receipt, Flag, ScrollText, UserCog, LogOut, Shield, FlaskConical, SlidersHorizontal, Contact, Gift, Percent, BookOpen } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,6 +24,7 @@ const items = [
   { title: "Moderation", url: "/superadmin/moderation", icon: ShieldAlert },
   { title: "Billing", url: "/superadmin/billing", icon: Receipt },
   { title: "Feature Flags", url: "/superadmin/flags", icon: Flag },
+  { title: "Knowledge", url: "/superadmin/knowledge", icon: BookOpen },
   { title: "Audit Log", url: "/superadmin/audit-log", icon: ScrollText },
   { title: "Notification Testing", url: "/superadmin/notifications", icon: FlaskConical },
   { title: "MR Program", url: "/superadmin/mr-program", icon: Contact },

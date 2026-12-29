@@ -59,10 +59,10 @@ const BillingTransactions = ({
   onClearPeriod, onThisMonth, onDateChange, totalCount, allTxCount, doctorScoped, rows, page, onPageChange,
   isMulti, doctorName,
 }: Props) => (
-  <div className="lg:col-span-2 space-y-4">
+  <div className="lg:col-span-2 min-w-0 space-y-4">
     <div className="flex items-center justify-between gap-2 flex-wrap">
       <h2 className="font-heading font-semibold text-lg text-foreground">Transactions</h2>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Select value={filter} onValueChange={onFilterChange}>
           <SelectTrigger className="w-44 h-9"><SelectValue placeholder="Payment Status" /></SelectTrigger>
           <SelectContent>

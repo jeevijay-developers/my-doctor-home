@@ -6,7 +6,8 @@ import type { MedicineItem } from "@/lib/prescriptionMedicines";
 import type { RxSet } from "@/lib/rx/sets";
 import { cleanDiagnosis, useDiagnosisSuggestions, type MedicineSuggestion } from "@/lib/rx/suggestions";
 import { fetchUsualDoses, usualKey, type UsualEntry } from "@/lib/rx/usual";
-import type { MedicineFormItem } from "../rxShared";
+import { toMedicineItems, type MedicineFormItem } from "../rxShared";
+import GuidelineSuggestions from "./GuidelineSuggestions";
 import SuggestionStrip, { type SuggestionItem } from "./SuggestionStrip";
 
 type Props = {
@@ -25,6 +26,9 @@ type Props = {
   onUndoLine?: () => boolean | void;
   /** Return false when nothing changed (it is then not logged). */
   onApplySet: (set: RxSet) => boolean | void;
+  /** For guideline suggestions, which are checked against the patient. */
+  patientId?: string;
+  consultMode?: string;
 };
 
 /** How long the usual doses may take to arrive before the chips are shown without them. */
@@ -163,7 +167,9 @@ const SetChips = ({ items, label, onAccept, onDismiss, onUndo, canUndo }: {
  * USUAL_WARM_MS), so accepting is immediate and never writes from an outdated slip. Dismissals live as long
  * as this component stays mounted for the same clinic login and doctor, through any edit of the diagnosis.
  */
-const DiagnosisSuggestionsInner = ({ diagnosis, practitionerId, scope, medicines, sets, onAddLine, onUndoLine, onApplySet }: Props) => {
+const DiagnosisSuggestionsInner = ({
+  diagnosis, practitionerId, scope, medicines, sets, onAddLine, onUndoLine, onApplySet, patientId = "", consultMode = "",
+}: Props) => {
   const found = useDiagnosisSuggestions(practitionerId, diagnosis, true, scope);
   const box = useRef<HTMLElement>(null);
   const [warm, setWarm] = useState<{ for: MedicineSuggestion[]; doses: Map<string, UsualEntry> } | null>(null);
@@ -238,6 +244,7 @@ const DiagnosisSuggestionsInner = ({ diagnosis, practitionerId, scope, medicines
   // Always mounted (hidden when empty) so the strips keep what the doctor dismissed while the answer for an
   // edited diagnosis is on its way.
   return (
+    <>
     <section
       ref={box}
       aria-label={`Suggestions for ${what}`}
@@ -290,6 +297,12 @@ const DiagnosisSuggestionsInner = ({ diagnosis, practitionerId, scope, medicines
         />
       </div>
     </section>
+    <GuidelineSuggestions
+      diagnosis={diagnosis} practitionerId={practitionerId} scope={scope} medicines={toMedicineItems(medicines)}
+      patientId={patientId} consultMode={consultMode}
+      historyNames={found.medicines.map((m) => m.name)} onAddLine={onAddLine}
+    />
+    </>
   );
 };
 
