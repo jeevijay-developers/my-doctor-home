@@ -1,15 +1,19 @@
-// Step 2 of the self-service plan-upgrade flow. Verifies the payment
-// ourselves (never trust the client) with the local mock secret (is_mock, set
-// once at order-creation time and never re-derived from client input) — and
-// ONLY on a verified signature do we apply the plan change. Test payments only:
-// works when PAYMENT_MODE=mock is set explicitly, else 503 PAYMENTS_UNAVAILABLE.
+// Step 2 of the self-service plan-upgrade flow. Verifies the payment ourselves (never trust the
+// client), and ONLY on a verified payment applies the plan change.
 //
-// The plan change itself lives in the SQL function apply_plan_upgrade_payment:
-// it locks the payment row, only accepts 'created'/'failed' rows, and flips the
-// status and the plan in one transaction, so a double submit or a retry can
-// never apply one payment twice.
+// Easebuzz orders (gateway = 'easebuzz'): the browser sends { payment_id, order_id }; we ask
+//   Easebuzz (transaction retrieve + reverse hash). 202 PAYMENT_PENDING while it is processing,
+//   402 when it failed or was cancelled. easebuzz-callback (redirect/webhook) does the same.
+// Mock orders (is_mock, PAYMENT_MODE=mock): HMAC against the local mock secret.
+//
+// The plan change itself lives in the SQL function apply_plan_upgrade_payment: it locks the
+// payment row, only accepts 'created'/'failed'/'abandoned' rows, and flips the status and the plan
+// in one transaction, so a double submit, a retry or the webhook can never apply one payment twice.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { hmacHex, timingSafeEqualHex, isExplicitMockMode, paymentsUnavailable, MOCK_SIGNING_SECRET, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { hmacHex, timingSafeEqualHex, isExplicitMockMode, isEasebuzzMode, paymentsUnavailable, MOCK_SIGNING_SECRET, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { easebuzzConfig } from "../_shared/easebuzz.ts";
+import { applyPlanPayment, PLAN_PAYMENT_COLUMNS, type PlanPaymentRow, settleEasebuzzPlan } from "../_shared/easebuzzSettle.ts";
+import { clientIp, enforceRateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -20,7 +24,9 @@ Deno.serve(async (req) => {
   const preflight = beginPaymentRequest(req);
   if (preflight) return preflight;
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
-  if (!isExplicitMockMode()) return paymentsUnavailable();
+  const mock = isExplicitMockMode();
+  const easebuzz = isEasebuzzMode();
+  if (!mock && !easebuzz) return paymentsUnavailable();
 
   let body: any;
   try {
@@ -28,20 +34,33 @@ Deno.serve(async (req) => {
   } catch {
     return json(400, { error: "Bad request" });
   }
-  const { payment_id, razorpay_order_id, razorpay_payment_id, razorpay_signature } = body || {};
-  if (!payment_id || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-    return json(400, { error: "payment_id, razorpay_order_id, razorpay_payment_id and razorpay_signature are required" });
+  const payment_id = body?.payment_id;
+  const order_id = body?.order_id ?? body?.razorpay_order_id;
+  if (!payment_id || !order_id) {
+    return json(400, { error: "payment_id and order_id are required" });
   }
 
-  const { data: payment, error: payErr } = await admin
+  const { data: row, error: payErr } = await admin
     .from("plan_upgrade_payments")
-    .select("id, doctor_id, target_tier, status, razorpay_order_id, is_mock, amount, kind")
+    .select(PLAN_PAYMENT_COLUMNS)
     .eq("id", payment_id)
-    .eq("razorpay_order_id", razorpay_order_id)
+    .eq("razorpay_order_id", order_id)
     .maybeSingle();
   if (payErr) return json(500, { error: payErr.message });
-  if (!payment) return json(404, { error: "No matching order found" });
+  if (!row) return json(404, { error: "No matching order found" });
+  const payment = row as PlanPaymentRow;
 
+  // ---- Easebuzz ----
+  if (payment.gateway === "easebuzz") {
+    const cfg = easebuzzConfig();
+    if (!cfg) return paymentsUnavailable();
+    const limited = await enforceRateLimit(admin, { key: `verify-plan-upgrade-payment:ip:${clientIp(req)}`, limit: 60, windowSeconds: 10 * 60 });
+    if (limited) return limited;
+    const outcome = await settleEasebuzzPlan(admin, cfg, payment);
+    return json(outcome.status, outcome.body);
+  }
+
+  // ---- Mock (test payments) ----
   // Idempotent: a retry after we already applied this upgrade.
   // A captured SEATS row is not "done": a payment that could not be applied is
   // also 'captured' (+ needs_refund), so those always go through apply, which is
@@ -55,12 +74,13 @@ Deno.serve(async (req) => {
   if (payment.status !== "created" && payment.status !== "failed" && payment.status !== "abandoned") {
     return json(409, { error: "This payment can no longer be verified" });
   }
+  if (!payment.is_mock || !mock) return json(400, { error: "This payment cannot be verified" });
 
-  // Only mock orders exist now; anything else is refused.
-  if (!payment.is_mock) return json(400, { error: "This payment cannot be verified" });
-
-  const expectedSecret = MOCK_SIGNING_SECRET;
-  const expectedSignature = await hmacHex(expectedSecret, `${razorpay_order_id}|${razorpay_payment_id}`);
+  const { razorpay_payment_id, razorpay_signature } = body || {};
+  if (!razorpay_payment_id || !razorpay_signature) {
+    return json(400, { error: "razorpay_payment_id and razorpay_signature are required for test payments" });
+  }
+  const expectedSignature = await hmacHex(MOCK_SIGNING_SECRET, `${order_id}|${razorpay_payment_id}`);
   if (!timingSafeEqualHex(expectedSignature, razorpay_signature)) {
     // Do not write to the row here: this endpoint is unauthenticated and the
     // ids are not secret, so a bad signature must not be able to alter another
@@ -69,40 +89,6 @@ Deno.serve(async (req) => {
     return json(400, { error: "Signature verification failed" });
   }
 
-  const { data: result, error: applyErr } = await admin.rpc("apply_plan_upgrade_payment", {
-    _payment_id: payment.id,
-    _razorpay_payment_id: razorpay_payment_id,
-    _signature: razorpay_signature,
-  });
-  if (applyErr) {
-    console.error("apply_plan_upgrade_payment failed", applyErr);
-    return json(500, { error: "We could not apply your plan. Your payment is recorded; please contact support." });
-  }
-
-  const r = result as any;
-  if (!r?.ok && r?.needs_refund) {
-    // Seats are retired (2026-12-03): no new seats order is created, so this only fires for a historical
-    // seats order (none exist) and every replay of it reports the same thing, never a success.
-    // Money was taken but the seats could not be added. HTTP 200 with ok:false
-    // so the client shows "payment received, seats not added" (never ok:true).
-    console.error("verify-plan-upgrade-payment: seats not applied, needs refund", { payment_id: payment.id, code: r.code });
-    return json(200, { ok: false, code: r.code, needs_refund: true, payment_id: payment.id, kind: r.kind ?? "seats" });
-  }
-  if (!r?.ok) {
-    if (r?.code === "suspended") {
-      return json(403, { error: "Your account is suspended. Your payment has been recorded; please contact support." });
-    }
-    if (r?.code === "payment_reused") return json(409, { error: "This payment was already used for another order" });
-    return json(409, { error: "This payment can no longer be verified" });
-  }
-
-  return json(200, {
-    ok: true,
-    plan_tier: r.plan_tier,
-    scheduled: Boolean(r.scheduled),
-    ...(r.activation_date ? { activation_date: r.activation_date } : {}),
-    ...(r.already_verified ? { already_verified: true } : {}),
-    ...(r.kind === "seats" ? { kind: "seats", seat_limit: r.seat_limit } : {}),
-    ...(r.seats_clamped ? { seats_clamped: true } : {}),
-  });
+  const outcome = await applyPlanPayment(admin, payment.id, razorpay_payment_id, razorpay_signature);
+  return json(outcome.status, outcome.body);
 });

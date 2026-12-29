@@ -15,14 +15,19 @@ const h = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
   refresh: vi.fn(async () => ({})),
-  mode: { mode: "mock", isMock: true, unavailable: false } as any,
+  mode: { mode: "mock", isMock: true, isTest: true, unavailable: false } as any,
   approve: vi.fn(),
+  ebz: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({ get supabase() { return mock.current.client; } }));
 vi.mock("@/contexts/DoctorContext", () => ({ useDoctorData: () => h.doctor }));
 vi.mock("@/hooks/usePaymentMode", () => ({ usePaymentMode: () => h.mode }));
 vi.mock("@/lib/testPayment", () => ({ approveTestPayment: (...a: unknown[]) => h.approve(...a) }));
+vi.mock("@/lib/payments/easebuzzCheckout", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/payments/easebuzzCheckout")>()),
+  openEasebuzzCheckout: (...a: unknown[]) => h.ebz(...a),
+}));
 vi.mock("@/hooks/useSlotAvailability", () => ({
   useSlotAvailability: () => ({ counts: {}, isFull: () => false, bookedIn: () => 0, refresh: h.refresh }),
 }));
@@ -82,7 +87,7 @@ const baseDoctor = () => ({
 describe("BookingWidget online payment (test payments)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    h.mode = { mode: "mock", isMock: true, unavailable: false };
+    h.mode = { mode: "mock", isMock: true, isTest: true, unavailable: false };
     h.approve.mockImplementation(async () => approved());
     h.doctor = baseDoctor();
     mock.current = createTableMock();
@@ -101,7 +106,7 @@ describe("BookingWidget online payment (test payments)", () => {
     expect(h.approve).toHaveBeenCalledWith("pay-1");
     expect(verifyCalls()).toHaveLength(1);
     expect(verifyCalls()[0][1].body).toEqual({
-      payment_id: "pay-1", razorpay_order_id: "order_1", razorpay_payment_id: "pay_rzp_1", razorpay_signature: "sig",
+      payment_id: "pay-1", order_id: "order_1", razorpay_order_id: "order_1", razorpay_payment_id: "pay_rzp_1", razorpay_signature: "sig",
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(h.toastSuccess).toHaveBeenCalled();
@@ -217,7 +222,7 @@ describe("BookingWidget when online payments are unavailable", () => {
 describe("BookingWidget paid booking refused after payment", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    h.mode = { mode: "mock", isMock: true, unavailable: false };
+    h.mode = { mode: "mock", isMock: true, isTest: true, unavailable: false };
     h.approve.mockImplementation(async () => approved());
     h.doctor = baseDoctor();
     mock.current = createTableMock();
@@ -240,5 +245,66 @@ describe("BookingWidget paid booking refused after payment", () => {
     expect(screen.getByText(/please do not pay again/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Check payment status" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry Payment" })).not.toBeInTheDocument();
+  });
+});
+
+describe("BookingWidget online payment (Easebuzz)", () => {
+  const CHECKOUT = { provider: "easebuzz", key: "KEY", env: "test", access_key: "acc_1" };
+  const EBZ_ORDER = { payment_id: "pay-2", order_id: "DYBAAAAAAAAAAAAAAAAAAAA", amount: 75000, currency: "INR", mode: "easebuzz", checkout: CHECKOUT };
+  const EBZ_RESPONSE = { razorpay_order_id: EBZ_ORDER.order_id, razorpay_payment_id: "E123", razorpay_signature: "h" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.mode = { mode: "easebuzz", isMock: false, isEasebuzz: true, gatewayEnv: "test", isTest: true, unavailable: false };
+    h.doctor = baseDoctor();
+    mock.current = createTableMock();
+    h.ebz.mockImplementation(async () => ({ ok: true, response: EBZ_RESPONSE }));
+  });
+
+  it("opens the Easebuzz checkout (never the test approval) and confirms through verify-payment", async () => {
+    invokeBy({
+      "create-payment-order": () => ({ data: EBZ_ORDER, error: null }),
+      "verify-payment": () => ({ data: VERIFIED, error: null }),
+    });
+    render(<BookingWidget />);
+    await gotoReview();
+    payNow();
+    expect(await screen.findByText("Booking Successful!")).toBeInTheDocument();
+    expect(orderCalls()[0][1].body.return_url).toMatch(/^http/);
+    expect(h.ebz).toHaveBeenCalledWith(EBZ_ORDER.order_id, CHECKOUT);
+    expect(h.approve).not.toHaveBeenCalled();
+    expect(verifyCalls()[0][1].body).toMatchObject({ payment_id: "pay-2", order_id: EBZ_ORDER.order_id });
+  });
+
+  it("a cancelled checkout shows the failure screen without verifying, and Retry starts a fresh order", async () => {
+    h.ebz.mockImplementationOnce(async () => ({ ok: false, cancelled: true, message: "Payment cancelled. No money was taken." }));
+    invokeBy({
+      "create-payment-order": () => ({ data: EBZ_ORDER, error: null }),
+      "verify-payment": () => ({ data: VERIFIED, error: null }),
+    });
+    render(<BookingWidget />);
+    await gotoReview();
+    payNow();
+    expect(await screen.findByText("Payment cancelled. No money was taken.")).toBeInTheDocument();
+    expect(verifyCalls()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Retry Payment" }));
+    expect(await screen.findByText("Booking Successful!")).toBeInTheDocument();
+    expect(orderCalls()).toHaveLength(2);
+  });
+
+  it("a payment Easebuzz reports as failed offers a clean retry, not 'may have gone through'", async () => {
+    invokeBy({
+      "create-payment-order": () => ({ data: EBZ_ORDER, error: null }),
+      "verify-payment": () => ({
+        data: null,
+        error: { context: { status: 402, json: async () => ({ ok: false, code: "PAYMENT_FAILED", error: "The payment did not go through. No money was taken; please try again." }) } },
+      }),
+    });
+    render(<BookingWidget />);
+    await gotoReview();
+    payNow();
+    expect(await screen.findByText(/The payment did not go through/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry Payment" })).toBeInTheDocument();
+    expect(screen.queryByText(/may have gone through/i)).not.toBeInTheDocument();
   });
 });

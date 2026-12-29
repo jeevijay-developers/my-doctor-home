@@ -7,7 +7,7 @@ vi.mock("@/hooks/useCustomPlan", () => ({
 }));
 const { invokeMock, practState, toastError, modeState } = vi.hoisted(() => ({
   toastError: vi.fn(),
-  modeState: { value: { mode: "mock", isMock: true, unavailable: false } as { mode: string; isMock: boolean; unavailable: boolean } },
+  modeState: { value: { mode: "mock", isMock: true, isTest: true, unavailable: false } as { mode: string; isMock: boolean; isTest?: boolean; unavailable: boolean } },
   invokeMock: vi.fn(),
   practState: { value: { active: [] as unknown[], access: null as null | Record<string, unknown> } as { active: unknown[]; access: null | Record<string, unknown>; isMulti?: boolean; loading?: boolean } },
 }));
@@ -32,7 +32,7 @@ describe("UpgradeCheckoutDialog", () => {
     invokeMock.mockReset();
     practState.value = { active: [], access: null, isMulti: false, loading: false };
     toastError.mockReset();
-    modeState.value = { mode: "mock", isMock: true, unavailable: false };
+    modeState.value = { mode: "mock", isMock: true, isTest: true, unavailable: false };
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -71,10 +71,10 @@ describe("UpgradeCheckoutDialog", () => {
     invokeMock.mockImplementation(approve());
     openAndPay();
 
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create-plan-upgrade-order", { body: { target_tier: "premium" } }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create-plan-upgrade-order", { body: { target_tier: "premium", return_url: expect.any(String) } }));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("mock-simulate-payment", { body: { payment_id: "pay-row-1", result: "success" } }));
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("verify-plan-upgrade-payment", {
-      body: { payment_id: "pay-row-1", razorpay_order_id: "order_mock_1", razorpay_payment_id: "pay_mock_1", razorpay_signature: "sig_mock_1" },
+      body: { payment_id: "pay-row-1", order_id: "order_mock_1", razorpay_order_id: "order_mock_1", razorpay_payment_id: "pay_mock_1", razorpay_signature: "sig_mock_1" },
     }));
     expect(screen.queryByText(/mock payment gateway/i)).not.toBeInTheDocument();
     await vi.advanceTimersByTimeAsync(1000);
@@ -91,7 +91,7 @@ describe("UpgradeCheckoutDialog", () => {
     expect(screen.getByRole("radio", { name: /annual/i })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText(/pay ₹25,000 for one year/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /pay ₹25,000 & upgrade/i }));
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create-plan-upgrade-order", { body: { target_tier: "premium", billing_period: "annual" } }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create-plan-upgrade-order", { body: { target_tier: "premium", billing_period: "annual", return_url: expect.any(String) } }));
   });
 
   it("shows the Test mode badge while test payments are on", () => {
@@ -158,7 +158,7 @@ describe("UpgradeCheckoutDialog", () => {
       invokeMock.mockResolvedValue({ data: null, error: new Error("stop") });
       open();
       fireEvent.click(screen.getByRole("button", { name: /pay .* upgrade/i }));
-      await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create-plan-upgrade-order", { body: { target_tier: "premium" } }));
+      await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("create-plan-upgrade-order", { body: { target_tier: "premium", return_url: expect.any(String) } }));
     });
   });
 });

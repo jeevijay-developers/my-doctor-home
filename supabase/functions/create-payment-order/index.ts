@@ -1,14 +1,23 @@
 // Step 1 of the pay-first patient booking flow.
 // Patient selects doctor/service/slot -> this function validates everything server-side,
-// resolves the authoritative service/consultation price from Postgres and creates a
-// TEST order. Doctylia takes no commission: the doctor's share is the full amount. No payment gateway is connected: the order is a mock (is_mock true) that
-// the client approves through mock-simulate-payment and confirms with verify-payment.
+// resolves the authoritative service/consultation price from Postgres and creates the order.
+// Doctylia takes no commission: the doctor's share is the full amount.
+//
+// PAYMENT_MODE=easebuzz: an Easebuzz order (txnid) is created with split_payments sending the full
+//   amount to the clinic's Easebuzz split label (doctor_payment_routing). On live keys a clinic with
+//   no label cannot take online payments (fail closed: patient money must never land in Doctylia's
+//   account by accident). On TEST keys a missing label only skips the split, so the flow can be tried.
+//   The browser opens the Easebuzz checkout with the returned access key; verify-payment (or the
+//   easebuzz-callback webhook) confirms it with Easebuzz and creates the appointment.
+// PAYMENT_MODE=mock: a test order the client approves through mock-simulate-payment.
+// Anything else: 503 PAYMENTS_UNAVAILABLE.
 //
 // Key security rules enforced here:
 // - Amount is NEVER trusted from the frontend — resolved from DB (`services` / `website_settings` / `profiles`)
-// - Works ONLY when PAYMENT_MODE=mock is set explicitly; otherwise 503 PAYMENTS_UNAVAILABLE.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isExplicitMockMode, paymentsUnavailable, mockId, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { isExplicitMockMode, isEasebuzzMode, paymentsUnavailable, mockId, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { returnUrl as easebuzzReturnUrl, checkoutPayload, easebuzzConfig, initiatePayment, newTxnId } from "../_shared/easebuzz.ts";
+import { safeReturnUrl } from "../_shared/cors.ts";
 import { clientIp, enforceRateLimit } from "../_shared/rateLimit.ts";
 import {
   isAmountMatchingServerPrice,
@@ -53,8 +62,10 @@ Deno.serve(async (req) => {
   const preflight = beginPaymentRequest(req);
   if (preflight) return preflight;
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
-  // Fail closed: test payments exist only while PAYMENT_MODE=mock is set on purpose.
-  if (!isExplicitMockMode()) return paymentsUnavailable();
+  // Fail closed: payments exist only while PAYMENT_MODE is set on purpose.
+  const mock = isExplicitMockMode();
+  const easebuzz = !mock && isEasebuzzMode();
+  if (!mock && !easebuzz) return paymentsUnavailable();
 
   const ip = clientIp(req);
   const limited = await enforceRateLimit(admin, {
@@ -65,8 +76,13 @@ Deno.serve(async (req) => {
   if (limited) return limited;
 
   let booking: Partial<BookingPayload>;
+  let returnUrl: string | null = null;
   try {
-    booking = await req.json();
+    const raw = await req.json();
+    // Where Easebuzz sends the browser back if its checkout leaves our page (one of our origins only).
+    returnUrl = safeReturnUrl(raw?.return_url);
+    const { return_url: _ignored, ...rest } = raw ?? {};
+    booking = rest;
   } catch {
     return json(400, { error: "Bad request" });
   }
@@ -183,6 +199,81 @@ Deno.serve(async (req) => {
   const grossPaise = Math.round(serverPrice * 100);
   const grossAmount = grossPaise / 100;
 
+  if (easebuzz) {
+    const cfg = easebuzzConfig()!;
+
+    // Split: the full amount goes to the clinic's own Easebuzz settlement label.
+    const { data: routing, error: routingErr } = await admin
+      .from("doctor_payment_routing")
+      .select("easebuzz_split_label")
+      .eq("doctor_id", booking.doctor_id)
+      .maybeSingle();
+    if (routingErr) return json(500, { error: "Could not prepare the payment. Please try again." });
+    const splitLabel = routing?.easebuzz_split_label ?? null;
+    if (!splitLabel && cfg.env === "prod") {
+      return json(400, {
+        error: "ONLINE_PAYMENT_NOT_SET_UP",
+        message: "Online payment is not set up for this clinic yet. Please book and pay at the clinic, or call the clinic.",
+      });
+    }
+    const split = splitLabel ? { [splitLabel]: Number((grossPaise / 100).toFixed(2)) } : null;
+
+    const txnid = newTxnId("DYB");
+    const { data: paymentRow, error: insErr } = await admin.from("payments").insert({
+      doctor_id: booking.doctor_id,
+      appointment_id: null,
+      service_id: serviceRow?.id ?? null,
+      razorpay_order_id: txnid,
+      amount: grossAmount,
+      commission_percent: 0,
+      commission_amount: 0,
+      doctor_share: grossAmount,
+      currency: "INR",
+      status: "created",
+      transfer_status: split ? "split" : "pending",
+      raw_response: {
+        gateway: "easebuzz",
+        env: cfg.env,
+        order_id: txnid,
+        amount: grossPaise,
+        split,
+        return_url: returnUrl,
+      },
+      pending_booking: authoritativeBooking,
+      is_mock: false,
+      gateway: "easebuzz",
+    }).select("id").single();
+    if (insErr) return json(500, { error: insErr.message });
+
+    const started = await initiatePayment(cfg, {
+      txnid,
+      amountPaise: grossPaise,
+      productinfo: "Doctor appointment",
+      firstname: booking.patient_name!,
+      email: booking.patient_email ?? "",
+      phone: booking.patient_phone!,
+      surl: easebuzzReturnUrl(),
+      furl: easebuzzReturnUrl(),
+      udf1: "booking",
+      udf2: paymentRow.id,
+      split,
+    });
+    if (!started.ok) {
+      console.error("create-payment-order: easebuzz initiate failed", { paymentId: paymentRow.id, error: started.error });
+      await admin.from("payments").delete().eq("id", paymentRow.id).eq("status", "created");
+      return json(502, { error: "We couldn't start the payment. Please try again in a moment." });
+    }
+
+    return json(200, {
+      order_id: txnid,
+      amount: grossPaise,
+      currency: "INR",
+      payment_id: paymentRow.id,
+      mode: "easebuzz",
+      checkout: checkoutPayload(cfg, started.accessKey),
+    });
+  }
+
   // ---- TEST ORDER (no gateway) ----
   const orderId = mockId("order");
 
@@ -208,6 +299,7 @@ Deno.serve(async (req) => {
     },
     pending_booking: authoritativeBooking,
     is_mock: true,
+    gateway: "mock",
   }).select("id").single();
   if (insErr) return json(500, { error: insErr.message });
 

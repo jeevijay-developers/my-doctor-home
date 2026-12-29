@@ -18,6 +18,8 @@ import { isOnlineConsultationOffered } from "@/lib/doctorSite/onlineConsultation
 import { usePaymentMode } from "@/hooks/usePaymentMode";
 import TestModeBadge from "@/components/shared/TestModeBadge";
 import { approveTestPayment } from "@/lib/testPayment";
+import { isEasebuzzCheckout, openEasebuzzCheckout, readEasebuzzReturn, verifyWithRetry, type EasebuzzCheckoutData } from "@/lib/payments/easebuzzCheckout";
+import { useManageDialog } from "@/components/doctor/manage/ManageDialogContext";
 import AppointmentSlip from "./AppointmentSlip";
 import PaymentSlip from "./PaymentSlip";
 import { generateTimeSlots, DEFAULT_SLOT_DURATION_MINUTES, DEFAULT_ADVANCE_BOOKING_DAYS } from "@/lib/timeSlots";
@@ -81,6 +83,8 @@ type CachedOrder = {
   currency: string;
   /** Fingerprint of the booking details this order was created for (see bookingKey). */
   key: string;
+  /** Easebuzz checkout data; absent for test (mock) orders. */
+  checkout?: EasebuzzCheckoutData | null;
 };
 
 type CheckoutResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
@@ -91,7 +95,8 @@ const MULTI_STEP_LABELS = ["Doctor", ...STEP_LABELS];
 
 const BookingWidget = () => {
   const { profile, services, settings, workingHours, allWorkingHours, bookablePractitioners, soleBookable, refreshPractitioners, isMultiDoctor, isPremium, hasFeature, servicePractitioners } = useDoctorData();
-  const { isMock: paymentModeIsMock, unavailable: paymentModeUnavailable } = usePaymentMode();
+  const { isTest: paymentModeIsTest, unavailable: paymentModeUnavailable } = usePaymentMode();
+  const manageDialog = useManageDialog();
   // Set when the server answers PAYMENTS_UNAVAILABLE even though the mode check said otherwise.
   const [gatewayDown, setGatewayDown] = useState(false);
   const paymentsUnavailable = paymentModeUnavailable || gatewayDown;
@@ -777,15 +782,16 @@ const BookingWidget = () => {
     };
 
     const { data: orderData, error: orderErr } = await supabase.functions.invoke("create-payment-order", {
-      body: bookingPayload,
+      // return_url: where Easebuzz sends the patient back if its checkout leaves this page.
+      body: { ...bookingPayload, return_url: `${window.location.origin}${window.location.pathname}` },
     });
 
     if (orderErr || !orderData?.order_id) {
       const message = await edgeFunctionErrorMessage(orderErr, "Online payment isn't available right now.");
       let refusalText: string | null = null;
       const unavailableStatus = (orderErr as { context?: { status?: number } } | null)?.context?.status === 503;
-      if (unavailableStatus || message.includes("PAYMENTS_UNAVAILABLE") || /not available right now/i.test(message)) {
-        // Online payment is switched off: say so and let the patient book and pay at the clinic.
+      if (unavailableStatus || message.includes("PAYMENTS_UNAVAILABLE") || /not available right now/i.test(message) || /not set up for this clinic/i.test(message)) {
+        // Online payment is switched off (or not set up for this clinic): let the patient book and pay at the clinic.
         setGatewayDown(true);
         setStep(4);
       } else if (message.includes("SLOT_FULL")) {
@@ -821,23 +827,28 @@ const BookingWidget = () => {
       order_id: orderData.order_id,
       amount: orderData.amount,
       currency: orderData.currency,
+      checkout: isEasebuzzCheckout(orderData.checkout) ? orderData.checkout : null,
     };
     setCachedOrder(order);
     return order;
   };
 
-  // Verifies an approved test payment with the server. The appointment is created ONLY inside
-  // verify-payment, after the signature is checked, so a failed payment never books anything
-  // and a successful one can never be applied twice (idempotent on payment_id).
+  // Verifies the payment with the server. The appointment is created ONLY inside verify-payment,
+  // after the server has confirmed the payment (with Easebuzz itself, or the test signature), so a
+  // failed payment never books anything and a successful one can never be applied twice
+  // (idempotent on payment_id). While Easebuzz still reports "processing" we ask again a few times.
   const handleCheckoutResult = async (order: CachedOrder, response: CheckoutResponse) => {
-    const { data: verifyData, error: verifyErr } = await supabase.functions.invoke("verify-payment", {
-      body: {
-        payment_id: order.payment_id,
-        razorpay_order_id: response.razorpay_order_id,
-        razorpay_payment_id: response.razorpay_payment_id,
-        razorpay_signature: response.razorpay_signature,
-      },
-    });
+    const { data: verifyData, error: verifyErr } = await verifyWithRetry(() =>
+      supabase.functions.invoke("verify-payment", {
+        body: {
+          payment_id: order.payment_id,
+          order_id: order.order_id,
+          razorpay_order_id: response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature,
+        },
+      }),
+    );
 
     if (verifyErr || !verifyData?.ok || !verifyData?.appointment) {
       const fallback = "Payment verification failed. Please contact the clinic with your payment ID.";
@@ -854,6 +865,16 @@ const BookingWidget = () => {
         }
       } else if (!verifyErr && body?.error) {
         message = String(body.message || body.error);
+      } else if (!verifyErr && (body as { pending?: unknown } | null)?.pending) {
+        message = String(body?.message || "Your payment is still being processed.");
+      }
+      // A definite "the payment did not go through" (Easebuzz said failed/cancelled): nothing was
+      // taken, so offer a clean retry with a fresh order (an Easebuzz order can be paid only once).
+      const code = String((body as { code?: unknown } | null)?.code ?? "");
+      if (code === "PAYMENT_FAILED" || code === "PAYMENT_CANCELLED") {
+        setCachedOrder(null);
+        handleCheckoutFailure(message);
+        return;
       }
       setPaymentFailureMessage(message);
       setRefundPending(
@@ -876,7 +897,7 @@ const BookingWidget = () => {
       paidAt: verifyData.appointment.created_at ?? null,
     });
     setCachedOrder(null);
-    toast.success("Test payment successful! Your appointment is confirmed.");
+    toast.success(paymentModeIsTest ? "Test payment successful! Your appointment is confirmed." : "Payment successful! Your appointment is confirmed.");
     finalizeConfirmed(verifyData.appointment.id, verifyData.appointment.token_number, "paid");
     setSubmitting(false);
   };
@@ -890,9 +911,20 @@ const BookingWidget = () => {
     setSubmitting(false);
   };
 
-  // Test payments: approve the order automatically (no popup, no money moves), then verify it
-  // through the normal path so the real booking effect is applied.
+  // Easebuzz orders open the Easebuzz checkout; test (mock) orders are approved automatically (no
+  // popup, no money moves). Either way the result is then verified through the normal path.
   const runPayment = async (order: CachedOrder) => {
+    if (order.checkout) {
+      const outcome = await openEasebuzzCheckout(order.order_id, order.checkout);
+      if (outcome.ok === false) {
+        // A cancelled/unopened Easebuzz order is not reused: Retry starts a fresh one.
+        setCachedOrder(null);
+        handleCheckoutFailure(outcome.message);
+        return;
+      }
+      await handleCheckoutResult(order, outcome.response);
+      return;
+    }
     const approval = await approveTestPayment(order.payment_id);
     if (approval.ok === false) {
       handleCheckoutFailure(approval.message);
@@ -913,6 +945,30 @@ const BookingWidget = () => {
     if (!order) { setSubmitting(false); return; }
     await runPayment(order);
   };
+
+  // Back from an Easebuzz redirect (?ebz_kind=booking&...): the booking details on this page are
+  // gone, so confirm the payment and open "My appointment" with the new booking's token.
+  useEffect(() => {
+    const ret = readEasebuzzReturn("booking");
+    if (!ret) return;
+    (async () => {
+      const { data, error } = await verifyWithRetry(() =>
+        supabase.functions.invoke("verify-payment", { body: { payment_id: ret.paymentId, order_id: ret.orderId } }),
+      );
+      if (!error && data?.ok && data?.appointment?.token_number) {
+        toast.success("Payment successful! Your appointment is confirmed.", { description: `Booking ID: ${data.appointment.token_number}` });
+        manageDialog?.open({ token: data.appointment.token_number });
+        return;
+      }
+      if (!error && data?.pending) {
+        toast.info("Your payment is still being processed. You will get a confirmation shortly.");
+        return;
+      }
+      const message = await edgeFunctionErrorMessage(error, "We could not confirm your payment. If money was taken, please contact the clinic.");
+      toast.error("Payment not confirmed", { description: message });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Bring the patient to the result (and announce it) when a booking is confirmed or payment fails.
   useEffect(() => {
@@ -1112,7 +1168,7 @@ const BookingWidget = () => {
         <div className={resultCard} role="alert">
           <XCircle aria-hidden="true" className="h-12 w-12 text-ds-danger" strokeWidth={1.5} />
           <h2 id="booking-heading" tabIndex={-1} className="mt-5 flex flex-wrap items-center gap-3 font-ds-display text-ds-h2 font-medium outline-none">
-            Payment Failed {paymentModeIsMock && <TestModeBadge />}
+            Payment Failed {paymentModeIsTest && <TestModeBadge />}
           </h2>
           <p className="mt-2 text-ds-body text-ds-ink-2">{paymentFailureMessage || "Your payment could not be completed."}</p>
 
@@ -1571,7 +1627,7 @@ const BookingWidget = () => {
   const renderReview = () => (
     <div className="space-y-6">
       <h3 className="flex flex-wrap items-center gap-3 font-ds-display text-ds-h3 font-medium">
-        Review Booking Summary {paymentModeIsMock && <TestModeBadge />}
+        Review Booking Summary {paymentModeIsTest && <TestModeBadge />}
       </h3>
       <p className="-mt-3 text-ds-small text-ds-ink-2">Please review your details before payment.</p>
 

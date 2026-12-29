@@ -1,13 +1,22 @@
-// Step 2 of the pay-first patient booking flow — signature verification and
-// appointment creation. Records the payment in
-// doctor_ledger (no platform commission: the doctor share is the full amount). (Invoices are created by the DB trigger once the visit is
-// completed and paid.)
+// Step 2 of the pay-first patient booking flow: confirm the payment, then create the appointment
+// (in _shared/bookingSettlement.ts) and record it in doctor_ledger (no platform commission: the
+// doctor share is the full amount). Invoices are created by the DB trigger once the visit is
+// completed and paid.
 //
-// Test payments only: a real HMAC check against the mock secret, then the real
-// appointment is created. Works ONLY when PAYMENT_MODE=mock is set explicitly;
-// otherwise 503 PAYMENTS_UNAVAILABLE.
+// Easebuzz orders (payments.gateway = 'easebuzz'): the browser sends only { payment_id, order_id };
+//   we ask Easebuzz ourselves (transaction retrieve + reverse hash) and never trust the browser's
+//   result. Answers 202 PAYMENT_PENDING while Easebuzz is still processing, 402 when it failed or
+//   was cancelled. easebuzz-callback (Easebuzz's redirect/webhook) runs the same settlement, so
+//   whichever arrives first books the appointment and the other answers with the same booking.
+// Mock orders (PAYMENT_MODE=mock): a real HMAC check against the mock secret.
+// This endpoint is unauthenticated and the ids are not secret, so nothing here may reveal or
+// alter another patient's order on a bad request.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { hmacHex, timingSafeEqualHex, MOCK_SIGNING_SECRET, isExplicitMockMode, paymentsUnavailable, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { hmacHex, timingSafeEqualHex, MOCK_SIGNING_SECRET, isExplicitMockMode, isEasebuzzMode, paymentsUnavailable, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { easebuzzConfig } from "../_shared/easebuzz.ts";
+import { BOOKING_PAYMENT_COLUMNS, type BookingPaymentRow, isBookingClaimable, isBookingSettled, settleBookingPayment } from "../_shared/bookingSettlement.ts";
+import { settleEasebuzzBooking } from "../_shared/easebuzzSettle.ts";
+import { clientIp, enforceRateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -18,7 +27,9 @@ Deno.serve(async (req) => {
   const preflight = beginPaymentRequest(req);
   if (preflight) return preflight;
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
-  if (!isExplicitMockMode()) return paymentsUnavailable();
+  const mock = isExplicitMockMode();
+  const easebuzz = isEasebuzzMode();
+  if (!mock && !easebuzz) return paymentsUnavailable();
 
   let body: any;
   try {
@@ -26,222 +37,53 @@ Deno.serve(async (req) => {
   } catch {
     return json(400, { error: "Bad request" });
   }
-  const { payment_id, razorpay_order_id, razorpay_payment_id, razorpay_signature } = body || {};
-  if (!payment_id || !razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-    return json(400, { error: "payment_id, razorpay_order_id, razorpay_payment_id and razorpay_signature are required" });
+  const payment_id = body?.payment_id;
+  // order_id is the gateway order (Easebuzz txnid); razorpay_order_id is the older name for it.
+  const order_id = body?.order_id ?? body?.razorpay_order_id;
+  if (!payment_id || !order_id) {
+    return json(400, { error: "payment_id and order_id are required" });
   }
 
-  const { data: payment, error: payErr } = await admin
+  const { data: row, error: payErr } = await admin
     .from("payments")
-    .select("id, doctor_id, service_id, amount, status, razorpay_order_id, razorpay_signature, appointment_id, pending_booking, is_mock")
+    .select(`${BOOKING_PAYMENT_COLUMNS}, raw_response`)
     .eq("id", payment_id)
-    .eq("razorpay_order_id", razorpay_order_id)
+    .eq("razorpay_order_id", order_id)
     .maybeSingle();
   if (payErr) return json(500, { error: payErr.message });
-  if (!payment) return json(404, { error: "No matching order found" });
+  if (!row) return json(404, { error: "No matching order found" });
+  const payment = row as BookingPaymentRow & { raw_response: unknown };
 
-  // Only a fresh (created), retryable (failed) or captured-but-not-yet-claimed
-  // order can be processed. Anything else — refunded, abandoned, a captured order that
-  // this endpoint already claimed (razorpay_signature set) — is never re-confirmed.
-  const settled = payment.status === "captured" && payment.appointment_id;
-  const claimable =
-    payment.status === "created" || payment.status === "failed" ||
-    (payment.status === "captured" && !payment.appointment_id && !payment.razorpay_signature);
-  if (!settled && !claimable) {
+  if (!isBookingSettled(payment) && !isBookingClaimable(payment)) {
     return json(409, { error: "This payment can no longer be verified" });
   }
 
-  // Signature verification against the mock secret. This endpoint is
-  // unauthenticated and the ids are not secret, so a bad signature is rejected
-  // read-only (it must never alter, or reveal, another patient's order).
-  // Only mock orders exist: anything else is refused.
-  if (!payment.is_mock) return json(400, { error: "This payment cannot be verified" });
-  const expectedSecret = MOCK_SIGNING_SECRET;
-  const expectedSignature = await hmacHex(expectedSecret, `${razorpay_order_id}|${razorpay_payment_id}`);
+  // ---- Easebuzz ----
+  if (payment.gateway === "easebuzz") {
+    const cfg = easebuzzConfig();
+    if (!cfg) return paymentsUnavailable();
+    // Each call asks Easebuzz once; keep a stranger from hammering the gateway with known ids.
+    const limited = await enforceRateLimit(admin, { key: `verify-payment:ip:${clientIp(req)}`, limit: 60, windowSeconds: 10 * 60 });
+    if (limited) return limited;
+    const outcome = await settleEasebuzzBooking(admin, cfg, payment);
+    return json(outcome.status, outcome.body);
+  }
+
+  // ---- Mock (test payments) ----
+  if (!payment.is_mock || !mock) return json(400, { error: "This payment cannot be verified" });
+  const { razorpay_payment_id, razorpay_signature } = body || {};
+  if (!razorpay_payment_id || !razorpay_signature) {
+    return json(400, { error: "razorpay_payment_id and razorpay_signature are required for test payments" });
+  }
+  const expectedSignature = await hmacHex(MOCK_SIGNING_SECRET, `${order_id}|${razorpay_payment_id}`);
   if (!timingSafeEqualHex(expectedSignature, razorpay_signature)) {
     console.warn("verify-payment: signature mismatch", { payment_id });
     return json(400, { error: "Signature verification failed" });
   }
-
-  // Idempotent: already verified (signature is valid, so the token may be returned).
-  if (settled) {
-    const { data: appt } = await admin
-      .from("appointments")
-      .select("id, token_number, status, payment_status, created_at")
-      .eq("id", payment.appointment_id)
-      .maybeSingle();
-    return json(200, {
-      ok: true,
-      already_verified: true,
-      appointment: appt,
-      payment: {
-        id: payment.id,
-        razorpay_payment_id,
-        amount: payment.amount,
-        commission_percent: 0,
-        commission_amount: 0,
-        doctor_share: payment.amount,
-      },
-    });
-  }
-
-  const booking = payment.pending_booking as {
-    doctor_id: string; patient_name: string; patient_phone: string;
-    patient_age?: number | null; patient_gender?: string | null;
-    patient_email?: string | null; service_id?: string | null; service_name: string;
-    appointment_type: "clinic" | "online"; date: string;
-    time_slot: string; amount: number; chief_complaint?: string | null;
-    practitioner_id?: string | null;
-  } | null;
-
-  if (!booking) {
-    await admin.from("payments").update({ status: "captured", razorpay_payment_id, razorpay_signature, needs_refund: true }).eq("id", payment.id).in("status", ["created", "failed", "captured"]).is("razorpay_signature", null);
-    console.error("verify-payment: payment captured but pending_booking missing for", payment.id);
-    return json(500, { error: "Payment captured but booking details were lost — please contact support with your payment ID." });
-  }
-
-  // Atomic claim: a conditional UPDATE ... WHERE status IN (created, failed, captured) AND razorpay_signature IS NULL
-  // RETURNING.
-  // Only the request that flips the row proceeds to insert the appointment, so a double
-  // click or a client retry can never create two appointments.
-  const { data: claimed, error: claimErr } = await admin
-    .from("payments")
-    .update({ status: "captured", razorpay_payment_id, razorpay_signature })
-    .eq("id", payment.id)
-    .in("status", ["created", "failed", "captured"])
-    .is("razorpay_signature", null)
-    .select("id");
-  if (claimErr) return json(500, { error: "Could not process the payment. Please retry." });
-  if (!claimed || claimed.length === 0) {
-    return json(409, { error: "This payment is already being processed" });
-  }
-
-  // Unguessable booking token (same alphabet/length as src/lib/bookingToken.ts): it is the only
-  // secret behind the patient's manage-appointment link.
-  const TOKEN_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  const tkn = "T" + Array.from(crypto.getRandomValues(new Uint8Array(7)), (b) => TOKEN_ALPHABET[b % TOKEN_ALPHABET.length]).join("");
-  const gross = Number(payment.amount ?? booking.amount ?? 0);
-  // Doctylia takes no commission, whatever an older pending order may have recorded.
-  const commissionPercent = 0;
-  const commissionAmount = 0;
-  const doctorShare = gross;
-
-  const { data: appt, error: apptErr } = await admin
-    .from("appointments")
-    .insert({
-      doctor_id: booking.doctor_id,
-      // Chosen at order time. Older pending payments have none: the DB fills it then.
-      practitioner_id: booking.practitioner_id ?? undefined,
-      patient_name: booking.patient_name,
-      patient_phone: booking.patient_phone,
-      patient_age: booking.patient_age ?? null,
-      patient_gender: booking.patient_gender ?? null,
-      patient_email: booking.patient_email ?? null,
-      service_name: booking.service_name,
-      appointment_type: booking.appointment_type,
-      date: booking.date,
-      time_slot: booking.time_slot,
-      amount: gross,
-      token_number: tkn,
-      chief_complaint: booking.chief_complaint ?? null,
-      status: "confirmed",
-      payment_status: "paid",
-      payment_gateway: "razorpay_mock",
-      gateway_order_id: razorpay_order_id,
-      gateway_payment_id: razorpay_payment_id,
-      gateway_signature: razorpay_signature,
-    })
-    .select("id, token_number, status, payment_status, created_at")
-    .single();
-
-  if (apptErr) {
-    const { error: refundFlagErr } = await admin.from("payments").update({ status: "captured", razorpay_payment_id, razorpay_signature, needs_refund: true }).eq("id", payment.id);
-    if (refundFlagErr) {
-      console.error("verify-payment: needs_refund update failed", { paymentId: payment.id, code: refundFlagErr.code, message: refundFlagErr.message });
-    }
-    const msg = apptErr.message ?? "";
-    const doctorUnavailable = ["SEAT_LIMIT", "PRACTITIONER_NOT_BOOKABLE", "PRACTITIONER_REQUIRED", "PRACTITIONER_MISMATCH"].some((c) => msg.includes(c));
-    const code = doctorUnavailable ? "DOCTOR_UNAVAILABLE"
-      : msg.includes("SLOT_FULL") ? "SLOT_FULL"
-      : msg.includes("SLOT_IN_PAST") ? "SLOT_IN_PAST"
-      : "APPOINTMENT_CREATE_FAILED";
-    console.error("verify-payment appointment insert failed:", code, msg, { paymentId: payment.id });
-
-    // Tell the clinic owner a paid booking needs a refund or a rebooking. Best effort: this must
-    // never throw or alter the response (the 'booking_refund' type may not be allowed by the
-    // table's CHECK yet, in which case the insert fails and is only logged).
-    try {
-      const { error: notifyErr } = await admin.from("notifications").insert({
-        doctor_id: booking.doctor_id,
-        recipient_user_id: booking.doctor_id,
-        source_type: "booking_refund",
-        title: "A paid booking needs attention",
-        message: "A patient paid but the booking could not be confirmed. Open Billing to refund or rebook.",
-      });
-      if (notifyErr) {
-        console.error("verify-payment: refund notification failed", { paymentId: payment.id, code: notifyErr.code, message: notifyErr.message });
-      }
-    } catch (e) {
-      console.error("verify-payment: refund notification threw", { paymentId: payment.id, error: String(e) });
-    }
-
-    return json(409, {
-      error: code,
-      message: doctorUnavailable
-        ? "Your payment was received, but this doctor is no longer available for online booking. Our team will contact you to rebook or refund."
-        : "Your payment was received, but this slot is no longer available. Our team will contact you to reschedule or refund.",
-      refund_pending: true,
-      payment_id: payment.id,
-    });
-  }
-
-  // Update payment record with capture + appointment link
-  await admin
-    .from("payments")
-    .update({
-      status: "captured",
-      transfer_status: "processed",
-      razorpay_payment_id,
-      razorpay_signature,
-      appointment_id: appt.id,
-    })
-    .eq("id", payment.id);
-
-  // Insert doctor_ledger row (commission is always 0)
-  const month = new Date().toISOString().slice(0, 7);
-  const { error: ledgerErr } = await admin.from("doctor_ledger").insert({
-    doctor_id: booking.doctor_id,
-    payment_id: payment.id,
-    appointment_id: appt.id,
-    gross_amount: gross,
-    commission_percent: commissionPercent,
-    commission_amount: commissionAmount,
-    doctor_share: doctorShare,
-    month,
-    paid: true,
-    refunded: false,
+  const outcome = await settleBookingPayment(admin, payment, {
+    gatewayPaymentId: razorpay_payment_id,
+    signature: razorpay_signature,
+    gatewayLabel: "razorpay_mock",
   });
-  if (ledgerErr && !ledgerErr.message?.includes("duplicate")) {
-    console.error("verify-payment ledger error:", ledgerErr.message);
-  }
-
-  // No invoice here: an invoice exists only once the visit is completed AND paid, and the
-  // appointments trigger (invoice_on_appointment_billable -> ensure_invoice_for_appointment)
-  // creates it then. Inserting one at payment time would break that rule.
-
-  return json(200, {
-    ok: true,
-    appointment: appt,
-    payment: {
-      id: payment.id,
-      service_id: payment.service_id ?? booking.service_id ?? null,
-      razorpay_payment_id,
-      razorpay_order_id,
-      amount: gross,
-      commission_percent: commissionPercent,
-      commission_amount: commissionAmount,
-      doctor_share: doctorShare,
-      is_mock: payment.is_mock,
-    },
-  });
+  return json(outcome.status, outcome.body);
 });

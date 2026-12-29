@@ -9,6 +9,7 @@ import { usePaymentMode } from "@/hooks/usePaymentMode";
 import { toast } from "sonner";
 import { edgeFunctionErrorMessage } from "@/lib/edgeFunctionError";
 import { approveTestPayment } from "@/lib/testPayment";
+import { isEasebuzzCheckout, openEasebuzzCheckout, verifyWithRetry } from "@/lib/payments/easebuzzCheckout";
 import { paymentErrorInfo } from "@/lib/paymentErrors";
 import { TIER_LABELS, TIER_PRICES, hasNoActivePlan, getTierFeatures, getDoctorTierPrice, DEFAULT_APPOINTMENT_CAP } from "@/lib/planFeatures";
 import { usePlanPrices, planPricesToRecord } from "@/hooks/usePlanPrices";
@@ -23,6 +24,7 @@ import { formatDistanceToNow, parseISO } from "date-fns";
 type Order = {
   order_id: string; amount: number; currency: string; payment_id: string;
   list_amount?: number | null; discount_amount?: number | null; discount_source?: string | null; campaign_name?: string | null;
+  checkout?: unknown;
 };
 type CheckoutResponse = { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string };
 
@@ -35,7 +37,7 @@ const UpgradeCheckoutDialog = ({
 }) => {
   const { profile } = useProfile();
   const { appointmentsCap, standardCap } = usePlanAccess();
-  const { isMock, unavailable } = usePaymentMode();
+  const { isTest, unavailable } = usePaymentMode();
   const [unavailableNow, setUnavailableNow] = useState(false);
   const paymentsUnavailable = unavailable || unavailableNow;
   const { proPrice, premiumPrice, proAnnualPrice, premiumAnnualPrice, loading: pricesLoading } = usePlanPrices();
@@ -139,15 +141,24 @@ const UpgradeCheckoutDialog = ({
     // Only one verification may run at a time (a double click must not pay twice).
     if (verifying.current) return;
     verifying.current = true;
-    const { data, error } = await supabase.functions.invoke("verify-plan-upgrade-payment", {
-      body: {
-        payment_id: o.payment_id,
-        razorpay_order_id: response.razorpay_order_id,
-        razorpay_payment_id: response.razorpay_payment_id,
-        razorpay_signature: response.razorpay_signature,
-      },
-    });
+    const { data, error } = await verifyWithRetry(() =>
+      supabase.functions.invoke("verify-plan-upgrade-payment", {
+        body: {
+          payment_id: o.payment_id,
+          order_id: o.order_id,
+          razorpay_order_id: response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature,
+        },
+      }),
+    );
     verifying.current = false;
+    if (!error && data?.pending) {
+      // Easebuzz is still processing: the plan is applied by the webhook (or on the next check).
+      toast.info("Your payment is still being processed. Your plan will update as soon as it is confirmed.");
+      setBusy(false);
+      return;
+    }
     if (error || !data?.ok) {
       const info = await paymentErrorInfo(error, "Payment verification failed. Please contact support with your payment ID.");
       if (info.unavailable) setUnavailableNow(true);
@@ -175,7 +186,7 @@ const UpgradeCheckoutDialog = ({
     setTimeout(() => window.location.reload(), willBeScheduled ? 2000 : 900);
   };
 
-  // Test payments: order -> automatic approval -> verify, with no popup and no extra click.
+  // Easebuzz: order -> Easebuzz checkout -> verify. Test payments: order -> automatic approval -> verify.
   const startCheckout = async () => {
     if (busy || !checkoutReady || paymentsUnavailable) return;
     setBusy(true);
@@ -185,6 +196,8 @@ const UpgradeCheckoutDialog = ({
         target_tier: targetTier,
         ...(annual ? { billing_period: "annual" } : {}),
         ...(appliedCode && discountsAllowed ? { coupon_code: appliedCode } : {}),
+        // Where Easebuzz sends the browser back if its checkout leaves this page.
+        return_url: `${window.location.origin}${window.location.pathname}`,
       },
     });
     if (error || !data?.payment_id) {
@@ -204,6 +217,18 @@ const UpgradeCheckoutDialog = ({
     // The server's price is the truth: the button and total switch to it (it can differ from the preview).
     const charged = Number(o.amount) / 100;
     if (Number.isFinite(charged) && charged > 0) setServerAmount(charged);
+    if (isEasebuzzCheckout(o.checkout)) {
+      // The dialog must close first: an open modal blocks clicks on Easebuzz's payment window.
+      setOpen(false);
+      const outcome = await openEasebuzzCheckout(o.order_id, o.checkout);
+      if (outcome.ok === false) {
+        toast.error(outcome.message);
+        setBusy(false);
+        return;
+      }
+      await handleResult(o, outcome.response);
+      return;
+    }
     const approved = await approveTestPayment(o.payment_id);
     if (!("response" in approved)) {
       toast.error(approved.message);
@@ -220,7 +245,7 @@ const UpgradeCheckoutDialog = ({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 flex-wrap">
             {noActivePlan ? `Reactivate on ${toLabel}` : `${willBeScheduled ? "Schedule" : "Upgrade to"} ${toLabel}`}
-            {isMock && <TestModeBadge />}
+            {isTest && <TestModeBadge />}
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-3">

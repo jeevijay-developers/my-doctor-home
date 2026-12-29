@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { easebuzzConfig, merchantRefundId as makeMerchantRefundId, refundTransaction } from "../_shared/easebuzz.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -43,16 +44,42 @@ Deno.serve(async (req) => {
   if (!pendingPlan) return json(404, { error: "Pending plan not found or already processed" });
 
   let refunded = false;
+  let refundFailed = false;
   if (pendingPlan.payment_id) {
     const { data: payment } = await admin
       .from("plan_upgrade_payments")
-      .select("id, status, is_mock, amount")
+      .select("id, status, is_mock, amount, gateway, razorpay_payment_id, raw_response")
       .eq("id", pendingPlan.payment_id)
       .maybeSingle();
 
-    if (payment && payment.status === "captured") {
-      // No gateway is connected: the payment is marked refunded in the database only
-      // and no money moves (test payment), so `refunded` stays false.
+    if (payment && payment.status === "captured" && payment.gateway === "easebuzz") {
+      // Real money: ask Easebuzz to refund the full amount first. If it refuses, the payment stays
+      // captured and is flagged needs_refund (superadmin refunds it by hand); the plan stays cancelled.
+      const cfg = easebuzzConfig();
+      const merchantRefundId = makeMerchantRefundId(payment.id, 1);
+      const res = cfg && payment.razorpay_payment_id
+        ? await refundTransaction(cfg, { merchantRefundId, easepayid: payment.razorpay_payment_id, refundPaise: Math.round(Number(payment.amount) * 100) })
+        : { ok: false as const, error: cfg ? "no Easebuzz payment id" : "Easebuzz not configured" };
+      if (res.ok) {
+        const { error } = await admin.from("plan_upgrade_payments").update({
+          status: "refunded",
+          updated_at: new Date().toISOString(),
+          raw_response: { ...(payment.raw_response as object ?? {}), refunds: [{ merchant_refund_id: merchantRefundId, refund_id: res.refundId, amount: payment.amount, at: new Date().toISOString(), answer: res.raw }] },
+        }).eq("id", payment.id);
+        if (error) console.error("cancel-scheduled-plan: refund sent but the record update failed", { payment_id: payment.id, message: error.message });
+        refunded = true;
+      } else {
+        console.error("cancel-scheduled-plan: easebuzz refund failed", { payment_id: payment.id, error: res.error });
+        await admin.from("plan_upgrade_payments").update({
+          needs_refund: true,
+          needs_refund_reason: "cancel_refund_failed",
+          updated_at: new Date().toISOString(),
+        }).eq("id", payment.id);
+        refundFailed = true;
+      }
+    } else if (payment && payment.status === "captured") {
+      // Test (mock) payment: marked refunded in the database only and no money moves,
+      // so `refunded` stays false.
       // The seat-period cleanup is a DB trigger on this update, so a failed
       // update must not be treated as success.
       let markErr: { message?: string } | null = null;
@@ -84,6 +111,7 @@ Deno.serve(async (req) => {
       target_tier: pendingPlan.target_tier,
       payment_id: pendingPlan.payment_id,
       refunded,
+      refund_failed: refundFailed,
       cancelled_at: new Date().toISOString(),
     },
   });
@@ -94,6 +122,8 @@ Deno.serve(async (req) => {
     refunded,
     message: refunded
       ? "Scheduled plan cancelled. Your refund has been initiated and usually reaches you in 5-7 working days."
-      : "Scheduled plan cancelled.",
+      : refundFailed
+        ? "Scheduled plan cancelled. We could not start the refund automatically; our team will refund you within 2 working days."
+        : "Scheduled plan cancelled.",
   });
 });

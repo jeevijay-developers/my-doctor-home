@@ -6,6 +6,10 @@ verify_jwt = false
 [functions.verify-payment]
 verify_jwt = false
 
+# Easebuzz posts here (browser surl/furl redirect and server webhook) with no Supabase JWT.
+[functions.easebuzz-callback]
+verify_jwt = false
+
 [functions.mock-simulate-payment]
 verify_jwt = false
 

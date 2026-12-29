@@ -17,6 +17,7 @@ import { ArrowLeft, Ban, RotateCcw, CalendarPlus } from "lucide-react";
 import SAFeatureAccess from "./SAFeatureAccess";
 import SAImportAccessCard from "./SAImportAccessCard";
 import SADoctorLimitCard from "./SADoctorLimitCard";
+import SADoctorPaymentRoutingCard from "./SADoctorPaymentRoutingCard";
 import SADoctorVerification from "./SADoctorVerification";
 import SADoctorMrCard from "./SADoctorMrCard";
 import { useSuperAdminAccess } from "@/contexts/SuperAdminAccessContext";
@@ -195,6 +196,7 @@ const SADoctorDetail = () => {
       <SAFeatureAccess doctorId={id!} />
       <SAImportAccessCard doctorId={id!} canManage={can("plan_requests.manage")} />
       <SADoctorLimitCard doctorId={id!} canManage={can("plan_requests.manage")} />
+      <SADoctorPaymentRoutingCard doctorId={id!} canManage={can("doctors.edit")} />
       <SADoctorVerification doctorId={id!} canManage={can("doctors.edit")} />
 
       <AlertDialog open={pendingTier !== null} onOpenChange={(open) => !open && setPendingTier(null)}>

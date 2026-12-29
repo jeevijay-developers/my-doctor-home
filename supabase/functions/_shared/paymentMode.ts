@@ -1,23 +1,35 @@
-// Shared by every payment-related edge function. No payment gateway is
-// connected right now: "Pay" is a TEST payment that approves automatically and
-// moves no money. Test payments only work when the edge secret PAYMENT_MODE=mock
-// is set explicitly; otherwise every payment function answers 503
-// PAYMENTS_UNAVAILABLE (fail closed, so a missing secret can never hand out
-// free paid plans or free paid bookings).
+// Shared by every payment-related edge function. The edge secret PAYMENT_MODE picks the gateway:
+//  - "easebuzz": real payments through Easebuzz (test or live keys, see _shared/easebuzz.ts);
+//  - "mock":     TEST payments that approve automatically and move no money;
+//  - anything else (or unset): every payment function answers 503 PAYMENTS_UNAVAILABLE
+//    (fail closed, so a missing secret can never hand out free paid plans or free paid bookings).
+// "easebuzz" also needs the Easebuzz key and salt; without them payments are unavailable.
 import { bindCorsRequest, corsHeaders, handleCors, type CorsOptions } from "./cors.ts";
+import { easebuzzConfig } from "./easebuzz.ts";
 
-export type PaymentMode = "mock" | "unavailable";
+export type PaymentMode = "mock" | "easebuzz" | "unavailable";
+
+function rawMode(): string {
+  return (Deno.env.get("PAYMENT_MODE") || "").trim().toLowerCase();
+}
 
 // True ONLY when PAYMENT_MODE=mock is set explicitly.
 export function isExplicitMockMode(): boolean {
-  return (Deno.env.get("PAYMENT_MODE") || "").trim().toLowerCase() === "mock";
+  return rawMode() === "mock";
+}
+
+// True when PAYMENT_MODE=easebuzz AND the Easebuzz key + salt are configured.
+export function isEasebuzzMode(): boolean {
+  return rawMode() === "easebuzz" && easebuzzConfig() !== null;
 }
 
 export function currentPaymentMode(): PaymentMode {
-  return isExplicitMockMode() ? "mock" : "unavailable";
+  if (isExplicitMockMode()) return "mock";
+  if (isEasebuzzMode()) return "easebuzz";
+  return "unavailable";
 }
 
-// Fail-closed answer used by every payment function when test payments are off.
+// Fail-closed answer used by every payment function when payments are off.
 export function paymentsUnavailable(): Response {
   return json(503, { error: "Online payments are not available right now.", code: "PAYMENTS_UNAVAILABLE" });
 }

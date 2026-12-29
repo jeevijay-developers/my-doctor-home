@@ -13,6 +13,7 @@ import { useTrialStatus } from "@/contexts/TrialStatusContext";
 import { Button } from "@/components/ui/button";
 import UpgradeCheckoutDialog from "./UpgradeCheckoutDialog";
 import PlanStatusChip from "./PlanStatusChip";
+import { useEasebuzzPlanReturn } from "@/hooks/useEasebuzzPlanReturn";
 
 const SOURCE_ICON: Record<string, typeof MessageSquare> = {
   ticket_reply: LifeBuoy,
@@ -58,6 +59,7 @@ const pageTitles: Record<string, string> = {
 
 const AdminLayout = ({ children }: { children: ReactNode }) => {
   const { profile, isStaff, staffName, authUserId } = useProfile();
+  useEasebuzzPlanReturn();
   const location = useLocation();
   const navigate = useNavigate();
   const pageTitle = location.pathname.startsWith("/admin/patients/")

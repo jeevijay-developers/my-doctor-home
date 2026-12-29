@@ -1,11 +1,14 @@
 // Step 1 of the self-service plan-upgrade flow: Settings/LockedFeatureCard
-// "Upgrade" button -> create-order -> test checkout (mock-simulate-payment,
-// PAYMENT_MODE=mock only; otherwise 503 PAYMENTS_UNAVAILABLE) ->
-// verify-plan-upgrade-payment. Mirrors create-payment-order's shape, but writes to
+// "Upgrade" button -> create-order -> checkout -> verify-plan-upgrade-payment.
+// PAYMENT_MODE=easebuzz: an Easebuzz order into Doctylia's own account (no split); the browser opens
+//   the Easebuzz checkout with the returned access key. PAYMENT_MODE=mock: a test order approved
+//   through mock-simulate-payment. Otherwise 503 PAYMENTS_UNAVAILABLE. Mirrors create-payment-order's shape, but writes to
 // plan_upgrade_payments (a doctor paying the platform) instead of payments
 // (a patient paying a doctor).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isExplicitMockMode, paymentsUnavailable, mockId, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { isExplicitMockMode, isEasebuzzMode, paymentsUnavailable, mockId, beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { returnUrl as easebuzzReturnUrl, checkoutPayload, easebuzzConfig, initiatePayment, newTxnId } from "../_shared/easebuzz.ts";
+import { safeReturnUrl } from "../_shared/cors.ts";
 import { SEATS_RETIRED_CODE, SEATS_RETIRED_MESSAGE, seatsRequested } from "../_shared/seatOrder.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -36,8 +39,10 @@ Deno.serve(async (req) => {
   const preflight = beginPaymentRequest(req);
   if (preflight) return preflight;
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
-  // Fail closed: a test upgrade grants a real tier, so it needs PAYMENT_MODE=mock on purpose.
-  if (!isExplicitMockMode()) return paymentsUnavailable();
+  // Fail closed: an upgrade grants a real tier, so payments must be switched on on purpose.
+  const mock = isExplicitMockMode();
+  const easebuzz = !mock && isEasebuzzMode();
+  if (!mock && !easebuzz) return paymentsUnavailable();
 
   const authHeader = req.headers.get("Authorization");
   if (!authHeader?.startsWith("Bearer ")) return json(401, { error: "Missing authorization" });
@@ -103,7 +108,8 @@ Deno.serve(async (req) => {
   // a profiles row), or they're an active staff member acting on behalf of
   // one (mirrors staff_doctor_id() at the SQL level) — either way the
   // resulting doctor_id is who actually gets upgraded and who actually pays.
-  const { data: ownProfile } = await admin.from("profiles").select("id, plan_tier, plan_status, custom_plan_price").eq("id", uid).maybeSingle();
+  const { data: ownProfile } = await admin.from("profiles").select("id, plan_tier, plan_status, custom_plan_price, full_name, phone").eq("id", uid).maybeSingle();
+  let payer: { name: string | null; phone: string | null } = { name: null, phone: null };
   let doctorId: string;
   let fromTier: string;
   let planStatus: string | null;
@@ -113,6 +119,7 @@ Deno.serve(async (req) => {
     fromTier = ownProfile.plan_tier || "free";
     planStatus = ownProfile.plan_status ?? null;
     customPrice = ownProfile.custom_plan_price != null ? Number(ownProfile.custom_plan_price) : null;
+    payer = { name: ownProfile.full_name ?? null, phone: ownProfile.phone ?? null };
   } else {
     const { data: staffRow } = await admin
       .from("staff_members").select("doctor_id, status, permissions").eq("id", uid).maybeSingle();
@@ -121,12 +128,13 @@ Deno.serve(async (req) => {
     if ((staffRow.permissions as Record<string, boolean> | null)?.["billing.manage"] !== true) {
       return json(403, { error: "You don't have permission to manage billing" });
     }
-    const { data: doctorProfile } = await admin.from("profiles").select("id, plan_tier, plan_status, custom_plan_price").eq("id", staffRow.doctor_id).maybeSingle();
+    const { data: doctorProfile } = await admin.from("profiles").select("id, plan_tier, plan_status, custom_plan_price, full_name, phone").eq("id", staffRow.doctor_id).maybeSingle();
     if (!doctorProfile) return json(404, { error: "Doctor not found" });
     doctorId = doctorProfile.id;
     fromTier = doctorProfile.plan_tier || "free";
     planStatus = doctorProfile.plan_status ?? null;
     customPrice = doctorProfile.custom_plan_price != null ? Number(doctorProfile.custom_plan_price) : null;
+    payer = { name: doctorProfile.full_name ?? null, phone: doctorProfile.phone ?? null };
   }
 
   // 'cancelled' is how Superadmin suspends an account; paying must not lift it.
@@ -176,7 +184,11 @@ Deno.serve(async (req) => {
   }
   const amountPaise = Math.round(amountRupees * 100);
 
-  const orderId = mockId("order");
+  const orderId = easebuzz ? newTxnId("DYP") : mockId("order");
+  const returnUrl = safeReturnUrl(body?.return_url);
+  const rawBase = easebuzz
+    ? { gateway: "easebuzz", env: easebuzzConfig()!.env, order_id: orderId, return_url: returnUrl }
+    : { mock: true, order_id: orderId };
   const { data: paymentRow, error: insErr } = await admin.from("plan_upgrade_payments").insert({
     doctor_id: doctorId,
     from_tier: fromTier,
@@ -186,8 +198,9 @@ Deno.serve(async (req) => {
     status: "created",
     billing_period: billingPeriod,
     razorpay_order_id: orderId,
-    raw_response: { mock: true, order_id: orderId, amount: amountPaise },
-    is_mock: true,
+    raw_response: { ...rawBase, amount: amountPaise },
+    is_mock: !easebuzz,
+    gateway: easebuzz ? "easebuzz" : "mock",
   }).select("id").single();
   if (insErr) return json(500, { error: insErr.message });
 
@@ -216,8 +229,42 @@ Deno.serve(async (req) => {
   const finalPaise = Math.round(finalRupees * 100);
   if (finalPaise !== amountPaise) {
     await admin.from("plan_upgrade_payments")
-      .update({ raw_response: { mock: true, order_id: orderId, amount: finalPaise } })
+      .update({ raw_response: { ...rawBase, amount: finalPaise } })
       .eq("id", paymentRow.id);
+  }
+
+  let checkout: ReturnType<typeof checkoutPayload> | null = null;
+  if (easebuzz) {
+    const cfg = easebuzzConfig()!;
+    // Easebuzz needs an email: the doctor's login email when there is one.
+    let email = "";
+    try {
+      const { data: u } = await admin.auth.admin.getUserById(doctorId);
+      email = u?.user?.email ?? "";
+    } catch {
+      // fall back to the Doctylia mailbox (cleanEmail)
+    }
+    const started = await initiatePayment(cfg, {
+      txnid: orderId,
+      amountPaise: finalPaise,
+      productinfo: `Doctylia ${targetTier} ${billingPeriod} plan`,
+      firstname: payer.name || "Doctor",
+      email,
+      phone: payer.phone || "",
+      surl: easebuzzReturnUrl(),
+      furl: easebuzzReturnUrl(),
+      udf1: "plan",
+      udf2: paymentRow.id,
+    });
+    if (!started.ok) {
+      console.error("create-plan-upgrade-order: easebuzz initiate failed", { paymentId: paymentRow.id, error: started.error });
+      // Kept as 'failed' (never deleted): the doctor's next order takes over any reserved discount
+      // (only the newest unpaid order keeps one), and Easebuzz has no payment for this txnid, so it
+      // can never be applied.
+      await admin.from("plan_upgrade_payments").update({ status: "failed" }).eq("id", paymentRow.id).eq("status", "created");
+      return json(502, { error: "We couldn't start the payment. Please try again in a moment." });
+    }
+    checkout = checkoutPayload(cfg, started.accessKey);
   }
 
   return json(200, {
@@ -226,7 +273,8 @@ Deno.serve(async (req) => {
     currency: "INR",
     payment_id: paymentRow.id,
     billing_period: billingPeriod,
-    mode: "mock",
+    mode: easebuzz ? "easebuzz" : "mock",
+    ...(checkout ? { checkout } : {}),
     list_amount: priced.list_amount ?? null,
     discount_amount: priced.discount_amount ?? null,
     discount_source: priced.source ?? null,

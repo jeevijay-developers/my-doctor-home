@@ -19,6 +19,26 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
 ]);
 
+/** True for the site's own origins (also used to vet payment return URLs). */
+export function isAllowedOrigin(origin: string): boolean {
+  return ALLOWED_ORIGINS.has(origin);
+}
+
+/**
+ * A return URL a payment may send the browser back to: one of our origins, http(s) only, with the
+ * query and fragment dropped (the callback adds its own). Null when it is not one of ours.
+ */
+export function safeReturnUrl(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 500) return null;
+  try {
+    const u = new URL(raw);
+    if (!isAllowedOrigin(u.origin)) return null;
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return null;
+  }
+}
+
 export const DEFAULT_ALLOW_HEADERS = "authorization, x-client-info, apikey, content-type";
 
 export type CorsOptions = {

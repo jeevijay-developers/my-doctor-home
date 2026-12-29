@@ -1,11 +1,13 @@
-// Super Admin-triggered refund — DATABASE ONLY. No payment gateway is connected, so
-// no money moves: every payment is a test payment. The refund flips the payment,
+// Super Admin-triggered refund. Easebuzz payments (payments.gateway = 'easebuzz') are refunded
+// through Easebuzz's Refund API FIRST; if Easebuzz refuses, nothing in the database changes.
+// Test (mock) payments are refunded in the database only (no money moves). The refund flips the payment,
 // `doctor_ledger` (`refunded = true, refunded_at = now(), paid = false`), the
 // appointment and `invoices` (`status = 'refunded', refunded_at = now()`) so neither
 // Doctor Net Earnings nor Platform Commission are overstated. Seat periods bought
 // with a refunded plan payment are removed by the existing DB trigger.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { beginPaymentRequest, json } from "../_shared/paymentMode.ts";
+import { easebuzzConfig, merchantRefundId as makeMerchantRefundId, refundTransaction } from "../_shared/easebuzz.ts";
 import { hasSuperadminPermission } from "../_shared/superadminPermissions.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
 
   const { data: payment, error: payErr } = await admin
     .from("payments")
-    .select("id, status, appointment_id, amount, is_mock, transfer_status, raw_response")
+    .select("id, status, appointment_id, amount, is_mock, transfer_status, raw_response, gateway, razorpay_payment_id")
     .eq("id", payment_id)
     .maybeSingle();
   if (payErr) return json(500, { error: payErr.message });
@@ -73,16 +75,37 @@ Deno.serve(async (req) => {
   const nowIso = new Date().toISOString();
   let bookkeepingWarning: string | null = null;
 
-  // ---- DATABASE-ONLY REFUND (no gateway call; nothing is paid back) ----
-  const noMoneyMoved = "Test payment: no money moved (database-only refund).";
+  // ---- GATEWAY REFUND (Easebuzz) before any bookkeeping ----
+  const viaEasebuzz = payment.gateway === "easebuzz";
+  let gatewayRefund: Record<string, unknown> | null = null;
+  if (viaEasebuzz) {
+    const cfg = easebuzzConfig();
+    if (!cfg) return json(503, { error: "Easebuzz is not configured, so this payment cannot be refunded right now." });
+    if (!payment.razorpay_payment_id) return json(400, { error: "This payment has no Easebuzz payment id to refund." });
+    const recordedRefunds = Array.isArray((payment.raw_response as any)?.refunds) ? (payment.raw_response as any).refunds.length : 0;
+    const merchantRefundId = makeMerchantRefundId(payment.id, recordedRefunds + 1);
+    const res = await refundTransaction(cfg, { merchantRefundId, easepayid: payment.razorpay_payment_id, refundPaise: refundAmountPaise });
+    if (!res.ok) {
+      console.error("refund-payment: easebuzz refused", { payment_id: payment.id, error: res.error });
+      return json(502, { error: `Easebuzz did not accept the refund: ${res.error}` });
+    }
+    gatewayRefund = { merchant_refund_id: merchantRefundId, refund_id: res.refundId, amount_paise: refundAmountPaise, at: nowIso, answer: res.raw };
+  }
+  const priorRefunds = Array.isArray((payment.raw_response as any)?.refunds) ? (payment.raw_response as any).refunds : [];
+  const refundsLog = gatewayRefund ? { refunds: [...priorRefunds, gatewayRefund] } : {};
+
+  // ---- BOOKKEEPING ----
+  const noMoneyMoved = viaEasebuzz
+    ? "Refund requested from Easebuzz; it usually reaches the patient in 5-7 working days."
+    : "Test payment: no money moved (database-only refund).";
   if (!isFull) {
-    await admin.from("payments").update({ raw_response: { ...(payment.raw_response as object ?? {}), refunded_paise_total: refundedTotal, note: noMoneyMoved } }).eq("id", payment.id);
+    await admin.from("payments").update({ raw_response: { ...(payment.raw_response as object ?? {}), ...refundsLog, refunded_paise_total: refundedTotal, note: noMoneyMoved } }).eq("id", payment.id);
     await admin.from("admin_audit_log").insert({
       admin_user_id: uid,
       action: "refund_payment_partial",
       target_table: "payments",
       target_id: payment.id,
-      details: { amount_refunded: refundAmountPaise / 100, total_refunded: refundedTotal / 100, appointment_id: payment.appointment_id, is_mock: payment.is_mock, money_moved: false },
+      details: { amount_refunded: refundAmountPaise / 100, total_refunded: refundedTotal / 100, appointment_id: payment.appointment_id, is_mock: payment.is_mock, gateway: payment.gateway, money_moved: viaEasebuzz },
     });
     return json(200, {
       ok: true,
@@ -100,7 +123,7 @@ Deno.serve(async (req) => {
     status: "refunded",
     needs_refund: false,
     transfer_status: "reversed",
-    raw_response: { ...(payment.raw_response as object ?? {}), refunded_paise_total: refundedTotal, note: noMoneyMoved },
+    raw_response: { ...(payment.raw_response as object ?? {}), ...refundsLog, refunded_paise_total: refundedTotal, note: noMoneyMoved },
   }).eq("id", payment.id);
   await admin.from("doctor_ledger").update({ refunded: true, refunded_at: nowIso, paid: false }).eq("payment_id", payment.id);
   if (payment.appointment_id) {
@@ -121,7 +144,8 @@ Deno.serve(async (req) => {
       amount_refunded: refundAmountPaise / 100,
       appointment_id: payment.appointment_id,
       is_mock: payment.is_mock,
-      money_moved: false,
+      gateway: payment.gateway,
+      money_moved: viaEasebuzz,
     },
   });
   return json(200, {
