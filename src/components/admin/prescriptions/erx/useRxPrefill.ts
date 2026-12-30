@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { approvedConditions } from "@/lib/rx/specialityReasons";
 import { isKnownDiagnosis } from "@/lib/rx/visitReason";
 import { fetchAppointmentVitals, hasAnyVital, vitalsRecordedToday, type AppointmentVitals } from "@/lib/rx/appointmentVitals";
 import { CONSULT_MODES, type ConsultMode } from "../rxShared";
@@ -147,7 +148,7 @@ export function useRxPrefill(enabled: boolean, clinicId: string | undefined): Rx
               const vit = vitalsRecordedToday(vitalsRes);
               const reason = text(a.chief_complaint);
               const past = pastRes && !pastRes.error && Array.isArray(pastRes.data) ? pastRes.data : [];
-              const diagnosedReason = isKnownDiagnosis(reason, past.map((r) => text((r as { diagnosis?: unknown }).diagnosis))) ? reason : "";
+              const diagnosedReason = isKnownDiagnosis(reason, [...past.map((r) => text((r as { diagnosis?: unknown }).diagnosis)), ...approvedConditions()]) ? reason : "";
               return {
                 // The form's boxes hold at most 500 characters.
                 complaint: (text(a.chief_complaint) || text(v.reason_for_visit)).slice(0, 500),

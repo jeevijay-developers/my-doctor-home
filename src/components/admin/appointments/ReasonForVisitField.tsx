@@ -7,12 +7,17 @@ type Props = {
   onChange: (value: string) => void;
   /** Reasons of this clinic's (or doctor's) past appointments, newest first. */
   history: string[];
+  /** Approved wording for the doctor's speciality, shown after the clinic's own. */
+  suggestions?: string[];
   invalid: boolean;
 };
 
 /** The problem the patient came with. Free text; frequent past reasons are one tap away. */
-const ReasonForVisitField = ({ value, onChange, history, invalid }: Props) => {
-  const chips = rankReasons(history, value).filter((r) => r !== value);
+const ReasonForVisitField = ({ value, onChange, history, suggestions = [], invalid }: Props) => {
+  const own = rankReasons(history, value);
+  const seen = new Set(own.map((r) => r.toLowerCase()));
+  const listed = suggestions.filter((r) => !seen.has(r.toLowerCase()) && r.toLowerCase().includes(value.trim().toLowerCase()));
+  const chips = [...own, ...listed].slice(0, 8).filter((r) => r !== value);
   return (
     <div className="space-y-1.5">
       <Label htmlFor="new-appt-reason">Reason for visit *</Label>
@@ -26,7 +31,7 @@ const ReasonForVisitField = ({ value, onChange, history, invalid }: Props) => {
         <p className="text-[11px] text-muted-foreground">Problem or illness the patient came with</p>
       )}
       {chips.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" aria-label="Past reasons">
+        <div className="flex flex-wrap gap-1.5" aria-label="Suggested reasons">
           {chips.map((r) => (
             <button
               key={r} type="button" onClick={() => onChange(r)}

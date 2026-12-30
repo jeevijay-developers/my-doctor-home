@@ -114,6 +114,17 @@ describe("PrescriptionsPage - e-prescribing link", () => {
     expect(within(dialog).queryByRole("button", { name: "Use as diagnosis" })).not.toBeInTheDocument();
   });
 
+  it("keeps the diagnosis of the appointment's own visit over a known reason", async () => {
+    mock.current.tables.appointments = {
+      data: { id: APPT, patient_id: PAT, patient_name: "Aaryan", practitioner_id: DOC_B, appointment_type: "clinic", chief_complaint: "Dengue" },
+      error: null,
+    };
+    mock.current.tables.prescriptions = { data: [{ diagnosis: "Dengue" }], count: 0, error: null };
+    mock.current.tables.patient_visits = { data: [{ diagnosis: "Malaria", reason_for_visit: "", symptoms: "" }], error: null };
+    const dialog = await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`);
+    await waitFor(() => expect(within(dialog).getByLabelText(/^diagnosis/i)).toHaveValue("Malaria"));
+  });
+
   it("saves appointment_id and consult_mode, and no visit_id when no visit was found", async () => {
     const row = await save(await openNewRx(`/admin/prescriptions/new?appointment=${APPT}`));
     expect(row).toMatchObject({ appointment_id: APPT, consult_mode: "video", patient_id: PAT });

@@ -28,8 +28,8 @@ const multi = () => ({ isMulti: true, active: [A, B], bookable: [A, B], byId: ()
 const insertedVisits = () =>
   mock.current.opsOf("patient_visits").flatMap((q: any) => q.ops.filter((o: any[]) => o[0] === "insert").map((o: any[]) => o[1]));
 
-const openLog = async () => {
-  render(<VisitsTab patientId="p1" doctorId="doc-1" patientPhone="" />);
+const openLog = async (patientPhone = "") => {
+  render(<VisitsTab patientId="p1" doctorId="doc-1" patientPhone={patientPhone} />);
   fireEvent.click(await screen.findByRole("button", { name: /log visit/i }));
   return screen.findByRole("dialog");
 };
@@ -69,6 +69,16 @@ describe("VisitsTab - doctor of the visit", () => {
 
     await waitFor(() => expect(insertedVisits()).toHaveLength(1));
     expect(insertedVisits()[0]).toMatchObject({ patient_id: "p1", doctor_id: "doc-1", practitioner_id: "pr-b" });
+  });
+
+  it("starts the visit's reason from the linked appointment's", async () => {
+    mock.current.tables.appointments = { data: [{ id: "a1", date: "2026-12-01", service_name: "Consultation", chief_complaint: "Knee pain", appointment_type: "clinic" }], error: null };
+    const dialog = await openLog("9876543210");
+    fireEvent.click(await within(dialog).findByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: /Knee pain/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /log visit/i }));
+    await waitFor(() => expect(insertedVisits()).toHaveLength(1));
+    expect(insertedVisits()[0]).toMatchObject({ appointment_id: "a1", reason_for_visit: "Knee pain" });
   });
 
   it("a doctor login logs the visit as themselves without choosing", async () => {

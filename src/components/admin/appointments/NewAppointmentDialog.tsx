@@ -26,14 +26,15 @@ import { defaultAppointmentAmount } from "@/lib/appointmentAmount";
 import PractitionerSelect from "../PractitionerSelect";
 import { practitionerErrorMessage } from "@/lib/practitioners/errors";
 import { useSlotAvailability } from "@/hooks/useSlotAvailability";
+import { reasonsFor } from "@/lib/rx/specialityReasons";
 import { staffSlotsFor } from "@/lib/practitioners/staffSlots";
 import type { HoursRow } from "@/lib/practitioners/hours";
 
 type Props = {
-  profile: { id: string; consultation_fee?: number | null } | null;
+  profile: { id: string; consultation_fee?: number | null; specialization?: string | null } | null;
   writeDisabled: boolean;
   isMulti: boolean;
-  byId: (id: string | null | undefined) => { slot_duration_minutes?: number | null } | null | undefined;
+  byId: (id: string | null | undefined) => { slot_duration_minutes?: number | null; specialization?: string | null } | null | undefined;
   primaryId: string | null;
   /** Doctor pre-selected when the dialog opens (filtered doctor, else the logged-in doctor). */
   getDefaultPractitionerId: () => string | null;
@@ -371,6 +372,7 @@ const NewAppointmentDialog = ({ profile, writeDisabled, isMulti, byId, primaryId
               value={newAppt.chief_complaint}
               onChange={(chief_complaint) => setNewAppt((prev) => ({ ...prev, chief_complaint }))}
               history={pastReasons}
+              suggestions={reasonsFor((isMulti ? byId(newPractitionerId)?.specialization : null) || profile?.specialization).map((r) => r.label)}
               invalid={submitAttempted && !newAppt.chief_complaint.trim()}
             />
             <ServiceSelect

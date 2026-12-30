@@ -37,7 +37,7 @@ type Vitals = {
   id?: string; visit_id: string; blood_pressure: string | null; pulse: number | null; temperature: number | null;
   weight: number | null; height: number | null; spo2: number | null; respiratory_rate: number | null; bmi: number | null;
 };
-type Appt = { id: string; date: string; service_name: string | null; appointment_type: string | null };
+type Appt = { id: string; date: string; service_name: string | null; chief_complaint?: string | null; appointment_type: string | null };
 
 const VISIT_COLUMNS = "id, visit_date, consultation_type, reason_for_visit, symptoms, diagnosis, doctor_notes, follow_up_date, appointment_id";
 const VITALS_COLUMNS = "id, visit_id, blood_pressure, pulse, temperature, weight, height, spo2, respiratory_rate, bmi";
@@ -51,7 +51,7 @@ const fetchVisitsData = async (patientId: string, doctorId: string, patientPhone
     supabase.from("patient_visits").select(VISIT_COLUMNS).eq("patient_id", patientId).is("deleted_at", null).order("visit_date", { ascending: false }),
     supabase.from("patient_vitals").select(VITALS_COLUMNS).eq("patient_id", patientId),
     patientPhone
-      ? supabase.from("appointments").select("id, date, service_name, appointment_type").eq("doctor_id", doctorId).eq("patient_phone", patientPhone).order("date", { ascending: false }).limit(200)
+      ? supabase.from("appointments").select("id, date, service_name, chief_complaint, appointment_type").eq("doctor_id", doctorId).eq("patient_phone", patientPhone).order("date", { ascending: false }).limit(200)
       : Promise.resolve({ data: [] as Appt[], error: null }),
   ]);
   if (v.error) throw v.error;
@@ -277,11 +277,15 @@ const VisitsTab = ({ patientId, doctorId, patientPhone, onChange }: {
             {appointments.length > 0 && (
               <div className="space-y-1.5">
                 <Label>Link to Existing Appointment (optional)</Label>
-                <Select value={form.appointment_id} onValueChange={(v) => setForm({ ...form, appointment_id: v })}>
+                <Select value={form.appointment_id} onValueChange={(v) => {
+                  // The appointment's reason starts the visit's; typed text stays.
+                  const reason = appointments.find((a) => a.id === v)?.chief_complaint?.trim() ?? "";
+                  setForm({ ...form, appointment_id: v, reason_for_visit: form.reason_for_visit || reason });
+                }}>
                   <SelectTrigger className="h-10"><SelectValue placeholder="-- None --" /></SelectTrigger>
                   <SelectContent className="max-h-[200px]">
                     {appointments.map((a) => (
-                      <SelectItem key={a.id} value={a.id}>{a.date} — {a.service_name || a.appointment_type || "Appointment"}</SelectItem>
+                      <SelectItem key={a.id} value={a.id}>{a.date} — {a.chief_complaint?.slice(0, 40) || a.service_name || a.appointment_type || "Appointment"}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

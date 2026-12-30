@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, XCircle, ChevronLeft, ChevronDown, Video, Users, Clock, FileText, Building2, Receipt, AlertCircle, CalendarPlus } from "lucide-react";
 
 import { useDoctorData } from "@/contexts/DoctorContext";
+import { reasonsFor } from "@/lib/rx/specialityReasons";
 import { supabase } from "@/integrations/supabase/client";
 import { format, addDays, isSameDay } from "date-fns";
 import { toast } from "sonner";
@@ -154,6 +155,10 @@ const BookingWidget = () => {
   const [age, setAge] = useState("");
   const [gender, setGender] = useState("");
   const [complaint, setComplaint] = useState("");
+  const symptomChips = reasonsFor(sel?.specialization || profile?.specialization)
+    .filter((r) => r.kind === "symptom" && r.label !== complaint)
+    .slice(0, 8)
+    .map((r) => r.label);
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [confirmedPaymentStatus, setConfirmedPaymentStatus] = useState<"paid" | "pay_at_clinic">("pay_at_clinic");
@@ -1589,6 +1594,16 @@ const BookingWidget = () => {
       <div>
         <label htmlFor="bk-reason" className="mb-1.5 block text-ds-small font-medium">Reason for visit<Req /></label>
         <textarea id="bk-reason" name="reason" rows={3} required value={complaint} onChange={(e) => setComplaint(e.target.value)} className="w-full resize-none rounded-ds-sm border border-ds-line bg-ds-surface px-4 py-3 text-ds-body outline-none transition-colors focus:border-ds-accent" />
+        {/* Symptoms only, from an approved list: patients are never offered a diagnosis, nor other patients' words. */}
+        {symptomChips.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-2" aria-label="Common reasons">
+            {symptomChips.map((r) => (
+              <button key={r} type="button" onClick={() => setComplaint(r)} className="min-h-11 rounded-full border border-ds-line px-4 text-ds-small transition-colors hover:border-ds-accent">
+                {r}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <p className="text-ds-label text-ds-ink-3">
