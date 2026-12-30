@@ -39,7 +39,7 @@ const MrHome = () => {
           sub={referral.signedUp > 0 ? `${referral.onTrial} on free trial` : undefined}
           loading={doctorsLoading}
         />
-        <MrStatCard label="Paying doctors" value={String(referral.paying)} loading={doctorsLoading} />
+        <MrStatCard label="Paying doctors" value={String(referral.paying)} sub={referral.payingTest > 0 ? `${referral.payingTest} test payment` : undefined} loading={doctorsLoading} />
         <MrStatCard
           dark
           label="Earned this month"

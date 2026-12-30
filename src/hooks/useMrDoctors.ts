@@ -61,8 +61,9 @@ export function useMrDoctors() {
     signedUp: doctors.length,
     // Unpaid doctors whose free trial is still running.
     onTrial: doctors.filter((d) => resolveStatus(d) === "unpaid" && (d.trial_active ?? d.plan_status === "trial")).length,
-    // Real paid plans only: a plan bought with a test payment is not a paying doctor.
-    paying: doctors.filter((d) => resolveStatus(d) === "paid" && !d.is_test).length,
+    // Every doctor on a paid plan, including one bought with a test payment (shown with a note on the dashboard).
+    paying: doctors.filter((d) => resolveStatus(d) === "paid").length,
+    payingTest: doctors.filter((d) => resolveStatus(d) === "paid" && d.is_test).length,
     counts: {
       onboarding: doctors.filter((d) => resolveStatus(d) === "onboarding").length,
       unpaid: doctors.filter((d) => resolveStatus(d) === "unpaid").length,

@@ -34,6 +34,7 @@ export interface MrReferral {
   /** of the signed-up doctors, how many are still on the free trial */
   onTrial: number;
   paying: number;
+  payingTest: number;
   trialsEnding: MrTrialEnding[];
   team: MrTeamMember[];
 }
@@ -63,6 +64,7 @@ export function useMrReferral(): MrReferral {
     signedUp: doctors.signedUp,
     onTrial: doctors.onTrial,
     paying: doctors.paying,
+    payingTest: doctors.payingTest,
     trialsEnding: [],
     team: [],
   };
