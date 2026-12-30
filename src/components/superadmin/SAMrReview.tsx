@@ -4,7 +4,7 @@ import { useSuperAdminAccess } from "@/contexts/SuperAdminAccessContext";
 import { toast } from "@/hooks/use-toast";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,6 +64,12 @@ const csvCell = (v: string | number | null | undefined): string => {
 const SAMrReview = () => {
   const { can } = useSuperAdminAccess();
   const canManage = can("mr.manage");
+  const navigate = useNavigate();
+  // The whole row / card opens the MR, except clicks on the buttons and links inside it.
+  const openMr = (e: React.MouseEvent, id: string) => {
+    if ((e.target as HTMLElement).closest("a, button, input, select, [role=dialog]")) return;
+    navigate(`/superadmin/mr-program/${id}`);
+  };
 
   const [rows, setRows] = useState<MrRow[]>([]);
   const [summaries, setSummaries] = useState<Record<string, MrSummary> | null>(null);
@@ -355,7 +361,7 @@ const SAMrReview = () => {
               {visible.map((r) => {
                 const s = sumOf(r.id);
                 return (
-                  <tr key={r.id} className="border-t align-top">
+                  <tr key={r.id} className="border-t align-top cursor-pointer hover:bg-secondary/40" onClick={(e) => openMr(e, r.id)}>
                     <td className="p-3 font-medium">
                       <Link to={`/superadmin/mr-program/${r.id}`} className="text-primary hover:underline">{r.full_name}</Link>
                       {r.company && <div className="text-xs font-normal text-muted-foreground">{r.company}</div>}
@@ -392,7 +398,7 @@ const SAMrReview = () => {
           visible.map((r) => {
             const s = sumOf(r.id);
             return (
-              <Card key={r.id}>
+              <Card key={r.id} className="cursor-pointer" onClick={(e) => openMr(e, r.id)}>
                 <CardContent className="p-4 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">

@@ -241,3 +241,93 @@ export async function searchApprovedMrs(term: string, excludeId?: string | null)
     id: r.id, fullName: r.full_name, phone: r.phone, mrCode: r.mr_code ?? null, city: r.city ?? null, state: r.state ?? null,
   }));
 }
+
+// ---- MR detail page: full details + totals, and the full referred-doctors list (migration 20261209130000) ----
+
+export interface MrDetail {
+  id: string;
+  fullName: string;
+  phone: string;
+  mrCode: string | null;
+  state: string | null;
+  city: string | null;
+  company: string | null;
+  email: string | null;
+  status: string;
+  createdAt: string;
+  onboardingCompleted: boolean;
+  payoutVerified: boolean;
+  lastSignInAt: string | null;
+  doctorsLinked: number;
+  paidDoctors: number;
+  earned: number;
+  pending: number;
+  paidOut: number;
+}
+
+export async function fetchMrDetail(mrId: string): Promise<MrDetail | null> {
+  const { data, error } = await db.rpc("admin_get_mr_detail", { _mr_id: mrId });
+  if (error) throw new Error(error.message);
+  const r = (Array.isArray(data) ? data[0] : data) as Record<string, any> | undefined;
+  if (!r) return null;
+  return {
+    id: r.id,
+    fullName: r.full_name,
+    phone: r.phone,
+    mrCode: r.mr_code ?? null,
+    state: r.state ?? null,
+    city: r.city ?? null,
+    company: r.company ?? null,
+    email: r.email ?? null,
+    status: r.status,
+    createdAt: r.created_at,
+    onboardingCompleted: !!r.onboarding_completed,
+    payoutVerified: !!r.payout_verified,
+    lastSignInAt: r.last_sign_in_at ?? null,
+    doctorsLinked: Number(r.doctors_linked),
+    paidDoctors: Number(r.paid_doctors),
+    earned: Number(r.earned),
+    pending: Number(r.pending),
+    paidOut: Number(r.paid_out),
+  };
+}
+
+export interface MrDoctorFull {
+  doctorId: string;
+  fullName: string;
+  specialization: string | null;
+  clinicName: string | null;
+  city: string | null;
+  phone: string | null;
+  signedUpAt: string;
+  status: "onboarding" | "unpaid" | "paid" | "expired";
+  isTest: boolean;
+  planTier: string | null;
+  planBillingPeriod: string | null;
+  planEnd: string | null;
+  trialActive: boolean;
+  trialDaysLeft: number | null;
+  earned: number;
+}
+
+export async function fetchMrDoctorsFull(mrId: string): Promise<MrDoctorFull[]> {
+  const { data, error } = await db.rpc("admin_get_mr_doctors_v2", { _mr_id: mrId });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as Record<string, any>[]).map((r) => ({
+    doctorId: r.doctor_id,
+    fullName: r.full_name ?? "Doctor",
+    specialization: r.specialization ?? null,
+    clinicName: r.clinic_name ?? null,
+    city: r.city ?? null,
+    phone: r.phone ?? null,
+    signedUpAt: r.signed_up_at,
+    status: r.status,
+    isTest: !!r.is_test,
+    planTier: r.plan_tier ?? null,
+    planBillingPeriod: r.plan_billing_period ?? null,
+    planEnd: r.plan_end ?? null,
+    trialActive: !!r.trial_active,
+    trialDaysLeft: r.trial_days_left === null || r.trial_days_left === undefined ? null : Number(r.trial_days_left),
+    earned: Number(r.earned),
+  }));
+}

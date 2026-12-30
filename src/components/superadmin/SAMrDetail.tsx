@@ -15,6 +15,7 @@ import SAMrCommissions from "./SAMrCommissions";
 import MrDeleteDialog from "./MrDeleteDialog";
 import MrCodeRegenerateDialog from "./MrCodeRegenerateDialog";
 import MrDoctorsSection from "./MrDoctorsSection";
+import MrDetailCard from "./MrDetailCard";
 
 interface MrRow {
   id: string; full_name: string; phone: string; email: string | null; state: string | null; city: string | null;
@@ -31,6 +32,7 @@ const SAMrDetail = () => {
   const [deleting, setDeleting] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [doctorsKey, setDoctorsKey] = useState(0);
+  const [detailKey, setDetailKey] = useState(0);
   const { can } = useSuperAdminAccess();
   const canManage = can("mr.manage");
 
@@ -116,25 +118,16 @@ const SAMrDetail = () => {
   return (
     <div className="space-y-4">
       {back}
-      <Card>
-        <CardContent className="space-y-1 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-heading text-lg font-bold">{mr.full_name}</h2>
-            <div className="flex items-center gap-2">
-              <Badge className="border-0 capitalize hover:bg-transparent">{mr.status}</Badge>
-              {canManage && (
-                <>
-                  <Button size="sm" variant="outline" onClick={() => setRegenerating(true)}>Regenerate MR code</Button>
-                  <Button size="sm" variant="destructive" onClick={() => setDeleting(true)}>Delete MR</Button>
-                </>
-              )}
-            </div>
-          </div>
-          <p className="text-sm text-muted-foreground">{mr.phone}{mr.email ? ` · ${mr.email}` : ""}</p>
-          <p className="text-sm text-muted-foreground">{[mr.city, mr.state].filter(Boolean).join(", ") || "—"}{mr.company ? ` · ${mr.company}` : ""}</p>
-          <p className="text-xs text-muted-foreground">Code {mr.mr_code ?? "—"} · joined {new Date(mr.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
-        </CardContent>
-      </Card>
+      <MrDetailCard
+        mrId={mr.id}
+        refreshKey={detailKey}
+        actions={canManage ? (
+          <>
+            <Button size="sm" variant="outline" onClick={() => setRegenerating(true)}>Regenerate MR code</Button>
+            <Button size="sm" variant="destructive" onClick={() => setDeleting(true)}>Delete MR</Button>
+          </>
+        ) : undefined}
+      />
 
       {canManage ? (
         <Card>
@@ -165,7 +158,7 @@ const SAMrDetail = () => {
         <p className="text-xs text-muted-foreground">You can view this MR but don't have permission to see or change their commission rates.</p>
       )}
 
-      <MrDoctorsSection mrId={mr.id} canManage={canManage} refreshKey={doctorsKey} />
+      <MrDoctorsSection mrId={mr.id} mrCode={mr.mr_code} canManage={canManage} refreshKey={doctorsKey} onChanged={() => setDetailKey((k) => k + 1)} />
 
       <div className="space-y-2">
         <h3 className="font-heading text-sm font-semibold text-primary">Commissions</h3>
@@ -177,7 +170,7 @@ const SAMrDetail = () => {
         mrName={mr.full_name}
         open={regenerating}
         onClose={() => setRegenerating(false)}
-        onDone={() => { setDoctorsKey((k) => k + 1); load(); }}
+        onDone={() => { setDoctorsKey((k) => k + 1); setDetailKey((k) => k + 1); load(); }}
       />
 
       <MrDeleteDialog
