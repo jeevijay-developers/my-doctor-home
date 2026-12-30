@@ -63,6 +63,17 @@ export async function getRecommendation(id: string): Promise<KbRecommendation | 
   return data as unknown as KbRecommendation | null;
 }
 
+export async function getRecommendationsByIds(ids: string[]): Promise<KbRecommendation[]> {
+  const rows: KbRecommendation[] = [];
+  const valid = [...new Set(ids)].filter((id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id));
+  for (let i = 0; i < valid.length; i += 100) {
+    const { data, error } = await supabase.from("kb_recommendations").select("*, kb_conditions!inner(label, icd11_code)").in("id", valid.slice(i, i + 100));
+    if (error) throw new Error(error.message);
+    rows.push(...((data ?? []) as unknown as KbRecommendation[]));
+  }
+  return rows;
+}
+
 export async function listTerms(conditionId: string): Promise<KbTerm[]> {
   const { data, error } = await supabase.from("kb_condition_terms").select("*").eq("condition_id", conditionId).order("term");
   if (error) throw new Error(error.message);

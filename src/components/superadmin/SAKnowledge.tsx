@@ -10,6 +10,7 @@ import {
 import SAKnowledgeAddDialog from "./SAKnowledgeAddDialog";
 import SAKnowledgeRowDialog from "./SAKnowledgeRowDialog";
 import SAKnowledgeTermsDialog from "./SAKnowledgeTermsDialog";
+import SAKnowledgeUploadDialog from "./SAKnowledgeUploadDialog";
 
 type Overview = { sources: KbSource[]; releases: KbRelease[]; enabled: boolean };
 
@@ -28,6 +29,7 @@ const SAKnowledge = () => {
   const [open, setOpen] = useState<string | null>(null);
   const [terms, setTerms] = useState<{ id: string; label: string } | null>(null);
   const [adding, setAdding] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
@@ -106,6 +108,7 @@ const SAKnowledge = () => {
         <Input aria-label="Search condition" placeholder="Condition" className="w-44" value={condition} onChange={(e) => { setCondition(e.target.value); setPage(0); }} />
         <Input aria-label="Search medicine" placeholder="Medicine" className="w-44" value={medicine} onChange={(e) => { setMedicine(e.target.value); setPage(0); }} />
         {isOwner && <Button variant="outline" disabled={!overview} onClick={() => setAdding(true)}>Add a row</Button>}
+        {isOwner && <Button variant="outline" onClick={() => setUploading(true)}>Upload review sheet</Button>}
         <span className="text-sm text-muted-foreground">{list ? `${list.count} rows` : "Loading"}</span>
       </div>
 
@@ -142,6 +145,7 @@ const SAKnowledge = () => {
 
       {open && <SAKnowledgeRowDialog key={open} id={open} canEdit={isOwner} onClose={() => setOpen(null)} onChanged={changed} onTerms={(id, label) => setTerms({ id, label })} />}
       {terms && <SAKnowledgeTermsDialog conditionId={terms.id} label={terms.label} canEdit={isOwner} onClose={() => setTerms(null)} />}
+      {uploading && <SAKnowledgeUploadDialog onClose={() => setUploading(false)} onChanged={changed} />}
       {adding && overview && <SAKnowledgeAddDialog sources={overview.sources} onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); changed(); setOpen(id); }} />}
     </div>
   );

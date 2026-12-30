@@ -24,3 +24,9 @@ What the loader does with the export:
 - Some rows (mostly antibiotic first and second choices) have no limits in the Word file; they say so.
 
 Columns are matched by header text. A missing column or an unknown `Status` value stops the load.
+
+## Review sheets
+
+`make-review-sheet.py` (usage at the top of the file) writes an Excel sheet of chosen conditions for a doctor to fill
+in. The platform owner uploads the filled file with "Upload review sheet" on `/superadmin/knowledge`, which shows what
+it will do before writing. Rows that changed since the sheet was made are refused.
