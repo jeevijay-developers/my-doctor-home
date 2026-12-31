@@ -8,8 +8,8 @@ import { useDocumentHead } from "@/hooks/useDocumentHead";
 import { INDEXABLE } from "@/lib/seo/injectHead";
 
 const EMAIL = "support@doctylia.com";
-const PHONE_DISPLAY = "+91 86194 83010";
-const PHONE_TEL = "+918619483010";
+const PHONE_DISPLAY = "+91 72404 04123";
+const PHONE_TEL = "+917240404123";
 
 // What the walkthrough covers: the product's own features, nothing promised beyond them.
 const COVERS = [

@@ -9,9 +9,9 @@ describe("isSupportOnline", () => {
     expect(isSupportOnline(ist("2026-11-23T10:30:00"))).toBe(true);
   });
 
-  it("opens at 9:00 and closes at 19:00 IST", () => {
-    expect(isSupportOnline(ist("2026-11-23T08:59:00"))).toBe(false);
-    expect(isSupportOnline(ist("2026-11-23T09:00:00"))).toBe(true);
+  it("opens at 10:00 and closes at 19:00 IST", () => {
+    expect(isSupportOnline(ist("2026-11-23T09:59:00"))).toBe(false);
+    expect(isSupportOnline(ist("2026-11-23T10:00:00"))).toBe(true);
     expect(isSupportOnline(ist("2026-11-23T18:59:00"))).toBe(true);
     expect(isSupportOnline(ist("2026-11-23T19:00:00"))).toBe(false);
   });

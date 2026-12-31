@@ -11,8 +11,8 @@ import { INDEXABLE } from "@/lib/seo/injectHead";
 import { isSupportOnline, SUPPORT_HOURS_LABEL } from "@/lib/contactHours";
 
 const EMAIL = "support@doctylia.com";
-const PHONE_DISPLAY = "+91 86194 83010";
-const PHONE_TEL = "+918619483010";
+const PHONE_DISPLAY = "+91 72404 04123";
+const PHONE_TEL = "+917240404123";
 const ADDRESS = "22, Second Floor, Jeevijay Technologies Pvt. Ltd., Aerodrome, Behind Modern Petrol Pump, Kota, Rajasthan";
 
 const CONTACT_ROWS = [
